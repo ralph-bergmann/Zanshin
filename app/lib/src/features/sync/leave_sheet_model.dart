@@ -33,6 +33,8 @@ import 'sync_model.dart';
 ///   the failed ones again and waits ([SyncModel.retryOperation], [ProjectsOperation.retry]), [leaveAnyway] leaves.
 ///   An operation that starts while the sheet shows a failure does not replace the failure; [leaveAnyway] asks about it
 ///   first while it runs.
+/// - **For the Projects window,** which shows its failures in dialogs of its own: [onProjectsWindow] and [covers] tell
+///   it to wait, [ProjectsOperation.seen] and [ProjectsOperation.answered] what the user learned and decided here.
 /// - **A project that goes** (its scope detaches) takes its push and fetch off the sheet; with none left a pending
 ///   leave goes. **The Projects window going** ([projectsWindowGone]) keeps its clone or creation watched until it
 ///   ends, so a later quit still asks; a sheet shown on it moves to the project window, and a close held under a switch
@@ -71,6 +73,9 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
   var _coversWork = false;
   LeavePhase _phase = LeavePhase.asking;
   var _operations = const <LeaveOperation>[];
+
+  /// The clones and creations whose failure this ask made known, until the user answers it.
+  var _failed = <ProjectsOperation>[];
 
   /// Whether the user stopped the operations: their end leaves, whatever it was.
   var _stopping = false;
@@ -111,6 +116,17 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
 
   @override
   bool get working => _running(sync: false, work: true).isNotEmpty;
+
+  @override
+  bool get onProjectsWindow => shown && _window == projectsWindowKey;
+
+  @override
+  bool covers(ProjectsOperation operation) =>
+      _answer != null &&
+      (_operations.contains(operation) ||
+          _failed.contains(operation) ||
+          (_held?.operations.contains(operation) ?? false) ||
+          (_held?.failed.contains(operation) ?? false));
 
   /// Follows [sync]'s push and fetch from now on, instead of another project's; the returned callback stops it again
   /// and takes them off the sheet, unless another project's came since.
@@ -213,6 +229,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     for (final operation in again) {
       operation.watched = true;
     }
+    _answerFailed();
     _operations = again;
     _phase = LeavePhase.waiting;
     _changed();
@@ -269,7 +286,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
         shown.complete(false);
       } else if (kind == LeaveKind.switchProject && !_coversSync && running.isNotEmpty) {
         // The Projects window's close sheet: refusing would read as the user's Cancel of a question nobody saw.
-        _held = (answer: shown, phase: _phase, operations: _operations, stopping: _stopping);
+        _held = (answer: shown, phase: _phase, operations: _operations, failed: _failed, stopping: _stopping);
       } else if (_held == null &&
           running.isEmpty &&
           !_operations.any((operation) => operation.failure != null && _covers(operation, sync: sync, work: work))) {
@@ -295,6 +312,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     }
     _phase = LeavePhase.asking;
     _operations = running;
+    _failed = <ProjectsOperation>[];
     _stopping = false;
     _closing = false;
     _windows.raise(_window);
@@ -371,6 +389,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     }
     _takeInStarted();
     if (_phase != LeavePhase.failed && _operations.every((operation) => operation.ended)) {
+      _noteFailed();
       final failed = <LeaveOperation>[
         if (!_stopping)
           for (final LeaveOperation operation in _operations)
@@ -414,12 +433,32 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
     }
   }
 
+  /// Every operation ended: the sheet now shows the clones and creations that failed, or the user stopped them.
+  void _noteFailed() {
+    for (final ProjectsOperation operation in _operations.whereType<ProjectsOperation>()) {
+      if (operation.failure != null) {
+        _failed.add(operation..seen = true);
+      }
+    }
+  }
+
+  /// The user goes on after the failures this ask made known: by leaving, or by running them again.
+  void _answerFailed() {
+    for (final ProjectsOperation operation in _failed) {
+      operation.answered = true;
+    }
+    _failed = <ProjectsOperation>[];
+  }
+
   void _settle(bool leave) {
     final Completer<bool>? answer = _answer;
     if (answer == null) {
       return;
     }
     _unwatch();
+    if (leave) {
+      _answerFailed();
+    }
     answer.complete(leave);
     if (_held case final _HeldClose close) {
       // The close sheet is back in the question's place, without an exit and an entrance between them.
@@ -430,6 +469,7 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
       _coversWork = true;
       _phase = close.phase;
       _operations = close.operations;
+      _failed = close.failed;
       _stopping = close.stopping;
       _changed();
       return;
@@ -441,8 +481,15 @@ class LeaveSheetModel extends ChangeNotifier implements ProjectsWork {
 }
 
 /// A close of the Projects window that waits under a switch's question: its `answer`, and its sheet's state to go on
-/// with. `operations` are followed by their own state, so an end meanwhile counts when the sheet is back.
-typedef _HeldClose = ({Completer<bool> answer, LeavePhase phase, List<LeaveOperation> operations, bool stopping});
+/// with. `operations` are followed by their own state, so an end meanwhile counts when the sheet is back; `failed` are
+/// the ones whose failure that sheet made known.
+typedef _HeldClose = ({
+  Completer<bool> answer,
+  LeavePhase phase,
+  List<LeaveOperation> operations,
+  List<ProjectsOperation> failed,
+  bool stopping,
+});
 
 /// What the leave sheet shows.
 enum LeavePhase {

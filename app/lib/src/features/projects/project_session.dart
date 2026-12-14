@@ -126,18 +126,17 @@ class ProjectSession extends ChangeNotifier {
   /// remote bookmarks a conversion left untracked. Set when the project opens with some.
   ValueListenable<ProjectOpenReport?> get openReport => _openReport;
 
-  /// The creations that were only listed and warned, and whose notice in the Projects window went with that window, for
-  /// the window of the open project, until [takeListedReports]. Apart from [openReport], as several can wait and an
-  /// open must not replace them.
+  /// The creations that were only listed and warned, for the window of the open project, until [takeListedReports].
+  /// Apart from [openReport], as several can wait and an open must not replace them.
   ValueListenable<List<ProjectOpenReport>> get listedReports => _listedReports;
 
-  /// A failed open made outside Projects — reopen-last, the Project menu's Recent — for the Projects window's notice
-  /// (Ralph, 2026-11-01), until [takeFailedOpen].
+  /// A failed open made outside Projects — reopen-last, the Project menu's Recent — for a dialog over the Projects
+  /// window (Ralph, 2026-11-01), until [takeFailedOpen].
   ValueListenable<ProjectFailedOpen?> get failedOpen => _failedOpen;
 
-  /// The config file the user repairs because of a failed project's message, from its "Open config file"
+  /// The config file the user repairs because of a failed project, from "Open config file" in the failure's dialog
   /// ([startRepair]) until a save settles it ([configFileSaved]; one after which the project still does not open keeps
-  /// it), a project opens, or the message goes ([dropRepair]).
+  /// it), a project opens, or the user gives it up ([dropRepair]).
   ValueListenable<ProjectRepair?> get repair => _repair;
 
   /// Fires when saving the repaired file opened its project, so Projects can close as after any open.
@@ -171,7 +170,7 @@ class ProjectSession extends ChangeNotifier {
     return reports;
   }
 
-  /// Hands the open of [path] that ended in [outcome] to the Projects window's notice.
+  /// Hands the open of [path] that ended in [outcome] to the Projects window, which shows its dialog or offer.
   void reportFailedOpen(String path, ProjectOpenOutcome outcome) {
     if (!_disposed) {
       _failedOpen.value = (path: path, outcome: outcome);
@@ -185,14 +184,14 @@ class ProjectSession extends ChangeNotifier {
     return failed;
   }
 
-  /// The user opens [repair]'s file from a message.
+  /// The user opens [repair]'s file from a failure's dialog.
   void startRepair(ProjectRepair repair) {
     if (!_disposed) {
       _repair.value = repair;
     }
   }
 
-  /// The message of the pending [repair] goes: a save of its file no longer opens the project.
+  /// The pending [repair] ends: a save of its file no longer opens the project.
   void dropRepair() {
     if (!_disposed) {
       _repair.value = null;
@@ -217,7 +216,7 @@ class ProjectSession extends ChangeNotifier {
         _repaired.value++;
       }
     } else if (_repair.value == repair) {
-      // A message dismissed while the open ran does not come back.
+      // A repair that ended while the open ran has nothing more to say.
       reportFailedOpen(repair.path, outcome);
     }
   });
@@ -288,14 +287,18 @@ class ProjectSession extends ChangeNotifier {
   }
 
   /// Reopens the project the registry says was open (the launch, item 2); nothing stored opens nothing. A stored
-  /// path that holds no jj workspace (gone, Git, a folder, inside a repository) is no longer the open project; one
-  /// whose open failed stays stored, so the next launch tries again, and goes to [failedOpen].
+  /// path that holds no jj workspace (gone, Git, a folder, inside a repository) is no longer the open project, and one
+  /// that is gone goes to [failedOpen]; one whose open failed goes there too, but stays stored, so the next launch
+  /// tries again.
   Future<void> reopenLast() => _serial(() async {
     final String? stored = _registry.value.openProject;
     if (stored == null) {
       return;
     }
     switch (await _open(stored)) {
+      case final ProjectNotARepo gone when gone.kind == RepoKind.pathNotFound:
+        await _registry.setOpen(null);
+        reportFailedOpen(stored, gone);
       case ProjectNotARepo() || ProjectInsideRepo():
         await _registry.setOpen(null);
       case final ProjectOpenFailed failed:
@@ -746,8 +749,8 @@ class ProjectOpenReport {
   /// The project's name.
   final String name;
 
-  /// The title of the Projects window's notice about a project that was only listed, "Cloned ‹name›" say, in place of
-  /// "Opened ‹name›"; null for an opened one.
+  /// The title of a project that was only listed, "Cloned ‹name›" say, in place of "Opened ‹name›"; null for an opened
+  /// one.
   final String? title;
 
   /// The creation's warnings, in the CLI's print order.
@@ -758,7 +761,7 @@ class ProjectOpenReport {
 }
 
 /// An open of `path` made outside Projects that ended in `outcome` — a [ProjectOpenFailed], or a missing path — for
-/// the Projects window's notice ([ProjectSession.failedOpen]).
+/// a dialog over the Projects window ([ProjectSession.failedOpen]).
 typedef ProjectFailedOpen = ({String path, ProjectOpenOutcome outcome});
 
 /// The jj workspace is in the registry at [path] without being opened: by [ProjectSession.add], or a creation or clone
@@ -846,8 +849,8 @@ final class ProjectSwitchCancelled extends ProjectOpenOutcome {
 }
 
 /// A Recent row (the capsule's, File › Open Recent's): opens [path] in [session]; a failed open, a missing folder and
-/// a folder that holds no jj workspace (any more) show the Projects window through [windows] with the notice or the
-/// convert/init/enclosing offer an open from there shows (Ralph, 2026-11-01); the open project stays.
+/// a folder that holds no jj workspace (any more) show the Projects window through [windows] with the failure's
+/// dialog or the convert/init/enclosing offer an open from there shows (Ralph, 2026-11-01); the open project stays.
 Future<void> openRecentProject(ProjectSession session, AppWindowActions? windows, String path) async {
   final ProjectOpenOutcome outcome = await session.open(path);
   switch (outcome) {

@@ -31,22 +31,25 @@ class HomePageViewModel extends ChangeNotifier {
   /// What tells of a report to show; the session itself, as reports of listed projects wait until a project is open.
   late final _reports = Listenable.merge(<Listenable>[_session.openReport, _session.listedReports, _session]);
 
-  /// Whether the window was inactive at the last report; null before the first.
+  /// Whether the window was inactive when [windowInactive] was last called; null before the first call.
   bool? _inactive;
 
   var _disposed = false;
 
   /// Takes the window's key status ([ZsAppearance.inactive]): a turn from inactive to active refreshes what other apps
-  /// changed in the working copy meanwhile.
+  /// changed in the working copy meanwhile, and shows the reports of listed projects that waited for it.
   void windowInactive({required bool inactive}) {
     if (_inactive == true && !inactive) {
       _session.refresh();
+      _reported();
     }
     _inactive = inactive;
   }
 
   /// Shows the session's reports — now and whenever one arrives — and takes them: "Opened ‹name›", or for a project
-  /// that was only listed its notice's title, with each warning as a warn clause, every line in the tooltip, no Undo.
+  /// that was only listed the report's own title, with each warning as a warn clause, every line in the tooltip, no
+  /// Undo. A listed project's report waits while the window is inactive, as behind the Projects window, where its toast
+  /// would run out before anybody looks.
   void showOpenReports() {
     _reports.addListener(_reported);
     // After this frame: showing notifies the toast slot's builder, which may not build during this one.
@@ -73,7 +76,10 @@ class HomePageViewModel extends ChangeNotifier {
     if (root == null) {
       return;
     }
-    for (final report in <ProjectOpenReport>[?opened, ..._session.takeListedReports()]) {
+    for (final report in <ProjectOpenReport>[
+      ?opened,
+      if (_inactive == false) ..._session.takeListedReports(),
+    ]) {
       _show(_projectToasts.of(root), report);
     }
   }

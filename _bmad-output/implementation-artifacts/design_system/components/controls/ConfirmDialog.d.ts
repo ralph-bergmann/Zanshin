@@ -1,6 +1,6 @@
 import * as React from "react";
 
-/** Confirmation / warning dialog for actions jj undo can't reverse. 420px glass sheet, title 15/600, body, optional command well or choice list. States: open · busy · closing · tone destructive / warn / default. */
+/** Confirmation / warning dialog for actions jj undo can't reverse; also tells of a failure, with OK as its one button. 420px glass sheet, title 15/600, body, optional command well or choice list. States: open · busy · closing · tone destructive / warn / default. */
 export interface ConfirmDialogProps {
   title: string;
   children?: React.ReactNode;

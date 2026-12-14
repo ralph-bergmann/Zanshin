@@ -178,59 +178,59 @@ abstract class AppLocalizations {
   /// **'New group'**
   String get projectsNewGroup;
 
-  /// Notice when an added folder does not exist.
+  /// Title of the dialog when a project's or an added folder does not exist.
   ///
   /// In en, this message translates to:
   /// **'{path} does not exist.'**
   String projectsPathMissing(String path);
 
-  /// Notice title when converting a Git repository to jj failed.
+  /// Title of the dialog when converting a Git repository to jj failed.
   ///
   /// In en, this message translates to:
   /// **'Conversion failed'**
   String get projectsConversionFailed;
 
-  /// Notice title when creating a jj repository failed.
+  /// Title of the dialog when creating a jj repository failed.
   ///
   /// In en, this message translates to:
   /// **'Creating a repository failed'**
   String get projectsInitFailed;
 
-  /// Notice title when a clone failed.
+  /// Title of the dialog when a clone failed.
   ///
   /// In en, this message translates to:
   /// **'Clone failed'**
   String get projectsCloneFailed;
 
-  /// Notice title when a project could not be opened.
+  /// Title of the dialog when a project could not be opened.
   ///
   /// In en, this message translates to:
   /// **'Could not open {name}'**
   String projectsOpenFailed(String name);
 
-  /// Notice title over the warnings of a conversion that succeeded.
+  /// The only button of a failure's dialog in the Projects window: closes it.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get projectsFailureOk;
+
+  /// Title of the toast with the warnings of a conversion that succeeded.
   ///
   /// In en, this message translates to:
   /// **'Converted {name}'**
   String projectsConverted(String name);
 
-  /// Notice title over the warnings of a repository creation that succeeded.
+  /// Title of the toast with the warnings of a repository creation that succeeded.
   ///
   /// In en, this message translates to:
   /// **'Created a repository in {name}'**
   String projectsCreated(String name);
 
-  /// Notice title over the warnings of a clone that succeeded.
+  /// Title of the toast with the warnings of a clone that succeeded.
   ///
   /// In en, this message translates to:
   /// **'Cloned {name}'**
   String projectsCloned(String name);
-
-  /// Notice title over the warnings of an open that succeeded.
-  ///
-  /// In en, this message translates to:
-  /// **'Opened {name}'**
-  String projectsOpened(String name);
 
   /// Confirmation title before a group is deleted.
   ///
@@ -387,12 +387,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set identity…'**
   String get setIdentity;
-
-  /// Button that dismisses the notice under the Projects header.
-  ///
-  /// In en, this message translates to:
-  /// **'Dismiss'**
-  String get noticeDismiss;
 
   /// Hint shown while a folder is dragged over the Projects window.
   ///
@@ -778,7 +772,7 @@ abstract class AppLocalizations {
   /// **'Diagram'**
   String get jjDiagram;
 
-  /// Button of the graph's error card and of the Projects window's message: opens the broken jj config file, or the one that holds the broken setting, in Settings.
+  /// Button of the graph's error card and of a failure's dialog in the Projects window: opens the broken jj config file, or the one that holds the broken setting, in Settings.
   ///
   /// In en, this message translates to:
   /// **'Open config file'**

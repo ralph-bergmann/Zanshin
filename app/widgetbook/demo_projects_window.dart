@@ -56,18 +56,10 @@ typedef DemoProjectsSetup = void Function(ProjectsWindowState state, String home
 
 /// The Projects window's content over the demo: a temp-folder settings store holding [demoProjectsSettings] (or none
 /// when [empty]), [DemoProjectRepos] and [DemoProjectsEnvironment] with [identity]; it opens [demoOpenProject] and
-/// then runs [setup] on the content's state (the catalogue's states). [busyClone] holds every clone, and each clone
-/// warns with [cloneWarnings].
+/// then runs [setup] on the content's state (the catalogue's states). [busyClone] holds every clone.
 class DemoProjectsWindow extends StatelessWidget {
   /// The demo content.
-  const DemoProjectsWindow({
-    this.empty = false,
-    this.identity,
-    this.setup,
-    this.busyClone = false,
-    this.cloneWarnings = const <ZanshinWarning>[],
-    super.key,
-  });
+  const DemoProjectsWindow({this.empty = false, this.identity, this.setup, this.busyClone = false, super.key});
 
   /// Whether the registry is empty.
   final bool empty;
@@ -81,13 +73,10 @@ class DemoProjectsWindow extends StatelessWidget {
   /// Whether a clone never finishes (the busy form).
   final bool busyClone;
 
-  /// jj's warnings about a clone that succeeds.
-  final List<ZanshinWarning> cloneWarnings;
-
   @override
   Widget build(BuildContext context) =>
       catalogueViewModelFactory(
-        () => _DemoProjectsModel(empty: empty, busyClone: busyClone, cloneWarnings: cloneWarnings, setup: setup),
+        () => _DemoProjectsModel(empty: empty, busyClone: busyClone, setup: setup),
       )(
         init: (model) => model.start(),
         builder: (context, model, _) {
@@ -119,17 +108,14 @@ class DemoProjectsWindow extends StatelessWidget {
 }
 
 /// [ProjectRepos] for the catalogue: [demoGitRepository] is a Git repository, a path under `plain` a plain folder,
-/// everything else a jj workspace; creations succeed (a clone after [cloneGate], when set, with [cloneWarnings]) and read
-/// clean. As in jj, a clone into a file or a folder that is not empty is refused.
+/// everything else a jj workspace; creations succeed (a clone after [cloneGate], when set) and read clean. As in jj, a
+/// clone into a file or a folder that is not empty is refused.
 class DemoProjectRepos implements ProjectRepos {
   /// Repositories under [home].
-  DemoProjectRepos(this.home, {this.cloneWarnings = const <ZanshinWarning>[]});
+  DemoProjectRepos(this.home);
 
   /// The demo's home folder.
   final String home;
-
-  /// The warnings of a clone.
-  final List<ZanshinWarning> cloneWarnings;
 
   /// While set, a clone waits for it (the busy form).
   Completer<void>? cloneGate;
@@ -161,7 +147,7 @@ class DemoProjectRepos implements ProjectRepos {
       throw const ZanshinFfiException('jj.destination_not_empty');
     }
     await cloneGate?.future;
-    return ProjectCreation(repo: _DemoRepo(), warnings: cloneWarnings);
+    return ProjectCreation(repo: _DemoRepo());
   }
 }
 
@@ -305,16 +291,10 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
 
 /// The Projects demo's temp folder, store, registry and session.
 class _DemoProjectsModel extends ChangeNotifier {
-  _DemoProjectsModel({
-    required this.empty,
-    required this.busyClone,
-    required this.cloneWarnings,
-    required this.setup,
-  });
+  _DemoProjectsModel({required this.empty, required this.busyClone, required this.setup});
 
   final bool empty;
   final bool busyClone;
-  final List<ZanshinWarning> cloneWarnings;
   final DemoProjectsSetup? setup;
   final content = GlobalKey<ProjectsWindowState>();
   final searchFocus = ProjectsSearchFocus();
@@ -326,8 +306,7 @@ class _DemoProjectsModel extends ChangeNotifier {
   late final leave = LeaveSheetModel(windows: windows);
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_projects');
   late final String home = _dir.resolveSymbolicLinksSync();
-  late final _repos = DemoProjectRepos(home, cloneWarnings: cloneWarnings)
-    ..cloneGate = busyClone ? Completer<void>() : null;
+  late final _repos = DemoProjectRepos(home)..cloneGate = busyClone ? Completer<void>() : null;
   ProjectSession? session;
   ProjectRegistry? registry;
   var _disposed = false;

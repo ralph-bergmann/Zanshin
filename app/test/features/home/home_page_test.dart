@@ -1306,6 +1306,47 @@ void main() {
     expect(repo.reads, 2);
   });
 
+  testWidgets(
+    "while the window is inactive an opened project's toast shows at once, a listed project's once the window "
+    'turns active',
+    (tester) async {
+      const warning = ZanshinWarning(code: 'jj.git_import_failed', message: 'Failed to import refs.');
+      final repos = FakeProjectRepos()..creationWarnings['/r/fresh'] = const <ZanshinWarning>[warning];
+      final ProjectSession session = await pumpHome(tester, repos: repos);
+      final HomePage home = tester.widget<HomePage>(find.byType(HomePage));
+      List<String> toasts() => <String>[
+        for (final ZsToast toast in tester.widgetList<ZsToast>(find.byType(ZsToast))) toast.message.toPlainText(),
+      ];
+      await tester.pumpWidget(shellHost(home, appearance: const ZsAppearance(inactive: true)));
+
+      await tester.runAsync(() => session.initRepo('/r/fresh'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(toasts(), <String>['Opened fresh · ${warning.message}']);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(toasts(), isEmpty);
+
+      session.reportListed(
+        const ProjectOpenReport(name: 'repo', title: 'Cloned repo', warnings: <ZanshinWarning>[warning]),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(toasts(), isEmpty);
+      expect(session.listedReports.value, hasLength(1), reason: 'it waits');
+
+      await tester.pumpWidget(shellHost(home));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(toasts(), <String>['Cloned repo · ${warning.message}']);
+      expect(session.listedReports.value, isEmpty);
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+    },
+  );
+
   testWidgets('the rail has the Undo Timeline while a project is open, reading the open repository', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     final repos = FakeProjectRepos();

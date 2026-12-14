@@ -78,6 +78,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get projectsFailureOk => 'OK';
+
+  @override
   String projectsConverted(String name) {
     return 'Converted $name';
   }
@@ -90,11 +93,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String projectsCloned(String name) {
     return 'Cloned $name';
-  }
-
-  @override
-  String projectsOpened(String name) {
-    return 'Opened $name';
   }
 
   @override
@@ -196,9 +194,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setIdentity => 'Set identity…';
-
-  @override
-  String get noticeDismiss => 'Dismiss';
 
   @override
   String get dropToAddDirectory => 'Drop to add directory';

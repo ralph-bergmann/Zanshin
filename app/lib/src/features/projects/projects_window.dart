@@ -56,27 +56,29 @@ final _log = Logger('zanshin.projects');
 /// **Adding** (CLI parity, FR-JJ-17): Add directory, a Finder drop and the tree's Open detect first. A jj workspace is
 /// registered (canonical path) and opened; a Git repository gets the offer to convert it (`jj git init --colocate`), a
 /// plain folder the offer to create one (`jj git init --no-colocate`), a folder inside a repository the offer to add
-/// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. A
-/// creation's warnings show verbatim in a notice under the header while the window stays open, so also when the new
-/// project is only listed (the project window shows them as its toast once it opens, and for a project that was only
-/// listed when this window closes over the notice, see **Closing**). New projects land in the selected
-/// group, else at the top level (Claude's proposal); a drop lands where `tree_drop_placement.dart` places it. Several
-/// dropped folders register their jj workspaces without opening them and skip what the list holds; one dropped folder
-/// opens.
+/// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. jj's
+/// warnings about a new project show in the project window's toast, also when the project is only listed
+/// ([ProjectSession.reportListed]). New projects land in the selected group, else at the top level (Claude's proposal);
+/// a drop lands where `tree_drop_placement.dart` places it. Several dropped folders register their jj workspaces without
+/// opening them and skip what the list holds; one dropped folder opens.
 ///
-/// **The notices** stand under the header, the newest at the top: every creation's warnings until their ✕, and at most
-/// one failure, whose place the next failure takes. Together they take at most half of the height there and scroll
-/// beyond that; a new one scrolls them back to the top.
+/// **A failure** — a project that does not open, also one opened outside this window, a missing folder, a failed clone
+/// or creation — shows in a dialog over this window (`ZsConfirmDialog`, tone standard): its title, jj's error, hints and
+/// warnings, and OK. Failures show one after another, in the order they came, and each waits while an offer, a question,
+/// the folder picker or the leave sheet stands on this window; an offer that comes meanwhile waits for the open one. A
+/// failure about opening a project goes once that project opens, any about a project once a clone or creation made it or
+/// it was removed from the list.
 ///
-/// **A broken config file** that keeps a project from opening, or a creation from running: the failure's notice names
-/// the file and has "Open config file", which shows it in Settings. Saving it there opens the project when none is open,
-/// and that notice goes; a creation is not repeated ([ProjectSession.configFileSaved]).
+/// **A broken config file** that keeps a project from opening, or a creation from running: the failure's dialog names
+/// the file and has "Open config file", which shows it in Settings once the dialog is gone. Saving it there opens the
+/// project when none is open; a creation is not repeated ([ProjectSession.configFileSaved]). Cancel ends that repair, as
+/// do a failure of another project and Remove from list.
 ///
 /// **Clone…** opens an inline form under the header: the URL, the destination (mono; pre-filled
 /// `‹last parent or ~›/‹name›` by the CLI's rule), Choose…, Cancel and Clone (gold, busy while it runs; its tooltip the
 /// `jj git clone --no-colocate` command); while it runs a progress bar shows its live progress and Cancel stops it,
-/// which ends it without a notice (Story 11.8, I3). Clone is the form's default button: ↩ anywhere in the form runs it;
-/// while Clone is off or busy, ↩ does nothing. **New group** names a group inline, last inside the selected group, else
+/// which ends it without a failure. Clone is the form's default button: ↩ anywhere in the form runs it; while Clone is
+/// off or busy, ↩ does nothing. **New group** names a group inline, last inside the selected group, else
 /// inside the selected project's group, else at the top level (Story 11.15 item 2). The tree's row menus rename,
 /// delete and move rows (Story 11.15); every move selects the moved row, and a click below the rows clears the
 /// selection. Delete group and Remove from list ask first (`ZsConfirmDialog`, tone destructive; Ralph, 2026-10-29):
@@ -86,33 +88,28 @@ final _log = Logger('zanshin.projects');
 /// a creation (init, convert) runs; then the app's leave sheet asks on this window ([ProjectsWork.askProjectsClose]):
 /// Cancel, Stop and Close (not for a creation) and Wait and Close. The clone or creation is reported to [work] from its
 /// start to its end, with its progress, its Stop (the form's Cancel) and its Retry (the same URL, destination and
-/// group; for a creation the same folder and place), so quitting asks about it too. Its failure shows in a notice as
-/// before, and in the sheet while that waits. **Opening** a project here (a double-click, ••• › Open, Add directory, an
+/// group; for a creation the same folder and place), so quitting asks about it too. While that sheet waits it shows the
+/// work's failure, which then has no dialog of its own here, except for the config file it leads to when the user keeps
+/// the window open ([ProjectsOperation.seen], [ProjectsOperation.answered]). A failure nobody has seen yet keeps the
+/// window, so its dialog shows first. **Opening** a project here (a double-click, ••• › Open, Add directory, an
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
 /// Open verbs; a clone or creation that ends while it shows is only listed, so the chosen project opens instead. One
-/// added folder is checked before that sheet: one that would not open gets its offer or note instead, and only the
-/// offer's confirm asks. A clone or creation that ends during the check or behind another folder's offer is only listed
-/// too, as is one that ends while a quit or the close of the open project waits. Any other that succeeds switches to its
-/// project, and only then, once, the questions about leaving the open project come; when one is refused, or one of those
-/// cases came up while they showed, the new project is only listed. The clone form closes after every clone that
-/// succeeded, opened or only listed, and stays filled after any other. Starting a clone, also by Retry, takes the notice
-/// of an earlier failed clone away, and a creation the failure about its own folder: its Retry at once, any other when it
-/// succeeds. Any other failure stays until the work ends with a failure of its own or opens its project. A question about
-/// leaving the open project while a push or fetch runs takes the place of a close sheet that waits, which comes back
-/// after the answer. A project that was only listed with jj's warnings while this window waited to close or to open
-/// another project, or while an added folder was checked or showed its offer, has its notice under the sheet: when the
-/// window then closes, or is gone already, the project window shows the warnings as a toast under the notice's title
-/// ([ProjectSession.reportListed]).
+/// added folder is checked before that sheet: one that would not open gets its offer or failure instead, and only the
+/// offer's confirm asks. A clone or creation that ends during the check, behind another folder's offer or behind a
+/// failure is only listed too, as is one that ends while a quit or the close of the open project waits. Any other that
+/// succeeds switches to its project, and only then, once, the questions about leaving the open project come; when one is
+/// refused, or one of those cases came up while they showed, the new project is only listed. The clone form closes after
+/// every clone that succeeded, opened or only listed, and stays filled after any other. A question about leaving the
+/// open project while a push or fetch runs takes the place of a close sheet that waits, which comes back after the
+/// answer.
 ///
-/// Every successful open reaches [onOpened] (11.12's window coordinator closes the `projects` dialog window there; a
-/// creation's warnings show in the project window's toast, Story 10.23). The identity is read again whenever the window
-/// becomes key, the "last opened" labels each minute ([clock]), and while mounted the content registers its search with
-/// [searchFocus] (Edit › Find, Story 11.13).
+/// Every successful open reaches [onOpened], after the last failure's dialog (the app's window coordinator closes the
+/// `projects` dialog window there). The identity is read again whenever the window becomes key, the "last opened" labels
+/// each minute ([clock]), and while mounted the content registers its search with [searchFocus] (Edit › Find).
 /// Identifiers: `projects-window` (also the root's key), `projects-search`, `projects-add-directory`,
-/// `projects-clone`, `projects-new-group`, `projects-settings`, `projects-identity-settings`, `projects-notice`,
-/// `projects-notice-open-config-file`, `projects-offer`,
-/// `projects-clone-url`, `projects-clone-destination`, `projects-clone-choose`, `projects-clone-submit`,
-/// `projects-clone-cancel`, `projects-drop-hint`, and the tree's.
+/// `projects-clone`, `projects-new-group`, `projects-settings`, `projects-identity-settings`, `projects-failure`,
+/// `projects-offer`, `projects-clone-url`, `projects-clone-destination`, `projects-clone-choose`,
+/// `projects-clone-submit`, `projects-clone-cancel`, `projects-drop-hint`, and the tree's.
 // WHY: Flutter needs a State for the search's FocusNode and the search and clone fields' text controllers.
 // ignore: extra_lints/avoid_stateful_widget
 class ProjectsWindow extends StatefulWidget {
@@ -170,20 +167,26 @@ class ProjectsWindow extends StatefulWidget {
   State<ProjectsWindow> createState() => ProjectsWindowState();
 }
 
-enum _OfferKind { convert, init, enclosing, clone, open }
+enum _OfferKind {
+  convert,
+  init,
+  enclosing,
+  clone,
+  open;
+
+  /// Whether it opens a project that exists; the others make one.
+  bool get opens => this == enclosing || this == open;
+}
 
 /// An offer sheet waiting for the user: create or add [path] at [placement]; [inside] is the folder that was chosen
 /// when [path] is the repository around it.
 class _Offer {
-  _Offer(this.kind, this.path, this.placement, {required this.noted, this.inside});
+  _Offer(this.kind, this.path, this.placement, {this.inside});
 
   final _OfferKind kind;
   final String path;
   final String? inside;
   final ProjectsPlacement placement;
-
-  /// How many listings were noted before the offer, or the check that led to it, could cover their notice.
-  final int noted;
 
   /// Completes once the sheet is gone: with what confirming ran into, or null when it was cancelled.
   final result = Completer<ProjectOpenOutcome?>();
@@ -207,19 +210,35 @@ class _Question {
   var confirmed = false;
 }
 
-/// A notice under the header: a [title] and [lines], shown verbatim, about a failure ([failed]) or a success with
-/// warnings. After a failed open or creation it is about [project] (its registry key) and leads to the [broken] config
-/// file that caused it, when Settings can edit that file. No record: two notices can say the same, and each ✕ closes
-/// its own.
-class _Notice {
-  _Notice({required this.failed, required this.title, required this.lines, this.project, this.broken});
+/// A failure whose dialog waits or shows: a [title] and [lines], shown verbatim, about [project] (its registry key). It
+/// leads to the [broken] config file that caused it, when Settings can edit that file.
+class _Failure {
+  _Failure({
+    required this.title,
+    required this.lines,
+    required this.project,
+    required this.opens,
+    this.broken,
+    this.operation,
+  });
 
-  final bool failed;
   final String title;
   final List<String> lines;
-  final String? project;
+  final String project;
+
+  /// Whether [project] did not open, so the failure is no longer true once it does.
+  final bool opens;
   final _BrokenFile? broken;
+
+  /// The clone or creation that failed, whose failure the leave sheet may show instead.
+  final ProjectsOperation? operation;
+  var closing = false;
+
+  /// Whether the user chose to open the [broken] file, which happens once the dialog is gone.
+  var opensFile = false;
 }
+
+typedef _FailureTest = bool Function(_Failure failure);
 
 /// A broken config file that Settings can edit: the `repair` its button starts, and whose file it is.
 typedef _BrokenFile = ({ProjectRepair repair, ConfigScope scope});
@@ -260,7 +279,7 @@ class ProjectsWindowState extends State<ProjectsWindow> {
 
   /// The window became key again (its appearance turned active): the identity is read once more, so an edit made
   /// meanwhile — in another window or by the CLI — shows (there is no config-change event). The strings are kept for
-  /// the notices and sheets that reads and listeners show.
+  /// the sheets that reads and listeners show.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -318,14 +337,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   final _cloneDestination = ZsTextEditingController();
   final _collapsed = <String>{};
 
-  /// The notices under the header, the newest first: every success with warnings until its ✕, and at most one failure.
-  final _notices = <_Notice>[];
-
-  /// The notices' scroll position. No offset is kept for notices that come later: they start at the top.
-  final _noticesScroll = ScrollController(keepScrollOffset: false);
-
-  /// The creations this window noted as only listed, with jj's warnings, in order.
-  final _listed = <ProjectOpenReport>[];
+  /// The failures in the order they came, the shown one ([_shownFailure]) included until its dialog is gone.
+  final _failures = <_Failure>[];
 
   ProjectSession _session;
   ProjectRegistry _registry;
@@ -340,14 +353,21 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   String? _selected;
   ProjectsNewGroupItem? _newGroup;
   String? _renaming;
-
-  /// The session's pending repair as last seen: its message goes when it ends.
-  ProjectRepair? _repair;
   _Offer? _offer;
   _Question? _question;
 
+  /// The failure whose dialog is open.
+  _Failure? _shownFailure;
+
+  /// The last open, which [ProjectsWindow.onOpened] hears once no failure is left: the window closes there, and the
+  /// failures with it.
+  ProjectOpened? _waitingOpen;
+
   /// How many added folders are being checked ([_mayOpenAdded]).
   var _checking = 0;
+
+  /// Whether the folder picker stands on the window ([_pickFolder]).
+  var _picking = false;
 
   /// "Now" for the "last opened" labels; [_tick] reads it again each minute, so an idle window stays current.
   late DateTime _now = _clock();
@@ -380,9 +400,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   var _disposed = false;
 
   bool get _cloneBusy => _cloneTicket != null;
-
-  /// The failure among the notices.
-  _Notice? get _failure => _notices.where((notice) => notice.failed).firstOrNull;
 
   /// The group the selection names, which new projects and groups go into; null for the top level.
   String? get _targetGroup {
@@ -578,10 +595,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
           _selected = null;
           notifyListeners();
         }
-        // The repair goes with the message: saving the config file must not bring the project back.
-        if (_failure?.project == entry.path) {
-          _dropFailure();
-        }
+        _dropWaiting((failure) => failure.project == entry.path);
+        // Saving the config file must not bring the project back.
+        _dropRepairOf(entry.path);
         unawaited(_registry.remove(entry.path));
       },
     );
@@ -591,8 +607,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   @override
   void dispose() {
     _disposed = true;
+    _work.removeListener(_showNextFailure);
     _unlisten(_session);
-    // The message goes with the window: a later save must not open its project unasked.
+    // The window is gone: a later save must not open a project unasked.
     _session.dropRepair();
     _environment.configWrites.removeListener(_configWritten);
     _editFind.unregister(focusSearch);
@@ -610,16 +627,17 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _searchFocus.dispose();
     _cloneUrl.dispose();
     _cloneDestination.dispose();
-    _noticesScroll.dispose();
     super.dispose();
   }
 
-  /// Follows the session, failed opens and config writes, registers the search and the window's close handler, starts
-  /// the minute tick and the reads, and shows a failed open made before the content existed.
+  /// Follows the session, the leave sheet, failed opens and config writes, registers the search and the window's close
+  /// handler, starts the minute tick and the reads, and shows a failed open made before the content existed.
   void _attach() {
     final String? open = _session.current?.path;
     _selected = open == null ? null : 'project:$open';
     _listen(_session);
+    // A failure waits for the leave sheet.
+    _work.addListener(_showNextFailure);
     _environment.configWrites.addListener(_configWritten);
     _editFind.register(focusSearch);
     _windows.setCloseHandler(projectsWindowKey, _closeRequested);
@@ -629,7 +647,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     });
     unawaited(_readVersions());
     unawaited(_readIdentity(open));
-    // After this frame: the notices are state of this window, set once it is built.
+    // After this frame: the failures are state of this window, set once it is built.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_disposed) {
         _failedOpen();
@@ -669,22 +687,17 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _editFind = searchFocus;
   }
 
-  void _listen(ProjectSession session) {
-    session
-      ..addListener(_sessionChanged)
-      ..failedOpen.addListener(_failedOpen)
-      ..repair.addListener(_repairChanged)
-      ..repaired.addListener(_repairOpened);
-    _repair = session.repair.value;
-  }
+  void _listen(ProjectSession session) => session
+    ..addListener(_sessionChanged)
+    ..failedOpen.addListener(_failedOpen)
+    ..repaired.addListener(_repairOpened);
 
   void _unlisten(ProjectSession session) => session
     ..removeListener(_sessionChanged)
     ..failedOpen.removeListener(_failedOpen)
-    ..repair.removeListener(_repairChanged)
     ..repaired.removeListener(_repairOpened);
 
-  /// A failed open made outside Projects (reopen-last, the Project menu's Recent, a save in Settings) shows the notice
+  /// A failed open made outside Projects (reopen-last, the Project menu's Recent, a save in Settings) shows the dialog
   /// an open from here shows. An open after a save keeps the placement of the one it repeats.
   void _failedOpen() {
     if (_session.takeFailedOpen() case (:final String path, :final ProjectOpenOutcome outcome)) {
@@ -696,21 +709,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  /// The pending repair ended (its file was saved, or a project opened): the failure about that file goes. A later
-  /// failure of the same project can be about another file; that one stays, as every success with warnings does.
-  void _repairChanged() {
-    final ProjectRepair? before = _repair;
-    _repair = _session.repair.value;
-    if (before != null && _repair == null && _failure?.broken?.repair.file == before.file) {
-      _notices.remove(_failure);
-      notifyListeners();
-    }
-  }
-
   /// Saving a repaired config file opened its project: the window ends as after an open from here.
   void _repairOpened() {
-    if (_session.current case ProjectEntry(:final String path)) {
-      _opened(const ProjectOpened(), made: _OfferKind.open, path: path);
+    if (_session.current != null) {
+      _opened(const ProjectOpened(), made: _OfferKind.open);
     }
   }
 
@@ -749,6 +751,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     final String? root = _session.current?.path;
     if (root != _identityRoot) {
       unawaited(_readIdentity(root));
+      _dropFailedOpens(root);
     }
     if (root != null && _selected == null) {
       _selected = 'project:$root';
@@ -756,45 +759,116 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  /// Notes a failure.
-  void _note(String title, [List<String?> lines = const <String?>[], String? project, _BrokenFile? broken]) =>
-      _showNotice(
-        _Notice(
-          failed: true,
-          title: title,
-          lines: lines.nonNulls.where((line) => line.isNotEmpty).toList(),
-          project: project,
-          broken: broken,
-        ),
-      );
+  /// Notes that [made] failed for the project at [path]; [operation] is its clone or creation. A pending repair of
+  /// another project ends.
+  void _note(
+    String title,
+    List<String?> lines, {
+    required String path,
+    required _OfferKind made,
+    _BrokenFile? broken,
+    ProjectsOperation? operation,
+  }) {
+    final String project = _session.projectKey(path);
+    final ProjectRepair? repair = _session.repair.value;
+    if (repair != null && repair.path != project) {
+      _session.dropRepair();
+    }
+    _failures.add(
+      _Failure(
+        title: title,
+        lines: lines.nonNulls.where((line) => line.isNotEmpty).toList(),
+        project: project,
+        opens: made.opens,
+        broken: broken,
+        operation: operation,
+      ),
+    );
+    _showNextFailure();
+  }
 
-  /// Shows [notice] at the top. A failure takes the place of the failure before it, and a pending repair of another
-  /// project goes with that one; a success with warnings leaves both.
-  void _showNotice(_Notice notice) {
-    if (notice.failed) {
-      // Before the new failure is in: the end of a repair takes the failure about its file away, and the new one can be
-      // about the same file.
-      final ProjectRepair? repair = _session.repair.value;
-      if (repair != null && repair.path != notice.project) {
-        _session.dropRepair();
+  /// Shows the next failure's dialog, unless another dialog stands on this window or the leave sheet still answers for
+  /// that failure. A failure the user knows from the leave sheet has no dialog, except for the config file it leads to,
+  /// and that only while they have not answered it there. With no failure left, a waiting open ends the window.
+  void _showNextFailure() {
+    _dropWaiting(
+      (failure) => switch (failure.operation) {
+        final ProjectsOperation operation => operation.answered || (operation.seen && failure.broken == null),
+        null => false,
+      },
+    );
+    if (_failures.isEmpty) {
+      if (_waitingOpen case final ProjectOpened opened) {
+        _waitingOpen = null;
+        // Last: the window may close here.
+        _opens.report(opened);
       }
-      _notices.removeWhere((shown) => shown.failed);
+      return;
     }
-    _notices.insert(0, notice);
-    if (_noticesScroll.hasClients) {
-      _noticesScroll.jumpTo(0);
+    final ProjectsOperation? operation = _failures.first.operation;
+    if (_shownFailure != null ||
+        _offer != null ||
+        _question != null ||
+        _picking ||
+        _work.onProjectsWindow ||
+        (operation != null && _work.covers(operation))) {
+      return;
     }
+    _shownFailure = _failures.first;
     notifyListeners();
   }
 
-  /// Takes the failure away, and the pending repair with it.
-  void _dropFailure() {
-    _notices.removeWhere((notice) => notice.failed);
-    _session.dropRepair();
+  /// Takes the failures that [test] matches away, unless their dialog is open.
+  void _dropWaiting(_FailureTest test) =>
+      _failures.removeWhere((failure) => !identical(failure, _shownFailure) && test(failure));
+
+  /// The project at [path] is open: that it did not open is no longer true, also in the open dialog, which goes.
+  void _dropFailedOpens(String? path) {
+    bool untrue(_Failure failure) => failure.opens && failure.project == path;
+    _dropWaiting(untrue);
+    if (_shownFailure case final _Failure shown when untrue(shown)) {
+      shown
+        ..closing = true
+        ..opensFile = false;
+      notifyListeners();
+    }
+  }
+
+  /// Ends a pending repair of the project [path].
+  void _dropRepairOf(String path) {
+    if (_session.repair.value?.path == path) {
+      _session.dropRepair();
+    }
+  }
+
+  /// OK, Cancel and Esc: the dialog goes, and a save repairs nothing any more.
+  void _dismissFailure(_Failure failure) {
+    _dropRepairOf(failure.project);
+    failure.closing = true;
     notifyListeners();
   }
 
-  /// Open config file: Settings shows [broken]'s file, and saving it there settles the message.
+  void _chooseConfigFile(_Failure failure) {
+    failure
+      ..opensFile = true
+      ..closing = true;
+    notifyListeners();
+  }
+
+  /// The dialog is gone: Settings opens only now, as the focus returns to this window while the dialog leaves.
+  void _failureClosed(_Failure failure, AppWindowActions? windows) {
+    _failures.remove(failure);
+    if (identical(_shownFailure, failure)) {
+      _shownFailure = null;
+    }
+    notifyListeners();
+    if (failure.broken case final _BrokenFile broken when failure.opensFile && windows != null) {
+      _openBrokenFile(broken, windows);
+    }
+    _showNextFailure();
+  }
+
+  /// Open config file: Settings shows [broken]'s file, and saving it there opens the project.
   void _openBrokenFile(_BrokenFile broken, AppWindowActions windows) {
     final ProjectRepair repair = broken.repair;
     _session.startRepair(repair);
@@ -810,10 +884,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     );
   }
 
-  /// A Finder drag over the window shows the drop hint. While an offer sheet is up the drop waits: the sheet answers
-  /// first (Claude's proposal).
+  /// A Finder drag over the window shows the drop hint. While an offer or a failure's dialog is up the drop waits: the
+  /// sheet answers first (Claude's proposal).
   bool _dragUpdate(FolderDragDetails details) {
-    if (_offer != null) {
+    if (_offer != null || _shownFailure != null) {
       return false;
     }
     if (!_outerDrop) {
@@ -845,15 +919,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   void _searchChanged(String _) => notifyListeners();
 
-  void _dismissNotice(_Notice notice) {
-    if (notice.failed) {
-      _dropFailure();
-    } else {
-      _notices.remove(notice);
-      notifyListeners();
-    }
-  }
-
   /// Clone… opens the form, or closes it while it is open.
   void _toggleCloneForm() => _cloneOpen ? _closeCloneForm() : openCloneForm();
 
@@ -869,39 +934,36 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     notifyListeners();
   }
 
-  /// The red button and ⌘W: the window closes at once, unless a clone or a creation runs; then the leave sheet asks.
+  /// The red button and ⌘W: the window closes at once, unless a clone or a creation runs; then the leave sheet asks. A
+  /// failure nobody has seen yet keeps the window, so its dialog shows.
   Future<void> _closeRequested() async {
-    final int noted = _listed.length;
-    if (await _work.askProjectsClose()) {
-      _reportListed(since: noted);
+    if (await _work.askProjectsClose() && _failures.every((failure) => identical(failure, _shownFailure))) {
       _windows.close(projectsWindowKey);
     }
   }
 
-  /// This window closes after a question or an offer: hands the listings noted [since] it came up to the project window.
-  /// Their notice stood under that sheet and goes with this window, so nobody read it.
-  void _reportListed({required int since}) => _listed.skip(since).forEach(_session.reportListed);
-
-  /// [_reportListed] once [outcome] is an opened project, which closes this window; any other outcome keeps it open.
-  void _reportListedIfOpened(ProjectOpenOutcome outcome, {required int since}) {
-    if (outcome is ProjectOpened) {
-      _reportListed(since: since);
-    }
-  }
-
-  /// Ends the clone or creation [operation], which the offer [made] ran into [outcome]. Once this window is gone no
-  /// notice tells of a project that was only listed with warnings, so the project window does.
+  /// Ends the clone or creation [operation], which the offer [made] ran into [outcome]. The project window tells of jj's
+  /// warnings about a project that was only listed.
   void _endWork(ProjectsOperation operation, ProjectOpenOutcome outcome, _OfferKind made) {
-    if (outcome case final ProjectAdded added when _disposed && added.warnings.isNotEmpty) {
+    if (outcome case final ProjectAdded added when added.warnings.isNotEmpty) {
       _session.reportListed(_listedReport(made, added));
     }
     _work.endWork(operation, failure: _leaveFailure(outcome));
   }
 
-  /// What the project window says about [added], which the offer [made] only listed: the notice's title and warnings.
+  /// What the project window says about [added], which the offer [made] only listed.
   ProjectOpenReport _listedReport(_OfferKind made, ProjectAdded added) {
     final String name = _registry.entry(added.path)?.name ?? _nameOf(added.path);
-    return ProjectOpenReport(name: name, title: _madeTitle(made, name), warnings: added.warnings);
+    return ProjectOpenReport(
+      name: name,
+      title: switch (made) {
+        _OfferKind.convert => _strings.projectsConverted(name),
+        _OfferKind.init => _strings.projectsCreated(name),
+        // Opening a project runs no operation that ends here.
+        _OfferKind.clone || _OfferKind.enclosing || _OfferKind.open => _strings.projectsCloned(name),
+      },
+      warnings: added.warnings,
+    );
   }
 
   /// The edit runs once the sheet is gone and focus is back at its opener, so the tree hands focus on from there.
@@ -913,20 +975,20 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (question.confirmed) {
       question.run();
     }
+    _showNextFailure();
   }
 
   /// One folder opens, so while a clone or creation runs [_mayOpenAdded] decides first; several are only listed.
   Future<void> _addFolders(List<String> paths, ProjectsPlacement placement) async {
-    final int noted = _listed.length;
-    if (paths.length == 1 && _work.working && !await _mayOpenAdded(paths.single, placement, noted: noted)) {
+    if (paths.length == 1 && _work.working && !await _mayOpenAdded(paths.single, placement)) {
       return;
     }
-    await _addEach(paths, placement, noted: noted);
+    await _addEach(paths, placement);
   }
 
   /// Whether the folder at [path] opens while a clone or creation runs: the leave sheet asks only about a folder that
-  /// would open; any other one gets its offer or note instead.
-  Future<bool> _mayOpenAdded(String path, ProjectsPlacement placement, {required int noted}) async {
+  /// would open; any other one gets its offer or failure instead.
+  Future<bool> _mayOpenAdded(String path, ProjectsPlacement placement) async {
     final ProjectOpenOutcome? notOpened;
     _checking++;
     try {
@@ -938,14 +1000,14 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       return false;
     }
     if (notOpened != null) {
-      await _handle(notOpened, path, placement, noted: noted);
+      await _handle(notOpened, path, placement);
       return false;
     }
     return await _work.askProjectsOpen() && !_disposed;
   }
 
-  /// Opens the one folder of [paths], or lists each; [noted] as in [_reportListed], for the one that opens.
-  Future<void> _addEach(List<String> paths, ProjectsPlacement placement, {required int noted}) async {
+  /// Opens the one folder of [paths], or lists each.
+  Future<void> _addEach(List<String> paths, ProjectsPlacement placement) async {
     final single = paths.length == 1;
     int? index = placement.index;
     final List<ProjectOpened>? batch = single ? null : <ProjectOpened>[];
@@ -960,7 +1022,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         final ProjectOpenOutcome outcome = single
             ? await _session.open(path, group: place.group, index: place.index)
             : await _session.add(path, group: place.group, index: place.index);
-        _reportListedIfOpened(outcome, since: noted);
         if (_disposed) {
           return;
         }
@@ -974,51 +1035,44 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       }
     }
     if (batch != null && batch.isNotEmpty && !_disposed) {
-      _opens.report(batch.last);
+      _waitingOpen = batch.last;
+      _showNextFailure();
     }
   }
 
-  /// Acts on [outcome] for [path] at [placement]; [made] is the offer that ran it, [noted] as in [_Offer.noted] for an
-  /// offer it leads to, by default all listings so far. Answers whether [path] (or the repository around it) is now in
-  /// the registry.
+  /// Acts on [outcome] for [path] at [placement]; [made] is the offer that ran it, [operation] its clone or creation.
+  /// Answers whether [path] (or the repository around it) is now in the registry.
   Future<bool> _handle(
     ProjectOpenOutcome outcome,
     String path,
     ProjectsPlacement placement, {
     _OfferKind made = _OfferKind.open,
-    int? noted,
+    ProjectsOperation? operation,
   }) async {
-    final int before = noted ?? _listed.length;
     switch (outcome) {
       case ProjectOpened():
-        _opened(outcome, made: made, path: path);
+        _opened(outcome, made: made);
         return true;
-      case ProjectAdded(path: final String added, :final List<ZanshinWarning> warnings):
+      case ProjectAdded(path: final String added):
         _selected = 'project:$added';
-        if (made != _OfferKind.open && _failure?.project == added) {
-          // It exists now: a note about its failed creation or open is no longer true.
-          _dropFailure();
-        }
-        if (warnings.isNotEmpty) {
-          final ProjectOpenReport report = _listedReport(made, outcome);
-          _listed.add(report);
-          _showNotice(_madeNotice(made, report.name, warnings));
+        if (!made.opens) {
+          _dropFailuresOfMade(added);
         }
         notifyListeners();
         return true;
       case ProjectNotARepo(kind: RepoKind.pathNotFound):
-        _note(_strings.projectsPathMissing(path), const <String?>[], _session.projectKey(path));
+        _note(_strings.projectsPathMissing(path), const <String?>[], path: path, made: made, operation: operation);
         return false;
       case ProjectNotARepo(kind: RepoKind.git):
-        return _ask(_Offer(_OfferKind.convert, path, placement, noted: before));
+        return _ask(_Offer(_OfferKind.convert, path, placement));
       case ProjectNotARepo():
-        return _ask(_Offer(_OfferKind.init, path, placement, noted: before));
+        return _ask(_Offer(_OfferKind.init, path, placement));
       case ProjectInsideRepo(:final String root, kind: RepoKind.git):
-        return _ask(_Offer(_OfferKind.convert, root, placement, noted: before, inside: path));
+        return _ask(_Offer(_OfferKind.convert, root, placement, inside: path));
       case ProjectInsideRepo(:final String root):
-        return _ask(_Offer(_OfferKind.enclosing, root, placement, noted: before, inside: path));
+        return _ask(_Offer(_OfferKind.enclosing, root, placement, inside: path));
       case ProjectOpenFailed():
-        _noteFailed(outcome, path, placement, made: made);
+        _noteFailed(outcome, path, placement, made: made, operation: operation);
         return false;
       case ProjectSwitchCancelled():
         return false;
@@ -1026,15 +1080,30 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         _note(
           made == _OfferKind.clone ? _strings.projectsCloneFailed : message,
           <String?>[if (made == _OfferKind.clone) message],
-          _session.projectKey(path),
+          path: path,
+          made: made,
+          operation: operation,
         );
         return false;
     }
   }
 
+  /// A clone or creation made the project at [path]: a waiting failure about it is no longer true, and no repair has to
+  /// open it.
+  void _dropFailuresOfMade(String path) {
+    _dropWaiting((failure) => failure.project == path);
+    _dropRepairOf(path);
+  }
+
   /// Notes the failure [failed] of the offer [made] for [path] at [placement]: jj's error with its hints and warnings
-  /// below, and the config file that caused it.
-  void _noteFailed(ProjectOpenFailed failed, String path, ProjectsPlacement placement, {required _OfferKind made}) {
+  /// below, and the config file that caused it; [operation] is its clone or creation.
+  void _noteFailed(
+    ProjectOpenFailed failed,
+    String path,
+    ProjectsPlacement placement, {
+    required _OfferKind made,
+    required ProjectsOperation? operation,
+  }) {
     final ProjectOpenFailed(
       :String code,
       :String? context,
@@ -1051,8 +1120,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     ];
     final String? file = configFault?.path;
     final ConfigScope? scope = configFault?.scope;
-    final String project = _session.projectKey(path);
-    final bool opens = made == _OfferKind.open || made == _OfferKind.enclosing;
     _note(
       switch (made) {
         _OfferKind.convert => _strings.projectsConversionFailed,
@@ -1065,49 +1132,44 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         // jj's hint usually names the file already.
         if (file != null && !lines.any((line) => line?.contains(file) ?? false)) file,
       ],
-      project,
-      file == null || scope == null
+      path: path,
+      made: made,
+      broken: file == null || scope == null
           ? null
           : (
-              repair: (path: project, file: file, group: placement.group, index: placement.index, opens: opens),
+              repair: (
+                path: _session.projectKey(path),
+                file: file,
+                group: placement.group,
+                index: placement.index,
+                opens: made.opens,
+              ),
               scope: scope,
             ),
+      operation: operation,
     );
   }
 
-  /// A project opened: it is selected, the failure goes, a creation's warnings show in a notice, and
-  /// [ProjectsWindow.onOpened] hears it — at the end of a batch of dropped folders.
-  void _opened(ProjectOpened outcome, {required _OfferKind made, required String path}) {
-    final ProjectEntry? current = _session.current;
-    final String? open = current?.path;
-    if (open != null) {
+  /// A project opened: it is selected, the failures it disproves and a pending repair go, and [ProjectsWindow.onOpened]
+  /// hears it — at the end of a batch of dropped folders, and after the last failure's dialog.
+  void _opened(ProjectOpened outcome, {required _OfferKind made}) {
+    if (_session.current?.path case final String open) {
       _selected = 'project:$open';
+      _dropFailedOpens(open);
+      if (!made.opens) {
+        _dropFailuresOfMade(open);
+      }
     }
-    _dropFailure();
-    if (outcome.warnings.isNotEmpty) {
-      _showNotice(_madeNotice(made, current?.name ?? _nameOf(path), outcome.warnings));
-    }
+    _session.dropRepair();
+    notifyListeners();
     final List<ProjectOpened>? batch = _batchOpened;
     if (batch != null) {
       batch.add(outcome);
     } else {
-      _opens.report(outcome);
+      _waitingOpen = outcome;
+      _showNextFailure();
     }
   }
-
-  /// The notice that the offer [made] brought the project [name], opened or only listed, with jj's [warnings].
-  _Notice _madeNotice(_OfferKind made, String name, List<ZanshinWarning> warnings) => _Notice(
-    failed: false,
-    title: _madeTitle(made, name),
-    lines: <String>[for (final ZanshinWarning warning in warnings) warning.message],
-  );
-
-  String _madeTitle(_OfferKind made, String name) => switch (made) {
-    _OfferKind.convert => _strings.projectsConverted(name),
-    _OfferKind.init => _strings.projectsCreated(name),
-    _OfferKind.clone => _strings.projectsCloned(name),
-    _OfferKind.enclosing || _OfferKind.open => _strings.projectsOpened(name),
-  };
 
   /// Shows [offer]'s sheet and acts on what confirming it ran into; false when it was cancelled.
   Future<bool> _ask(_Offer offer) async {
@@ -1117,7 +1179,13 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (outcome == null || _disposed) {
       return false;
     }
-    final bool added = await _handle(outcome, offer.path, offer.placement, made: offer.kind);
+    final bool added = await _handle(
+      outcome,
+      offer.path,
+      offer.placement,
+      made: offer.kind,
+      operation: offer.creation,
+    );
     if (offer.creation case final ProjectsOperation creation) {
       _endWork(creation, outcome, offer.kind);
     }
@@ -1137,7 +1205,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     final ProjectOpenOutcome outcome = offer.creation == null
         ? await _session.open(offer.path, group: place.group, index: place.index)
         : await _create(offer.creation!, offer.kind, offer.path, place);
-    _reportListedIfOpened(outcome, since: offer.noted);
     if (_disposed) {
       if (offer.creation case final ProjectsOperation creation) {
         _endWork(creation, outcome, offer.kind);
@@ -1171,7 +1238,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     final bool adding = _checking > 0 || (offer != null && !identical(offer.creation, operation));
     // The close or quit asked the open project's questions already; a switch would ask them again.
     final bool closing = _work.closesProject && _session.current != null;
-    return !_work.opening && !adding && !closing;
+    // Behind a failure the user has not answered yet, the project would switch unnoticed.
+    return !_work.opening && !adding && !closing && _failures.isEmpty;
   }
 
   /// The leave sheet's operation for the creation [kind] of [path] at [placement]: no Stop; its Retry creates again.
@@ -1184,10 +1252,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// The leave sheet's Retry of a failed creation: the same creation again, without its offer sheet.
   ProjectsOperation _createAgain(_OfferKind kind, String path, ProjectsPlacement placement) {
     final ProjectsOperation creation = _creationOperation(kind, path, placement);
-    // Over the running creation, its first failure would read as this try's. A pending repair stays, as for a clone.
-    final String project = _session.projectKey(path);
-    _notices.removeWhere((notice) => notice.project == project);
-    notifyListeners();
     _work.startWork(creation);
     unawaited(_createFor(creation, kind, path, placement));
     return creation;
@@ -1196,7 +1260,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   Future<void> _createFor(ProjectsOperation creation, _OfferKind kind, String path, ProjectsPlacement placement) async {
     final ProjectOpenOutcome outcome = await _create(creation, kind, path, placement);
     if (!_disposed) {
-      await _handle(outcome, path, placement, made: kind);
+      await _handle(outcome, path, placement, made: kind, operation: creation);
     }
     _endWork(creation, outcome, kind);
   }
@@ -1212,12 +1276,26 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       notifyListeners();
     }
     offer.result.complete(offer.outcome);
+    _showNextFailure();
+  }
+
+  /// The folder picker over the window's view [viewId]; a failure that comes meanwhile waits until it is gone.
+  Future<String?> _pickFolder(int viewId, {required String? initialDirectory, required String prompt}) async {
+    _picking = true;
+    try {
+      return await _environment.chooseDirectory(viewId: viewId, initialDirectory: initialDirectory, prompt: prompt);
+    } finally {
+      _picking = false;
+      if (!_disposed) {
+        _showNextFailure();
+      }
+    }
   }
 
   /// Add directory: the folder picker over the window's view [viewId].
   Future<void> _chooseDirectory(int viewId) async {
-    final String? path = await _environment.chooseDirectory(
-      viewId: viewId,
+    final String? path = await _pickFolder(
+      viewId,
       initialDirectory: _lastParent,
       prompt: _strings.projectsAddPrompt,
     );
@@ -1229,12 +1307,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   Future<void> _openEntry(ProjectEntry entry) async {
-    final int noted = _listed.length;
     if (!await _work.askProjectsOpen()) {
       return;
     }
     final ProjectOpenOutcome outcome = await _session.open(entry.path);
-    _reportListedIfOpened(outcome, since: noted);
     if (!_disposed) {
       await _handle(outcome, entry.path, (group: entry.group, index: null));
     }
@@ -1335,8 +1411,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   /// Choose…: the folder picker over the window's view [viewId].
   Future<void> _chooseCloneParent(int viewId) async {
-    final String? parent = await _environment.chooseDirectory(
-      viewId: viewId,
+    final String? parent = await _pickFolder(
+      viewId,
       initialDirectory: _lastParent ?? _environment.home,
       prompt: _strings.cloneChoosePrompt,
     );
@@ -1377,9 +1453,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       retry: () => _disposed || _cloneBusy ? null : _startClone(url, destination, group).operation,
     );
     _cloneTicket = ticket;
-    // Over a running clone, the failure of the one before it would read as this one's. Its pending repair stays: when
-    // this clone fails on the same config file, saving that file ends the new notice.
-    _notices.removeWhere((notice) => notice.failed && notice.title == _strings.projectsCloneFailed);
     ticket.addListener(() {
       operation.progress = ticket.progress;
       _work.workChanged();
@@ -1413,7 +1486,13 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     if (outcome is ProjectOpened || outcome is ProjectAdded) {
       _closeCloneForm();
     }
-    await _handle(outcome, destination, (group: group, index: null), made: _OfferKind.clone);
+    await _handle(
+      outcome,
+      destination,
+      (group: group, index: null),
+      made: _OfferKind.clone,
+      operation: operation,
+    );
     _endWork(operation, outcome, _OfferKind.clone);
   }
 }
@@ -1446,8 +1525,8 @@ String? _parentOfItem(ProjectsItem item) => switch (item) {
   ProjectsNewGroupItem() => null,
 };
 
-/// The whole content: the scaffold with its header, body and sidebar, and an offer or question sheet over it. A Finder
-/// drag over it shows the drop hint, and a drop adds the folders.
+/// The whole content: the scaffold with its header, body and sidebar, and a failure, offer or question sheet over it. A
+/// Finder drag over it shows the drop hint, and a drop adds the folders.
 class _Content extends StatelessWidget {
   const _Content({required this.controller});
 
@@ -1473,14 +1552,23 @@ class _Content extends StatelessWidget {
                 Positioned.fill(
                   child: _ContentScaffold(controller: controller, narrow: narrow),
                 ),
-                if (offer != null)
+                // An offer that comes while a failure shows waits for it.
+                if (controller._shownFailure case final _Failure failure)
                   Positioned.fill(
-                    child: _OfferSheet(controller: controller, offer: offer),
-                  ),
-                if (controller._question case final _Question question)
-                  Positioned.fill(
-                    child: _QuestionSheet(controller: controller, question: question),
-                  ),
+                    // Each failure plays its own entrance.
+                    key: ObjectKey(failure),
+                    child: _FailureSheet(controller: controller, failure: failure),
+                  )
+                else ...<Widget>[
+                  if (offer != null)
+                    Positioned.fill(
+                      child: _OfferSheet(controller: controller, offer: offer),
+                    ),
+                  if (controller._question case final _Question question)
+                    Positioned.fill(
+                      child: _QuestionSheet(controller: controller, question: question),
+                    ),
+                ],
               ],
             );
           },
@@ -1578,8 +1666,7 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-/// The body under the header: the notices, which leave the rest at least half of the height, the clone form, the tree and
-/// the drop hint.
+/// The body under the header: the clone form, the tree and the drop hint.
 class _Main extends StatelessWidget {
   const _Main({required this.controller});
 
@@ -1590,33 +1677,30 @@ class _Main extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final ProjectRegistry registry = controller._registry;
     final ProjectSession session = controller._session;
-    return LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (controller._notices.isNotEmpty) _Notices(controller: controller, maxHeight: constraints.maxHeight / 2),
-          if (controller._cloneOpen) _CloneForm(controller: controller),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: Listenable.merge(<Listenable>[registry, session]),
-              builder: (context, _) => ProjectsTree(
-                key: controller._tree,
-                projects: registry.value,
-                openPath: session.current?.path,
-                query: controller._search.text,
-                collapsed: controller._collapsed,
-                selected: controller._selected,
-                newGroup: controller._newGroup,
-                renaming: controller._renaming,
-                home: controller._environment.home,
-                now: controller._now,
-                host: controller,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (controller._cloneOpen) _CloneForm(controller: controller),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: Listenable.merge(<Listenable>[registry, session]),
+            builder: (context, _) => ProjectsTree(
+              key: controller._tree,
+              projects: registry.value,
+              openPath: session.current?.path,
+              query: controller._search.text,
+              collapsed: controller._collapsed,
+              selected: controller._selected,
+              newGroup: controller._newGroup,
+              renaming: controller._renaming,
+              home: controller._environment.home,
+              now: controller._now,
+              host: controller,
             ),
           ),
-          if (controller._outerDrop || controller._rowDrop) _DropHint(colors: colors),
-        ],
-      ),
+        ),
+        if (controller._outerDrop || controller._rowDrop) _DropHint(colors: colors),
+      ],
     );
   }
 }
@@ -1806,7 +1890,7 @@ class _CloneCancelButton extends StatelessWidget {
       label: context.l10n.cloneCancel,
       size: ZsButtonSize.md,
       identifier: 'projects-clone-cancel',
-      // While the clone runs, Cancel stops it; it then ends without a notice.
+      // While the clone runs, Cancel stops it; it then ends without a failure.
       onPressed: switch (controller._cloneTicket) {
         null => controller._closeCloneForm,
         final CloneTicket ticket => ticket.cancelled ? null : () => unawaited(ticket.cancel()),
@@ -1892,6 +1976,49 @@ class _QuestionSheet extends StatelessWidget {
     onClosed: () => controller._questionClosed(question),
     identifier: 'projects-question',
   );
+}
+
+/// [failure]'s dialog: its title and jj's lines, verbatim. With a config file that Settings can edit it has Cancel and
+/// "Open config file"; without one, or without window actions in scope, only OK. The lines are a live region: the
+/// dialog's name is only the title, and VoiceOver must also speak the reason.
+class _FailureSheet extends StatelessWidget {
+  const _FailureSheet({required this.controller, required this.failure});
+
+  final ProjectsWindowController controller;
+  final _Failure failure;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
+    final bool leadsToFile = failure.broken != null && windows != null;
+    final AppLocalizations strings = context.l10n;
+    final TextStyle style = ZsType.secondary.copyWith(
+      fontSize: ZsType.fsControl,
+      color: ZsColors.of(context).textMuted,
+    );
+    return ZsConfirmDialog(
+      title: failure.title,
+      confirmLabel: leadsToFile ? strings.openConfigFile : null,
+      cancelLabel: leadsToFile ? null : strings.projectsFailureOk,
+      tone: ZsConfirmTone.standard,
+      body: failure.lines.isEmpty
+          ? null
+          : Semantics(
+              container: true,
+              liveRegion: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: <Widget>[for (final String line in failure.lines) JjMessageText(line, style: style)],
+              ),
+            ),
+      closing: failure.closing,
+      onConfirm: leadsToFile ? () => controller._chooseConfigFile(failure) : null,
+      onCancel: () => controller._dismissFailure(failure),
+      onClosed: () => controller._failureClosed(failure, windows),
+      identifier: 'projects-failure',
+    );
+  }
 }
 
 /// The sidebar's brand block (DS ui_kits/desktop/kit.css:192-194): padding 6 14 12, gap 9 — the 32 px Nami chip,
@@ -2145,140 +2272,6 @@ class _IdentityRow extends StatelessWidget {
             ],
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// The notices under the header, the newest at the top, at most [maxHeight] high together; beyond that they scroll.
-class _Notices extends StatelessWidget {
-  const _Notices({required this.controller, required this.maxHeight});
-
-  final ProjectsWindowController controller;
-  final double maxHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      // Also around a single notice: adding it for the second one would build the first one anew, and VoiceOver would
-      // announce that one again.
-      child: ZsScrollArea(
-        controller: controller._noticesScroll,
-        child: SingleChildScrollView(
-          controller: controller._noticesScroll,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final _Notice notice in controller._notices)
-                _NoticeBlock(
-                  // Keeps each notice's semantics node when another one comes above it, so VoiceOver announces only
-                  // the new one.
-                  key: ObjectKey(notice),
-                  notice: notice,
-                  onOpenConfigFile: switch (notice.broken) {
-                    final _BrokenFile broken when windows != null => () => controller._openBrokenFile(broken, windows),
-                    _ => null,
-                  },
-                  onDismiss: () => controller._dismissNotice(notice),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One notice (Claude's proposal): padding 8 12, `--fs-control`; the title, then each line verbatim in
-/// `--text-muted`, then "Open config file" when a broken config file caused it; a hairline below; dismissed by its ✕.
-/// A failure shows the alert icon before its title, both in `--rem`, on `--rem-bg`; a success with warnings shows its
-/// title in `--text`, without icon or fill.
-class _NoticeBlock extends StatelessWidget {
-  const _NoticeBlock({required this.notice, required this.onOpenConfigFile, required this.onDismiss, super.key});
-
-  final _Notice notice;
-
-  /// Opens the broken config file in Settings; null without one Settings can edit: no button.
-  final VoidCallback? onOpenConfigFile;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: notice.failed ? colors.remBg : null,
-        border: Border(bottom: BorderSide(color: colors.flBorder)),
-      ),
-      child: Semantics(
-        identifier: 'projects-notice',
-        container: true,
-        liveRegion: true,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: <Widget>[
-              if (notice.failed)
-                // As high as the title's line, so the icon stands centred on it.
-                SizedBox(
-                  height: ZsType.fsControl * ZsType.secondary.height!,
-                  child: ZanshinIcon(ZI.alert, size: ZsIconSize.md, color: colors.rem),
-                ),
-              Expanded(
-                child: _NoticeText(notice: notice, onOpenConfigFile: onOpenConfigFile),
-              ),
-              ZsIconButton(
-                icon: ZI.close,
-                label: context.l10n.noticeDismiss,
-                size: ZsIconButtonSize.sm,
-                identifier: 'projects-notice-dismiss',
-                onPressed: onDismiss,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The notice's title and lines, and its button under them.
-class _NoticeText extends StatelessWidget {
-  const _NoticeText({required this.notice, required this.onOpenConfigFile});
-
-  final _Notice notice;
-  final VoidCallback? onOpenConfigFile;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final TextStyle style = ZsType.secondary.copyWith(fontSize: ZsType.fsControl, color: colors.textMuted);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 2,
-      children: <Widget>[
-        Text(
-          notice.title,
-          style: style.copyWith(
-            color: notice.failed ? colors.rem : colors.text,
-            fontWeight: FontWeight.w500,
-            fontVariations: const <FontVariation>[FontVariation.weight(500)],
-          ),
-        ),
-        for (final String line in notice.lines) JjMessageText(line, style: style),
-        if (onOpenConfigFile != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 2),
-            child: ZsButton(
-              label: context.l10n.openConfigFile,
-              onPressed: onOpenConfigFile,
-              identifier: 'projects-notice-open-config-file',
-            ),
-          ),
       ],
     );
   }

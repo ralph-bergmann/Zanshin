@@ -31,8 +31,8 @@ import 'settle_settings.dart';
 import 'shell_host.dart';
 import 'test_worker.dart';
 
-/// On the REAL worker: the config file of [scope] is no TOML, so a project does not open from Projects; the message
-/// leads to the file in Settings, and saving the repaired text there opens the project.
+/// On the REAL worker: the config file of [scope] is no TOML, so a project does not open from Projects; the
+/// failure's dialog leads to the file in Settings, and saving the repaired text there opens the project.
 Future<void> repairBrokenConfigFile(WidgetTester tester, ConfigScope scope) async {
   const broken = '# my name\n[user\nname = "Me"\n';
   const repaired = '# my name\n[user]\nname = "Me"\n';
@@ -44,32 +44,35 @@ Future<void> repairBrokenConfigFile(WidgetTester tester, ConfigScope scope) asyn
   await tester.pump(const Duration(milliseconds: 50));
   await tester.tap(row);
   await tester.pump(kDoubleTapTimeout);
-  final Finder notice = find.bySemanticsIdentifier('projects-notice');
-  await rig.settle(() => notice.evaluate().isNotEmpty);
+  final Finder failure = find.bySemanticsIdentifier('projects-failure');
+  await rig.settle(() => failure.evaluate().isNotEmpty);
+  // Its entry: the buttons take no tap before.
+  await tester.pump(const Duration(milliseconds: 600));
   for (final part in <String>[
     'Could not open my project',
     'TOML parse error at line 2, column 6',
     'unclosed table, expected `]`',
     rig.file.path,
   ]) {
-    final Finder line = find.descendant(of: notice, matching: find.textContaining(part, findRichText: true));
+    final Finder line = find.descendant(of: failure, matching: find.textContaining(part, findRichText: true));
     expect(line, findsOneWidget, reason: part);
   }
 
-  await tester.tap(find.descendant(of: notice, matching: find.text('Open config file')));
+  await tester.tap(find.descendant(of: failure, matching: find.text('Open config file')));
   final Finder editor = find.descendant(
     of: find.bySemanticsIdentifier('settings-config-editor'),
     matching: find.byType(EditableText),
   );
   await rig.settle(() => editor.evaluate().isNotEmpty);
   expect(tester.widget<EditableText>(editor).controller.text, broken);
+  expect(failure, findsNothing, reason: 'it is gone before Settings shows the file');
 
   await tester.enterText(editor, repaired);
   await tester.pump();
   await tester.tap(find.bySemanticsIdentifier('settings-config-save'));
   await rig.settle(() => rig.projectRead);
   expect((rig.file.readAsStringSync(), rig.session.current?.path), (repaired, rig.path));
-  expect(notice, findsNothing);
+  expect(failure, findsNothing);
   expect(rig.opened, hasLength(1));
   expect(tester.widget<EditableText>(editor).controller.text, repaired, reason: 'the page stays');
   await rig.close();

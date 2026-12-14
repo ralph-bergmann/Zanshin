@@ -85,6 +85,9 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   /// When set, [identity] throws it.
   ZanshinFfiException? identityFailure;
 
+  /// When set, the folder picker stays open until it completes.
+  Completer<void>? pickerGate;
+
   @override
   var home = '/Users/me';
 
@@ -135,6 +138,7 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   @override
   Future<String?> chooseDirectory({required int viewId, String? initialDirectory, String? prompt}) async {
     pickerCalls.add('$viewId $initialDirectory $prompt');
+    await pickerGate?.future;
     return pickerAnswers.isEmpty ? null : pickerAnswers.removeAt(0);
   }
 

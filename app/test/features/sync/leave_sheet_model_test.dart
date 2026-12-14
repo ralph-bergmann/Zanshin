@@ -816,6 +816,104 @@ void main() {
     expect(answer(), isTrue);
   });
 
+  const SyncFailure noRoute = (reason: 'no route', recorded: false);
+
+  for (final (String answer, bool answered, void Function(LeaveSheetModel sheet) press)
+      in <(String, bool, void Function(LeaveSheetModel sheet))>[
+        ('Keep Open', false, (sheet) => sheet.cancel()),
+        ('Close Anyway', true, (sheet) => sheet.leaveAnyway()),
+        ('Retry', true, (sheet) => sheet.retry()),
+      ]) {
+    _rigTest('a failure the sheet shows is seen and covered; $answer ${answered ? 'answers' : 'does not answer'} it', (
+      tester,
+      rig,
+    ) async {
+      final ProjectsOperation clone = _clone(
+        retry: () {
+          final ProjectsOperation again = _clone();
+          rig.sheet.startWork(again);
+          return again;
+        },
+      );
+      rig.sheet.startWork(clone);
+      expect(rig.sheet.covers(clone), isFalse);
+      unawaited(rig.sheet.askProjectsClose());
+      expect((rig.sheet.covers(clone), clone.seen), (true, false));
+      rig.sheet.endWork(clone, failure: noRoute);
+      expect((rig.sheet.covers(clone), clone.seen, clone.answered), (true, true, false));
+
+      press(rig.sheet);
+      expect((rig.sheet.covers(clone), clone.seen, clone.answered), (false, true, answered));
+      rig.sheet.cancel();
+      await tester.pump();
+    });
+  }
+
+  _rigTest('a clone that fails after Stop is seen and answered, although the sheet shows no failure', (
+    tester,
+    rig,
+  ) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    final ValueGetter<bool?> close = _answer(rig.sheet.askProjectsClose());
+    rig.sheet
+      ..stop()
+      ..endWork(clone, failure: noRoute);
+    await tester.pump();
+    expect((close(), clone.seen, clone.answered), (true, true, true));
+  });
+
+  _rigTest('a clone that fails after Cancel is not seen', (tester, rig) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    unawaited(rig.sheet.askProjectsClose());
+    rig.sheet
+      ..wait()
+      ..cancel()
+      ..endWork(clone, failure: noRoute);
+    await tester.pump();
+    expect((clone.seen, rig.sheet.covers(clone)), (false, false));
+  });
+
+  _rigTest('Close Anyway that asks about a clone that started meanwhile still covers the failed one; Cancel does not '
+      'answer its failure', (tester, rig) async {
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    unawaited(rig.sheet.askProjectsClose());
+    rig.sheet
+      ..endWork(clone, failure: noRoute)
+      ..startWork(_clone())
+      ..leaveAnyway();
+    expect((rig.sheet.phase, rig.sheet.covers(clone)), (LeavePhase.asking, true));
+    rig.sheet.cancel();
+    await tester.pump();
+    expect((rig.sheet.covers(clone), clone.answered), (false, false));
+  });
+
+  _rigTest('the sheet stands on the Projects window until its exit ended; a quit that asks about a fetch does not', (
+    tester,
+    rig,
+  ) async {
+    expect(rig.sheet.onProjectsWindow, isFalse);
+    final ProjectsOperation clone = _clone();
+    rig.sheet.startWork(clone);
+    unawaited(rig.sheet.askProjectsClose());
+    expect(rig.sheet.onProjectsWindow, isTrue);
+    rig.sheet.cancel();
+    expect(rig.sheet.onProjectsWindow, isTrue, reason: 'its exit');
+    rig.sheet.closed();
+    expect(rig.sheet.onProjectsWindow, isFalse);
+    rig.sheet.endWork(clone);
+
+    await rig.holdFetch(tester);
+    unawaited(rig.windows.mayClose(kind: LeaveKind.quit));
+    await tester.pump();
+    expect((rig.sheet.shown, rig.sheet.onProjectsWindow), (true, false));
+    rig.sheet.cancel();
+    rig.sync.fetchGate!.complete();
+    await tester.pump();
+  });
+
   _rigTest('while the sheet shows a failure, a second leave is refused and the failure stays', (tester, rig) async {
     final ProjectsOperation clone = _clone();
     rig.sheet.startWork(clone);
@@ -1023,10 +1121,12 @@ void main() {
     rig.sheet.endWork(clone, failure: (reason: 'no route', recorded: false));
     await tester.pump();
     expect(rig.sheet.kind, LeaveKind.switchProject);
+    expect((rig.sheet.covers(clone), clone.seen), (true, false), reason: 'the close under the question covers it');
 
     rig.sync.fetchGate!.complete();
     await tester.pump();
     expect((switched(), close()), (true, null));
+    expect((rig.sheet.covers(clone), clone.seen, clone.answered), (true, true, false));
     expect((rig.sheet.kind, rig.sheet.phase), (LeaveKind.close, LeavePhase.failed));
     expect(rig.sheet.operations, <LeaveOperation>[clone]);
     rig.sheet.leaveAnyway();

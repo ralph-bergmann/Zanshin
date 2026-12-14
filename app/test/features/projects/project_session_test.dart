@@ -135,29 +135,34 @@ void main() {
       expect(registry.value.openProject, '/r/a');
       final ProjectFailedOpen? failed = session.failedOpen.value;
       expect(failed?.path, '/r/a');
-      expect(failed?.outcome, same(session.lastFailure), reason: "the Projects window's notice gets the failure");
+      expect(failed?.outcome, same(session.lastFailure), reason: 'the Projects window gets the failure');
       expect(session.takeFailedOpen(), failed);
       expect(session.failedOpen.value, isNull, reason: 'it is shown once');
     });
 
-    test('a stored project that is gone reports no failed open', () async {
+    test('a stored project that is gone reports that its folder does not exist', () async {
       await register(<String>['/r/gone']);
       await registry.setOpen('/r/gone');
       repos.detections['/r/gone'] = const RepoDetectResult(kind: RepoKind.pathNotFound);
 
       await session.reopenLast();
 
-      expect(session.failedOpen.value, isNull);
+      expect(session.failedOpen.value?.path, '/r/gone');
+      expect(
+        session.failedOpen.value?.outcome,
+        isA<ProjectNotARepo>().having((outcome) => outcome.kind, 'kind', RepoKind.pathNotFound),
+      );
     });
 
     for (final (String name, RepoDetectResult detected) in <(String, RepoDetectResult)>[
       ('a Git repository', const RepoDetectResult(kind: RepoKind.git)),
+      ('a plain folder', const RepoDetectResult(kind: RepoKind.neither)),
       (
         'a folder inside a repository',
         const RepoDetectResult(kind: RepoKind.neither, suggestedRoot: '/r', suggestedKind: RepoKind.jj),
       ),
     ]) {
-      test('a stored path that is now $name is no longer the open project', () async {
+      test('a stored path that is now $name is no longer the open project, and nothing is reported', () async {
         await register(<String>['/r/a']);
         await registry.setOpen('/r/a');
         repos.detections['/r/a'] = detected;
@@ -165,6 +170,7 @@ void main() {
         await session.reopenLast();
 
         expect(registry.value.openProject, isNull);
+        expect(session.failedOpen.value, isNull);
       });
     }
 

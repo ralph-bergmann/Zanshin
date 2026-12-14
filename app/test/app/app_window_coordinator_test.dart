@@ -90,7 +90,7 @@ class _Rig {
   ];
 
   /// The `onOpened` of the Projects content built last.
-  ValueChanged<ProjectOpened> get projectsOpened => projectsContents.last.onOpened;
+  ValueChanged<ProjectOpened> get onProjectsOpened => projectsContents.last.onOpened;
 
   /// The rig with the project [openProject] stored as open; with [mayLeave] a switch away from the open project asks
   /// the windows' close guards, as the app's session does.
@@ -248,6 +248,7 @@ void main() {
         expect(rig.open, <String>[projectsWindowKey]);
         expect(rig.projectContents, 0, reason: 'no project window');
         expect(rig.store.value.projects.openProject, isNull, reason: 'the reopen clears what it could not open');
+        expect(rig.session.failedOpen.value?.path, stored, reason: 'the Projects content tells of the folder');
       });
     }
 
@@ -263,7 +264,7 @@ void main() {
       expect(rig.session.lastFailure?.code, 'jj.repo_open_failed');
       expect(rig.open, <String>[projectsWindowKey]);
       expect(rig.exits, isEmpty);
-      // The Projects content shows it as its notice as it mounts (projects_window_test.dart).
+      // The Projects content shows its dialog as it mounts (projects_window_test.dart).
       expect(rig.session.failedOpen.value?.path, '/r/broken');
       expect(rig.session.failedOpen.value?.outcome, same(rig.session.lastFailure));
     });
@@ -762,7 +763,7 @@ void main() {
       await rig.coordinator.openProjects();
 
       await rig.session.open('/r/jj');
-      rig.projectsOpened(const ProjectOpened());
+      rig.onProjectsOpened(const ProjectOpened());
       await rig.until(() => !rig.windows.isOpen(projectsWindowKey));
 
       expect(rig.session.current?.path, '/r/jj');
@@ -799,7 +800,7 @@ void main() {
       final _Rig rig = await launched();
 
       await rig.session.open('/r/zanshin');
-      rig.projectsOpened(const ProjectOpened());
+      rig.onProjectsOpened(const ProjectOpened());
       await rig.until(() => !rig.windows.isOpen(projectsWindowKey));
 
       expect(rig.open, <String>[mainWindowKey]);
@@ -810,7 +811,7 @@ void main() {
       final _Rig rig = await launched();
 
       await rig.session.open('/r/zanshin');
-      rig.projectsOpened(
+      rig.onProjectsOpened(
         const ProjectOpened(
           warnings: <ZanshinWarning>[
             ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.'),

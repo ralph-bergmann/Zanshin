@@ -5,8 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../window/leave_operation.dart';
 
 /// Where the Projects window reports its running clone or creation, and asks before it closes or opens a project: the
-/// app's leave sheet, which also asks about that work when the app quits.
-abstract interface class ProjectsWork {
+/// app's leave sheet, which also asks about that work when the app quits. It notifies when the sheet changes; while no
+/// sheet is up, [working] changes without a notification.
+abstract interface class ProjectsWork implements Listenable {
   /// Whether the sheet of [askProjectsOpen] asks, waits or shows a failure: a clone or creation that ends then is only
   /// listed, so the project the user chose opens instead.
   bool get opening;
@@ -17,6 +18,13 @@ abstract interface class ProjectsWork {
 
   /// Whether a clone or creation of the Projects window runs, so [askProjectsOpen] would ask.
   bool get working;
+
+  /// Whether the sheet stands on the Projects window, until its exit ended: no other dialog shows there then.
+  bool get onProjectsWindow;
+
+  /// Whether the sheet, on any window, still asks or waits about [operation] or shows its failure, so that failure has
+  /// no dialog of its own yet.
+  bool covers(ProjectsOperation operation);
 
   /// [operation] started.
   void startWork(ProjectsOperation operation);
@@ -82,6 +90,12 @@ class ProjectsOperation extends LeaveOperation {
 
   @override
   double? progress;
+
+  /// Whether the user knows its failure: the leave sheet showed it, or the user stopped the operation there.
+  var seen = false;
+
+  /// Whether the user answered its failure in the leave sheet: they left all the same, or ran it again.
+  var answered = false;
 
   SyncFailure? _failure;
   bool _ended;

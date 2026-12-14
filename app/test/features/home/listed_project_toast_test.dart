@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
+import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
@@ -137,7 +138,7 @@ void main() {
         await rig.settle(() => rig._id('projects-offer').evaluate().isNotEmpty);
       }
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => find.text('Cloned repo').evaluate().isNotEmpty);
+      await rig.settle(() => rig.session.listedReports.value.isNotEmpty);
       if (checked) {
         check.complete();
       }
@@ -154,7 +155,9 @@ void main() {
 
   testWidgets('a listed project reported while no project is open shows its toast in the next one', (tester) async {
     final _Rig rig = await _Rig.pump(tester);
-    rig.refuses = false;
+    rig
+      ..refuses = false
+      ..projectWindowActive.value = true;
     var closed = false;
     unawaited(rig.session.closeProject().then((_) => closed = true));
     await rig.settle(() => closed);
@@ -210,24 +213,44 @@ void main() {
     await rig.end();
   });
 
-  testWidgets('a clone only listed while Projects stays open shows its notice there and no toast, also once Projects '
-      'closes', (tester) async {
+  for (final (String how, void Function(_Rig rig) activate) in <(String, void Function(_Rig rig))>[
+    ('the project window is active, Projects still open', (rig) => rig.projectWindowActive.value = true),
+    ('Projects closes', (rig) => rig.redButton()),
+  ]) {
+    testWidgets('a clone only listed while Projects stays open shows its toast and its row behind the bell once $how', (
+      tester,
+    ) async {
+      final _Rig rig = await _Rig.pump(tester);
+      await rig.startClone();
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.session.listedReports.value.isNotEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(_warning.message), findsNothing);
+      expect(rig.toasts(), isEmpty, reason: 'nobody looks at the project window');
+      expect(await rig.bellRows(), isEmpty);
+
+      activate(rig);
+      await rig.settle(() => rig.toasts().isNotEmpty);
+      expect(rig.toasts(), <String>['Cloned repo · ${_warning.message}']);
+      expect(await rig.bellRows(), <String>['Cloned repo · ${_warning.message}']);
+      await rig.end();
+    });
+  }
+
+  testWidgets('a clone only listed while the project window is active shows its toast at once', (tester) async {
     final _Rig rig = await _Rig.pump(tester);
     await rig.startClone();
-    rig.redButton();
-    await rig.press('Cancel');
+    rig.projectWindowActive.value = true;
+    await tester.pump();
     rig.repos.cloneGate!.complete();
-    await rig.settle(() => find.text('Cloned repo').evaluate().isNotEmpty);
-    expect(find.text(_warning.message), findsOneWidget);
-    expect(rig.toasts(), isEmpty);
+    await rig.settle(() => rig.toasts().isNotEmpty);
 
-    rig.redButton();
-    await rig.settle(() => !rig.projectsOpen);
-    expect(rig.toasts(), isEmpty);
+    expect(rig.projectsOpen, isTrue);
+    expect(rig.toasts(), <String>['Cloned repo · ${_warning.message}']);
     await rig.end();
   });
 
-  testWidgets('a clone only listed while another project waits to open shows no toast when that open fails', (
+  testWidgets('a clone only listed while another project waits to open shows its toast also when that open fails', (
     tester,
   ) async {
     final _Rig rig = await _Rig.pump(tester);
@@ -241,6 +264,9 @@ void main() {
 
     expect(rig.projectsOpen, isTrue);
     expect(rig.toasts(), isEmpty);
+    rig.projectWindowActive.value = true;
+    await rig.settle(() => rig.toasts().isNotEmpty);
+    expect(rig.toasts(), <String>['Cloned repo · ${_warning.message}']);
     await rig.end();
   });
 }
@@ -297,6 +323,9 @@ class _Rig {
   final FakeProjectRepos repos;
   final FakeProjectsEnvironment _env;
 
+  /// Whether the user made the project window active while Projects stays open; once Projects is gone it always is.
+  final projectWindowActive = ValueNotifier<bool>(false);
+
   /// Whether the question about leaving the open project is answered with Cancel.
   var refuses = true;
 
@@ -312,6 +341,22 @@ class _Rig {
   List<String> toasts() => <String>[
     for (final ZsToast toast in tester.widgetList<ZsToast>(find.byType(ZsToast))) toast.message.toPlainText(),
   ];
+
+  /// The listed projects' rows in the list behind the bell, which it opens and closes again.
+  Future<List<String>> bellRows() async {
+    final Finder bell = find.byWidgetPredicate((w) => w is ZsIconButton && w.identifier == 'rail-notifications');
+    await tester.tap(bell);
+    await _sheet();
+    final rows = <String>[
+      for (final RichText text in tester.widgetList<RichText>(
+        find.descendant(of: find.byType(PinnedPanel), matching: find.byType(RichText)),
+      ))
+        if (text.text.toPlainText().contains(_warning.message)) text.text.toPlainText(),
+    ];
+    await tester.tap(bell);
+    await _sheet();
+    return rows;
+  }
 
   /// Clones into `~/repo`, until [FakeProjectRepos.cloneGate] opens.
   Future<void> startClone() async {
@@ -434,8 +479,11 @@ class _Rig {
     }
   }
 
-  /// Mounts the project window's page, and Projects over it while [registry] has its window.
+  /// Mounts the project window's page, and Projects over it while [registry] has its window. Each has the appearance of
+  /// its own window: one of them is active.
   Future<void> _mount(WindowRegistry registry) async {
+    addTearDown(projectWindowActive.dispose);
+    final Widget home = _component.homePageFactory.create();
     final ProjectsWindow projects = _component.projectsWindowFactory.create(
       onOpened: (_) => windows.close(projectsWindowKey),
     );
@@ -447,16 +495,32 @@ class _Rig {
     );
     await tester.pumpWidget(
       shellHost(
-        Stack(
-          children: <Widget>[
-            Positioned.fill(child: _component.homePageFactory.create()),
-            ListenableBuilder(
-              listenable: registry,
-              builder: (context, _) => projectsOpen
-                  ? Center(child: SizedBox(width: 900, height: 640, child: projectsContent))
-                  : const SizedBox.shrink(),
-            ),
-          ],
+        ListenableBuilder(
+          listenable: Listenable.merge(<Listenable>[registry, projectWindowActive]),
+          builder: (context, _) {
+            final bool active = projectWindowActive.value || !projectsOpen;
+            return Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: ZsRoot(
+                    appearance: ZsAppearance(inactive: !active),
+                    child: home,
+                  ),
+                ),
+                if (projectsOpen)
+                  Center(
+                    child: SizedBox(
+                      width: 900,
+                      height: 640,
+                      child: ZsRoot(
+                        appearance: ZsAppearance(inactive: active),
+                        child: projectsContent,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

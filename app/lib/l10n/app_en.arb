@@ -40,38 +40,35 @@
   "@projectsNewGroup": {"description": "Button and name field that create a new group in the Projects list."},
   "projectsPathMissing": "{path} does not exist.",
   "@projectsPathMissing": {
-    "description": "Notice when an added folder does not exist.",
+    "description": "Title of the dialog when a project's or an added folder does not exist.",
     "placeholders": {"path": {"type": "String", "example": "/Users/me/code/app"}}
   },
   "projectsConversionFailed": "Conversion failed",
-  "@projectsConversionFailed": {"description": "Notice title when converting a Git repository to jj failed."},
+  "@projectsConversionFailed": {"description": "Title of the dialog when converting a Git repository to jj failed."},
   "projectsInitFailed": "Creating a repository failed",
-  "@projectsInitFailed": {"description": "Notice title when creating a jj repository failed."},
+  "@projectsInitFailed": {"description": "Title of the dialog when creating a jj repository failed."},
   "projectsCloneFailed": "Clone failed",
-  "@projectsCloneFailed": {"description": "Notice title when a clone failed."},
+  "@projectsCloneFailed": {"description": "Title of the dialog when a clone failed."},
   "projectsOpenFailed": "Could not open {name}",
   "@projectsOpenFailed": {
-    "description": "Notice title when a project could not be opened.",
+    "description": "Title of the dialog when a project could not be opened.",
     "placeholders": {"name": {"type": "String", "example": "zanshin"}}
   },
+  "projectsFailureOk": "OK",
+  "@projectsFailureOk": {"description": "The only button of a failure's dialog in the Projects window: closes it."},
   "projectsConverted": "Converted {name}",
   "@projectsConverted": {
-    "description": "Notice title over the warnings of a conversion that succeeded.",
+    "description": "Title of the toast with the warnings of a conversion that succeeded.",
     "placeholders": {"name": {"type": "String", "example": "zanshin"}}
   },
   "projectsCreated": "Created a repository in {name}",
   "@projectsCreated": {
-    "description": "Notice title over the warnings of a repository creation that succeeded.",
+    "description": "Title of the toast with the warnings of a repository creation that succeeded.",
     "placeholders": {"name": {"type": "String", "example": "zanshin"}}
   },
   "projectsCloned": "Cloned {name}",
   "@projectsCloned": {
-    "description": "Notice title over the warnings of a clone that succeeded.",
-    "placeholders": {"name": {"type": "String", "example": "zanshin"}}
-  },
-  "projectsOpened": "Opened {name}",
-  "@projectsOpened": {
-    "description": "Notice title over the warnings of an open that succeeded.",
+    "description": "Title of the toast with the warnings of a clone that succeeded.",
     "placeholders": {"name": {"type": "String", "example": "zanshin"}}
   },
   "deleteGroupTitle": "Delete the group {name}?",
@@ -159,8 +156,6 @@
   "@identityCaption": {"description": "Caption over the jj identity in the Projects sidebar footer (shown in capitals)."},
   "setIdentity": "Set identity…",
   "@setIdentity": {"description": "Link that opens the identity settings."},
-  "noticeDismiss": "Dismiss",
-  "@noticeDismiss": {"description": "Button that dismisses the notice under the Projects header."},
   "dropToAddDirectory": "Drop to add directory",
   "@dropToAddDirectory": {"description": "Hint shown while a folder is dragged over the Projects window."},
 
@@ -324,7 +319,7 @@
   "jjDiagram": "Diagram",
   "@jjDiagram": {"description": "VoiceOver's name for the drawn lines in a jj error message, the source line with a marker under the faulty part, when they scroll sideways: in the graph's error card and the notifications list."},
   "openConfigFile": "Open config file",
-  "@openConfigFile": {"description": "Button of the graph's error card and of the Projects window's message: opens the broken jj config file, or the one that holds the broken setting, in Settings."},
+  "@openConfigFile": {"description": "Button of the graph's error card and of a failure's dialog in the Projects window: opens the broken jj config file, or the one that holds the broken setting, in Settings."},
   "graphReloadTooltip": "Reads the project and the graph again and asks the remotes what changed there. Downloads nothing.",
   "@graphReloadTooltip": {"description": "Tooltip of the top bar's Reload button and of Reload in the out-of-date notice (the View menu's Reload), shown beside its shortcut ⌘R."},
   "graphRetry": "Retry",

@@ -643,8 +643,8 @@ void main() {
       await rig.sheetOut();
       expect(rig.repos.log.sublist(1), <String>['detect $git', 'convert $git', 'read $git']);
       expect(rig.registry.entry(git), isNotNull);
-      expect(find.text('Converted legacy'), findsOneWidget);
-      expect(find.text('Name and email not configured.'), findsOneWidget, reason: 'warnings verbatim');
+      expect(rig.opened.single.warnings.single.message, 'Name and email not configured.');
+      expect(find.text('Converted legacy'), findsNothing, reason: "the project window's toast says it");
     });
 
     testWidgets('a plain folder gets the init sheet with jj git init --no-colocate', (tester) async {
@@ -736,7 +736,9 @@ void main() {
       await tester.tap(addDirectory);
       await tester.pump();
       await tester.pump();
-      expect(find.text('${rig.home}/gone2 does not exist.'), findsOneWidget);
+      expect(rig.failureText(), <String>['${rig.home}/gone2 does not exist.']);
+      await rig.pressFailure('OK');
+      expect(rig.failure, findsNothing);
 
       final git = '${rig.home}/broken';
       detections[git] = const RepoDetectResult(kind: RepoKind.git);
@@ -753,14 +755,12 @@ void main() {
       await tester.tap(find.text('Convert'));
       await tester.pump();
       await rig.sheetOut();
-      expect(find.text('Conversion failed'), findsOneWidget);
-      expect(find.text('the import failed'), findsOneWidget);
-      expect(find.text('Failed to import refs.'), findsOneWidget);
+      expect(rig.failureText(), <String>['Conversion failed', 'the import failed', 'Failed to import refs.']);
       expect(rig.registry.entry(git), isNull);
     });
 
-    testWidgets("a conversion that fails with a diagram of jj's: the marker stands under the part it marks, the live "
-        'region says the reason in words', (tester) async {
+    testWidgets("a conversion that fails with a diagram of jj's: the marker stands under the part it marks, VoiceOver "
+        'says the reason in words', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       final git = '${rig.home}/broken';
@@ -774,17 +774,20 @@ void main() {
       await tester.pump();
       await rig.sheetOut();
 
-      final Finder notice = rig.id('projects-notice');
-      expectWideJjError(tester, notice);
-      expect(
-        tester.getSemantics(notice),
-        isSemantics(isLiveRegion: true, label: 'Conversion failed\n$wideJjErrorSpoken'),
+      await rig.sheetIn();
+      // The sheet's panel, inside the window the dialog fills.
+      final Finder panel = find.descendant(of: rig.failure, matching: find.byType(ZsSurface)).first;
+      expectWideJjError(tester, panel);
+      final Finder reason = find.descendant(
+        of: rig.failure,
+        matching: find.byWidgetPredicate((w) => w is Semantics && (w.properties.liveRegion ?? false)),
       );
+      expect(tester.getSemantics(reason), isSemantics(isLiveRegion: true, label: wideJjErrorSpoken));
     });
   });
 
   group('failed opens made outside Projects (Ralph, 2026-11-01)', () {
-    testWidgets("one reported while the window is up shows as its notice, with the reason, jj's hints and warnings", (
+    testWidgets("one reported while the window is up shows as its dialog: the reason, jj's hints, then its warnings", (
       tester,
     ) async {
       final rig = _Rig(tester);
@@ -801,14 +804,13 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Could not open top'), findsOneWidget);
-      expect(find.text('the store is broken'), findsOneWidget);
-      expect(find.text('Check the config file: /c.toml'), findsOneWidget);
-      expect(find.text('Failed to import refs.'), findsOneWidget);
-      final double context = tester.getTopLeft(find.text('the store is broken')).dy;
-      final double hint = tester.getTopLeft(find.text('Check the config file: /c.toml')).dy;
-      expect(hint, greaterThan(context), reason: 'the hint under the context');
-      expect(tester.getTopLeft(find.text('Failed to import refs.')).dy, greaterThan(hint), reason: 'warnings last');
+      expect(rig.failureText(), <String>[
+        'Could not open top',
+        'the store is broken',
+        'Check the config file: /c.toml',
+        'Failed to import refs.',
+      ]);
+      expect(rig.failureButtons(), <String>['OK']);
       expect(rig.session.failedOpen.value, isNull, reason: 'taken: shown once');
     });
 
@@ -820,12 +822,12 @@ void main() {
         const ProjectOpenFailed('jj.config_error', null, hints: <String>['Check the config file: /c.toml']),
       );
       await tester.pump();
-      expect(find.text('jj.config_error'), findsOneWidget);
-      expect(find.text('Check the config file: /c.toml'), findsOneWidget);
+      expect(rig.failureText(), <String>['Could not open top', 'jj.config_error', 'Check the config file: /c.toml']);
+      await rig.pressFailure('OK');
 
       rig.session.reportFailedOpen('${rig.home}/code/top', const ProjectOpenFailed('jj.jj_lib_error', null));
       await tester.pump();
-      expect(find.text('jj.jj_lib_error'), findsNothing, reason: 'as before: no hints, no code line');
+      expect(rig.failureText(), <String>['Could not open top'], reason: 'as before: no hints, no code line');
     });
 
     testWidgets('a pending one shows when the window mounts; a missing folder says so', (tester) async {
@@ -834,29 +836,13 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectNotARepo(RepoKind.pathNotFound));
       await rig.showIn(const ZsAppearance());
-      expect(find.text('${rig.home}/code/gone does not exist.'), findsOneWidget);
+      expect(rig.failureText(), <String>['${rig.home}/code/gone does not exist.']);
+      expect(rig.failureButtons(), <String>['OK']);
       expect(rig.session.failedOpen.value, isNull);
     });
   });
 
-  group("the note's look", () {
-    final Finder notice = find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.identifier == 'projects-notice',
-    );
-    final Finder alert = find.descendant(
-      of: notice,
-      matching: find.byWidgetPredicate((widget) => widget is ZanshinIcon && widget.name == ZI.alert),
-    );
-
-    /// The note's title [text], and the fill behind the note.
-    (Text, Color?) look(WidgetTester tester, String text) {
-      final Finder box = find.ancestor(of: notice, matching: find.byType(DecoratedBox)).first;
-      return (
-        tester.widget<Text>(find.descendant(of: notice, matching: find.text(text))),
-        (tester.widget<DecoratedBox>(box).decoration as BoxDecoration).color,
-      );
-    }
-
+  group("a failure's dialog", () {
     /// Adds `~/new`, detected as [kind], and presses the offer's [button] when there is one.
     Future<void> add(_Rig rig, RepoKind kind, {String? button}) async {
       rig.repos.detections['${rig.home}/new'] = RepoDetectResult(kind: kind);
@@ -873,27 +859,39 @@ void main() {
     }
 
     const failure = ZanshinFfiException('jj.io_error', 'Permission denied');
-    for (final (String what, String title, Future<void> Function(_Rig rig) act)
-        in <(String, String, Future<void> Function(_Rig rig))>[
+    const reason = <String>['Permission denied'];
+    for (final (String what, String title, List<String> lines, Future<void> Function(_Rig rig) act)
+        in <(String, String, List<String>, Future<void> Function(_Rig rig))>[
           (
             'a clone into a folder that is not empty',
             'Clone failed',
+            const <String>['Destination path exists and is not an empty directory'],
             (rig) {
               rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.destination_not_empty');
               return clone(rig);
             },
           ),
           (
-            'a clone that failed',
+            'a clone that failed with a hint and a warning',
             'Clone failed',
+            const <String>['no route', 'Check your network.', 'Failed to import refs.'],
             (rig) {
-              rig.repos.creationFailures['${rig.home}/repo'] = failure;
+              rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException.withReport(
+                'jj.network_error',
+                'no route',
+                precondition: null,
+                hints: <String>['Check your network.'],
+                warnings: <ZanshinWarning>[
+                  ZanshinWarning(code: 'jj.git_import_failed', message: 'Failed to import refs.'),
+                ],
+              );
               return clone(rig);
             },
           ),
           (
             'a project that did not open',
             'Could not open new',
+            reason,
             (rig) {
               rig.repos.openFailures['${rig.home}/new'] = failure;
               return add(rig, RepoKind.jj);
@@ -902,6 +900,7 @@ void main() {
           (
             'a repository that was not created',
             _en.projectsInitFailed,
+            reason,
             (rig) {
               rig.repos.creationFailures['${rig.home}/new'] = failure;
               return add(rig, RepoKind.neither, button: 'Create');
@@ -910,62 +909,98 @@ void main() {
           (
             'a conversion that failed',
             'Conversion failed',
+            reason,
             (rig) {
               rig.repos.creationFailures['${rig.home}/new'] = failure;
               return add(rig, RepoKind.git, button: 'Convert');
             },
           ),
-          ('a folder that does not exist', '/new does not exist.', (rig) => add(rig, RepoKind.pathNotFound)),
+          (
+            'a folder that does not exist',
+            '/new does not exist.',
+            const <String>[],
+            (rig) => add(rig, RepoKind.pathNotFound),
+          ),
         ]) {
-      for (final ZsTheme theme in ZsTheme.values) {
-        testWidgets('$what shows as an error, ${theme.name}', (tester) async {
-          final rig = _Rig(tester);
-          await rig.pump(appearance: ZsAppearance(theme: theme));
-          await act(rig);
-          await rig.settle(() => notice.evaluate().isNotEmpty);
-
-          final ZsColors colors = ZsColors.of(tester.element(notice));
-          final shown = title.startsWith('/') ? '${rig.home}$title' : title;
-          final (Text text, Color? fill) = look(tester, shown);
-          expect(alert, findsOneWidget);
-          expect(tester.widget<ZanshinIcon>(alert).color, colors.rem);
-          expect(text.style?.color, colors.rem);
-          expect(fill, colors.remBg);
-          final Rect icon = tester.getRect(alert);
-          final Rect line = tester.getRect(find.text(shown));
-          expect(icon.right, lessThan(line.left), reason: 'the icon stands before the title');
-          // The missing folder's title wraps: the icon stays on its first line.
-          const double firstLine = ZsType.fsControl * 1.5;
-          expect(icon.center.dy, closeTo(line.top + firstLine / 2, .5), reason: "centred on the title's first line");
-        });
-      }
-    }
-
-    for (final (String what, String title, Future<void> Function(_Rig rig) act)
-        in <(String, String, Future<void> Function(_Rig rig))>[
-          ('cloned', 'Cloned repo', clone),
-          ('created', 'Created a repository in new', (rig) => add(rig, RepoKind.neither, button: 'Create')),
-          ('converted', 'Converted new', (rig) => add(rig, RepoKind.git, button: 'Convert')),
-        ]) {
-      testWidgets('a project $what with warnings shows no error', (tester) async {
+      testWidgets('$what shows its title and reason with OK; ↩ closes it', (tester) async {
         final rig = _Rig(tester);
         await rig.pump();
-        for (final name in <String>['repo', 'new']) {
-          rig.repos.creationWarnings['${rig.home}/$name'] = const <ZanshinWarning>[
-            ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.'),
-          ];
-        }
         await act(rig);
-        await rig.settle(() => rig.session.current != null);
-        await rig.sheetOut();
+        await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+        await rig.sheetIn();
 
-        final (Text text, Color? fill) = look(tester, title);
-        expect(find.text('Name and email not configured.'), findsOneWidget);
-        expect(alert, findsNothing);
-        expect(text.style?.color, ZsColors.of(tester.element(notice)).text);
-        expect(fill, isNull);
+        final shown = title.startsWith('/') ? '${rig.home}$title' : title;
+        expect(rig.failureText(), <String>[shown, ...lines]);
+        expect(rig.failureButtons(), <String>['OK']);
+        expect(_focusOf(tester, 'OK').hasPrimaryFocus, isTrue);
+
+        await rig.key(LogicalKeyboardKey.enter);
+        await rig.sheetOut();
+        expect(rig.failure, findsNothing);
       });
     }
+
+    for (final (String way, Future<void> Function(_Rig rig) close) in <(String, Future<void> Function(_Rig rig))>[
+      ('OK', (rig) => rig.pressFailure('OK')),
+      ('Esc', (rig) => rig.key(LogicalKeyboardKey.escape)),
+    ]) {
+      testWidgets('$way closes it', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+        await rig.sheetIn();
+        expect(rig.failure, findsOneWidget);
+
+        await close(rig);
+        await rig.sheetOut();
+        expect(rig.failure, findsNothing);
+        expect(rig.windows.closed, isEmpty);
+      });
+    }
+
+    testWidgets('a reason longer than the window scrolls; the button stays in view', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(size: const Size(680, 440));
+      rig.session.reportFailedOpen(
+        rig.top,
+        ProjectOpenFailed(
+          'jj.jj_lib_error',
+          'the store is broken',
+          hints: <String>[for (var i = 1; i <= 40; i++) 'Failed to import ref $i.'],
+        ),
+      );
+      await rig.sheetIn();
+
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+      final Finder button = find.descendant(of: rig.failure, matching: find.widgetWithText(ZsButton, 'OK'));
+      expect(tester.getRect(button).bottom, lessThan(440));
+      final Finder last = find.text('Failed to import ref 40.');
+      expect(tester.getRect(last).top, greaterThan(tester.getRect(button).bottom));
+      await tester.ensureVisible(last);
+      await tester.pump();
+      expect(tester.getRect(last).bottom, lessThan(tester.getRect(button).top));
+      // Past the scroll bar's hide delay.
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('a Finder drop waits for its answer, as behind an offer', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await rig.sheetIn();
+      final added = '${rig.home}/new';
+
+      shell.folderDragHandler!(
+        FolderDragEntered(
+          viewId: tester.view.viewId,
+          position: tester.getCenter(rig.row('MOBILE')),
+          paths: <String>[added],
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Drop to add directory'), findsNothing);
+      expect(rig.repos.log, isEmpty);
+    });
 
     testWidgets('a refused clone keeps the URL and the destination as typed', (tester) async {
       final rig = _Rig(tester);
@@ -983,14 +1018,9 @@ void main() {
       await tester.enterText(folder, destination);
       await tester.pump();
       await tester.tap(rig.id('projects-clone-submit'));
-      await rig.settle(() => notice.evaluate().isNotEmpty);
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      await rig.pressFailure('OK');
 
-      expect(alert, findsOneWidget);
-      expect(
-        tester.widget<Text>(find.text('Destination path exists and is not an empty directory')).style?.color,
-        ZsColors.of(tester.element(notice)).textMuted,
-        reason: "jj's text keeps its colour",
-      );
       expect(tester.widget<EditableText>(url).controller.text, 'https://example.com/repo.git');
       expect(tester.widget<EditableText>(folder).controller.text, destination);
     });
@@ -1000,21 +1030,12 @@ void main() {
     const file = '/c/repos/top/config.toml';
     const userFile = '/c/config.toml';
     const hint = 'Check the config file: $file';
-    final Finder notice = find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.identifier == 'projects-notice',
-    );
-    final Finder button = find.descendant(of: notice, matching: find.text('Open config file'));
-    Finder line(String text) => find.descendant(of: notice, matching: find.textContaining(text, findRichText: true));
+    const open = 'Open config file';
 
-    Future<void> doubleClick(WidgetTester tester, String name) async {
-      await tester.tap(find.text(name));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text(name));
-      await tester.pump(kDoubleTapTimeout);
-      await tester.pump();
-    }
+    /// The shown dialog's lines that name [text].
+    List<String> naming(_Rig rig, String text) => rig.failureText().where((line) => line.contains(text)).toList();
 
-    /// The rig whose project `top` does not open because of [broken], with the message up.
+    /// The rig whose project `top` does not open because of [broken], with its dialog up.
     Future<_Rig> failed(
       WidgetTester tester, {
       ZanshinFfiException? broken,
@@ -1023,7 +1044,7 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump(openUnderHome: openUnderHome);
       rig.repos.openFailures[rig.top] = broken ?? _brokenFile(file);
-      await doubleClick(tester, 'top');
+      await rig.doubleClick('top');
       await rig.settle(() => find.text('Could not open top').evaluate().isNotEmpty);
       return rig;
     }
@@ -1036,18 +1057,13 @@ void main() {
 
     /// Removes the project at [path] from the list by the menu of its [row].
     Future<void> remove(_Rig rig, int row, String path) async {
-      await rig.tester.tap(rig.id('projects-row-$row-more'));
-      await rig.tester.pump();
-      await rig.tester.pump(_m.durMenu);
-      await rig.tester.tap(rig.id('projects-menu-remove'));
-      await rig.tester.pump(_m.durBlink * 2);
-      await rig.tester.pump(_m.durExit);
+      await rig.askRemove(row);
       await rig.answer('Remove');
       await rig.settle(() => rig.registry.entry(path) == null);
     }
 
-    for (final (String way, Future<void> Function(_Rig rig) open) in <(String, Future<void> Function(_Rig rig))>[
-      ('from Projects', (rig) => doubleClick(rig.tester, 'top')),
+    for (final (String way, Future<void> Function(_Rig rig) act) in <(String, Future<void> Function(_Rig rig))>[
+      ('from Projects', (rig) => rig.doubleClick('top')),
       (
         "from File › Open Recent or the project menu's recents",
         (rig) => openRecentProject(rig.session, rig.actions, rig.top),
@@ -1060,87 +1076,127 @@ void main() {
         rig.repos.openFailures[rig.top] = _brokenFile(file);
         // The project the app had open last, for its start.
         await tester.runAsync(() => rig.registry.setOpen(rig.top));
-        await tester.runAsync(() => open(rig));
+        await tester.runAsync(() => act(rig));
         await tester.pump();
 
-        expect(find.text('Could not open top'), findsOneWidget);
-        expect(line('TOML parse error at line 2, column 6'), findsOneWidget);
-        expect(line('unclosed table, expected `]`'), findsOneWidget);
-        expect(line(file), findsOneWidget, reason: "jj's hint names the file; no second line does");
-        expect(line(hint), findsOneWidget);
+        expect(naming(rig, 'Could not open top'), hasLength(1));
+        expect(naming(rig, 'TOML parse error at line 2, column 6'), hasLength(1));
+        expect(naming(rig, 'unclosed table, expected `]`'), hasLength(1));
+        expect(naming(rig, file), <String>[hint], reason: "jj's hint names the file; no second line does");
         expect(
-          tester.getSize(line('unclosed table, expected `]`')).height,
-          tester.getSize(line(hint)).height,
-          reason: "one line each: the line break that ends jj's text adds no empty one",
+          rig.failureText().where((line) => line.isEmpty || line.endsWith('\n')),
+          isEmpty,
+          reason: "the line break that ends jj's text adds no empty line",
         );
 
-        await tester.tap(button);
+        expect(rig.failureButtons(), <String>['Cancel', open]);
+        await rig.pressFailure(open);
         expect(rig.actions.configFiles, <ProjectConfigFile>[(root: rig.top, file: file, name: 'top')]);
         expect(rig.actions.settings, isEmpty);
       });
     }
 
+    testWidgets('↩ presses Open config file; Settings is asked for the file only once the dialog is gone', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester);
+      await rig.sheetIn();
+      expect(_focusOf(tester, open).hasPrimaryFocus, isTrue);
+
+      await rig.key(LogicalKeyboardKey.enter);
+      expect(rig.failure, findsOneWidget, reason: 'it plays its exit');
+      expect(rig.actions.configFiles, isEmpty);
+      await rig.sheetOut();
+      expect(rig.failure, findsNothing);
+      expect(rig.actions.configFiles, hasLength(1));
+    });
+
     testWidgets("the button leads to the user's file when that one is broken", (tester) async {
       final _Rig rig = await failed(tester, broken: _brokenFile(userFile, scope: ConfigScope.user));
 
-      await tester.tap(button);
+      await rig.pressFailure(open);
 
       expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
       expect(rig.actions.configFiles, isEmpty);
     });
 
-    testWidgets('a file Settings does not edit is named without a button; another failure has neither', (
-      tester,
-    ) async {
+    testWidgets('a file Settings does not edit is named, with only OK; another failure names none', (tester) async {
       final _Rig rig = await failed(tester, broken: _brokenFile(file, scope: null, hints: const <String>[]));
-      expect(line(file), findsOneWidget, reason: 'no hint names it');
-      expect(button, findsNothing);
+      expect(naming(rig, file), <String>[file], reason: 'no hint names it');
+      expect(rig.failureButtons(), <String>['OK']);
+      await rig.pressFailure('OK');
 
       rig.repos.openFailures[rig.top] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken');
-      await doubleClick(tester, 'top');
-      expect(line('the store is broken'), findsOneWidget);
-      expect(line(file), findsNothing);
-      expect(button, findsNothing);
+      await rig.doubleClick('top');
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+      expect(rig.failureButtons(), <String>['OK']);
     });
 
-    testWidgets('saving the repaired file opens the project; the message goes and the open is reported once', (
-      tester,
-    ) async {
+    testWidgets('saving the repaired file opens the project, and the open is reported once', (tester) async {
       final _Rig rig = await failed(tester);
-      await tester.tap(button);
+      await rig.pressFailure(open);
       rig.repos.openFailures.clear();
 
       await save(rig, userFile);
-      expect(notice, findsOneWidget, reason: 'another file');
-      expect(rig.session.current, isNull);
+      expect(rig.session.current, isNull, reason: 'another file');
 
       await save(rig, file);
       expect(rig.session.current?.path, rig.top);
-      expect(notice, findsNothing);
+      expect(rig.failure, findsNothing);
       expect(rig.opened, hasLength(1), reason: 'the window closes as after any open');
     });
 
-    testWidgets('a clone keeps the message about a project; saving its file still opens that project', (tester) async {
+    testWidgets('saving the repaired file before the dialog is gone opens nothing: the repair starts with Settings', (
+      tester,
+    ) async {
       final _Rig rig = await failed(tester);
-      await tester.tap(button);
+      await rig.sheetIn();
+      await rig.key(LogicalKeyboardKey.enter);
+      rig.repos.openFailures.clear();
+      expect(rig.session.repair.value, isNull);
+      await rig.sheetOut();
+      expect(rig.session.repair.value?.file, file);
+    });
+
+    testWidgets(
+      "OK on another project's failure that waited already leaves the repair: saving the file still opens the "
+      'project',
+      (tester) async {
+        final _Rig rig = await failed(tester);
+        rig.session.reportFailedOpen(
+          '${rig.home}/code/work/api-server',
+          const ProjectOpenFailed('jj.x', 'no operation'),
+        );
+        await rig.pressFailure(open);
+        expect(rig.failureText().first, 'Could not open api-server');
+        await rig.pressFailure('OK');
+
+        rig.repos.openFailures.clear();
+        await save(rig, file);
+        expect(rig.session.current?.path, rig.top);
+      },
+    );
+
+    testWidgets('a clone, also one that is cancelled, leaves the repair: saving the file still opens the project', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester);
+      await rig.pressFailure(open);
       await rig.startClone();
       expect(rig.progress(), findsOneWidget, reason: 'the clone runs');
-      expect(find.text('Could not open top'), findsOneWidget);
       await tester.tap(rig.id('projects-clone-cancel'));
       await rig.settle(() => rig.progress().evaluate().isEmpty);
       expect(rig.repos.log, contains('cancel clone'));
-      expect(find.text('Could not open top'), findsOneWidget);
 
       rig.repos.openFailures.clear();
       await save(rig, file);
       expect(rig.session.current?.path, rig.top);
-      expect(notice, findsNothing);
     });
 
-    testWidgets('a clone that is only listed keeps the message about another project; saving its file still opens that '
+    testWidgets('a clone that is only listed leaves the repair of another project: saving the file still opens that '
         'project', (tester) async {
       final _Rig rig = await failed(tester);
-      await tester.tap(button);
+      await rig.pressFailure(open);
       await rig.startClone();
       final other = '${rig.home}/other';
       rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
@@ -1148,7 +1204,6 @@ void main() {
       rig.repos.cloneGate!.complete();
       await rig.settle(() => !rig.leave.working);
       expect((rig.registry.entry('${rig.home}/repo') != null, rig.session.current), (true, null), reason: 'listed');
-      expect(find.text('Could not open top'), findsOneWidget);
 
       await rig.pressOffer('Cancel');
       await rig.sheetOut();
@@ -1156,66 +1211,83 @@ void main() {
       // Not by `save`: its writes would wait in real time for the listing's, which ended in the fake zone.
       unawaited(rig.session.configFileSaved(file));
       await rig.settle(() => rig.session.current?.path == rig.top);
-      expect(notice, findsNothing);
-    });
-
-    testWidgets('a project that still does not open shows the new reason and its file; saving either tries again', (
-      tester,
-    ) async {
-      final _Rig rig = await failed(tester);
-      await tester.tap(button);
-      rig.repos.openFailures[rig.top] = _brokenFile(userFile, scope: ConfigScope.user);
-
-      await save(rig, file);
-      expect(find.text('Could not open top'), findsOneWidget);
-      expect((line(userFile).evaluate().length, line(file).evaluate().length), (1, 0));
-      expect(rig.opened, isEmpty);
-      rig.repos.log.clear();
-      await save(rig, file);
-      expect(rig.repos.log, <String>['detect ${rig.top}', 'open ${rig.top}']);
-
-      await tester.tap(button);
-      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
-      rig.repos.openFailures.clear();
-      await save(rig, userFile);
-      expect(rig.session.current?.path, rig.top);
-      expect(notice, findsNothing);
     });
 
     testWidgets(
-      'with another project open the message goes, that project stays, and the repaired one opens when picked',
-      (
-        tester,
-      ) async {
-        final _Rig rig = await failed(tester, openUnderHome: 'code/work/api-server');
-        await tester.tap(button);
-        rig.repos.openFailures.clear();
+      'a project that still does not open shows the new reason and leads to its file; until then another save '
+      'of the first file tries again',
+      (tester) async {
+        final _Rig rig = await failed(tester);
+        await rig.pressFailure(open);
+        rig.repos.openFailures[rig.top] = _brokenFile(userFile, scope: ConfigScope.user);
 
         await save(rig, file);
-        expect(notice, findsNothing);
-        expect(rig.session.current?.path, '${rig.home}/code/work/api-server');
+        expect(rig.failureText().first, 'Could not open top');
+        expect((naming(rig, userFile).length, naming(rig, file).length), (1, 0));
         expect(rig.opened, isEmpty);
+        rig.repos.log.clear();
+        await save(rig, file);
+        expect(rig.repos.log, <String>['detect ${rig.top}', 'open ${rig.top}']);
 
-        await doubleClick(tester, 'top');
-        await rig.settle(() => rig.session.current?.path == rig.top);
+        await rig.pressFailure(open);
+        expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+        expect(naming(rig, userFile), hasLength(1), reason: "the second save's failure follows");
+        rig.repos.openFailures.clear();
+        await save(rig, userFile);
+        expect(rig.session.current?.path, rig.top);
+        await rig.sheetOut();
+        expect(rig.failure, findsNothing);
       },
     );
 
-    testWidgets('with another project open, a save of the first file leaves a message about a second one', (
+    testWidgets("a save that repairs the project while its 'still broken' dialog is open takes that dialog away, then "
+        'the window ends', (tester) async {
+      final _Rig rig = await failed(tester);
+      await rig.pressFailure(open);
+      await save(rig, file);
+      await rig.sheetIn();
+      expect(rig.failureText().first, 'Could not open top');
+
+      rig.repos.openFailures.clear();
+      await save(rig, file);
+      expect(rig.session.current?.path, rig.top);
+      expect(rig.opened, isEmpty, reason: 'the dialog still leaves');
+      await rig.sheetOut();
+      expect(rig.failure, findsNothing);
+      expect(rig.opened, hasLength(1));
+      expect(rig.actions.configFiles, hasLength(1), reason: 'Settings is not asked again');
+    });
+
+    testWidgets('with another project open a save keeps that project, and the repaired one opens when picked', (
       tester,
     ) async {
       final _Rig rig = await failed(tester, openUnderHome: 'code/work/api-server');
-      await tester.tap(button);
-      rig.repos.openFailures[rig.top] = _brokenFile(userFile, scope: ConfigScope.user);
-      await doubleClick(tester, 'top');
-      await rig.settle(() => line(userFile).evaluate().isNotEmpty);
+      await rig.pressFailure(open);
+      rig.repos.openFailures.clear();
 
       await save(rig, file);
-      expect(line(userFile), findsOneWidget, reason: 'that file is still broken');
+      expect(rig.failure, findsNothing);
+      expect(rig.session.current?.path, '${rig.home}/code/work/api-server');
+      expect(rig.opened, isEmpty);
 
-      await tester.tap(button);
-      await save(rig, userFile);
-      expect(notice, findsNothing);
+      await rig.doubleClick('top');
+      await rig.settle(() => rig.session.current?.path == rig.top);
+    });
+
+    testWidgets('with another project open, a save of the first file leaves the dialog about a second one', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester, openUnderHome: 'code/work/api-server');
+      await rig.pressFailure(open);
+      rig.repos.openFailures[rig.top] = _brokenFile(userFile, scope: ConfigScope.user);
+      await rig.doubleClick('top');
+      await rig.settle(() => naming(rig, userFile).isNotEmpty);
+
+      await save(rig, file);
+      expect(naming(rig, userFile), hasLength(1), reason: 'that file is still broken');
+
+      await rig.pressFailure(open);
+      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
     });
 
     testWidgets('a new project keeps its group through a save that does not repair it', (tester) async {
@@ -1229,10 +1301,10 @@ void main() {
       await tester.tap(rig.id('projects-add-directory'));
       await tester.pump();
       await tester.pump();
-      await tester.tap(button);
+      await rig.pressFailure(open);
       rig.repos.openFailures[added] = _brokenFile(userFile, scope: ConfigScope.user);
       await save(rig, file);
-      await tester.tap(button);
+      await rig.pressFailure(open);
       rig.repos.openFailures.clear();
 
       await save(rig, userFile);
@@ -1250,11 +1322,11 @@ void main() {
       shell.folderDragHandler!(FolderDragEntered(viewId: view, position: beforeTop, paths: <String>[added]));
       await tester.pump();
       shell.folderDragHandler!(FolderDropped(viewId: view, position: beforeTop, paths: <String>[added]));
-      await rig.settle(() => button.evaluate().isNotEmpty);
-      await tester.tap(button);
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      await rig.pressFailure(open);
       rig.repos.openFailures[added] = _brokenFile(userFile, scope: ConfigScope.user);
       await save(rig, file);
-      await tester.tap(button);
+      await rig.pressFailure(open);
       rig.repos.openFailures.clear();
 
       await save(rig, userFile);
@@ -1279,42 +1351,70 @@ void main() {
       await tester.tap(find.text('Add'));
       await tester.pump();
       await rig.sheetOut();
-      await tester.tap(button);
+      await rig.pressFailure(open);
       expect(rig.actions.configFiles, <ProjectConfigFile>[(root: root, file: file, name: 'root')]);
       rig.repos.openFailures.clear();
 
       await save(rig, file);
 
       expect(rig.session.current?.path, root);
-      expect(notice, findsNothing);
     });
 
     for (final (String end, Future<void> Function(_Rig rig) act) in <(String, Future<void> Function(_Rig rig))>[
-      ('dismissed', (rig) => rig.tester.tap(rig.id('projects-notice-dismiss'))),
-      ('gone with its window', (rig) => rig.tester.pumpWidget(const SizedBox.shrink())),
+      ('Cancel', (rig) => rig.pressFailure('Cancel')),
       (
-        'replaced by one about another project',
+        'Esc',
         (rig) async {
-          rig.repos.openFailures['${rig.home}/code/work/api-server'] = const ZanshinFfiException('jj.jj_lib_error');
-          await doubleClick(rig.tester, 'api-server');
-          expect(find.text('Could not open api-server'), findsOneWidget);
+          await rig.sheetIn();
+          await rig.key(LogicalKeyboardKey.escape);
+          await rig.sheetOut();
         },
       ),
-      ('gone with its project, which was removed from the list', (rig) => remove(rig, 5, rig.top)),
       (
-        'replaced by one about its missing folder, which went with the project',
+        'a save that did not repair it and Cancel',
         (rig) async {
+          await rig.pressFailure(open);
+          await save(rig, file);
+          await rig.pressFailure('Cancel');
+        },
+      ),
+      (
+        'Open config file and the end of the window',
+        (rig) async {
+          await rig.pressFailure(open);
+          await rig.tester.pumpWidget(const SizedBox.shrink());
+        },
+      ),
+      (
+        'Open config file and a failure of another project',
+        (rig) async {
+          await rig.pressFailure(open);
+          rig.repos.openFailures['${rig.home}/code/work/api-server'] = const ZanshinFfiException('jj.jj_lib_error');
+          await rig.doubleClick('api-server');
+          expect(rig.failureText(), <String>['Could not open api-server']);
+        },
+      ),
+      (
+        'Open config file and Remove from list',
+        (rig) async {
+          await rig.pressFailure(open);
+          await remove(rig, 5, rig.top);
+        },
+      ),
+      (
+        'Open config file, OK under the dialog about its missing folder',
+        (rig) async {
+          await rig.pressFailure(open);
           rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
           await save(rig, file);
-          expect(find.text('${rig.top} does not exist.'), findsOneWidget);
-          await remove(rig, 5, rig.top);
+          expect(rig.failureText(), <String>['${rig.top} does not exist.']);
+          await rig.pressFailure('OK');
           rig.repos.detections.clear();
         },
       ),
     ]) {
-      testWidgets('after the message was $end, a save opens nothing', (tester) async {
+      testWidgets('after $end, a save opens nothing', (tester) async {
         final _Rig rig = await failed(tester);
-        await tester.tap(button);
         await act(rig);
         await tester.pump();
         expect(find.text('Could not open top'), findsNothing);
@@ -1330,38 +1430,41 @@ void main() {
       });
     }
 
-    for (final (String cause, ZanshinFfiException failure) in <(String, ZanshinFfiException)>[
-      ('a broken file', _brokenFile(file)),
-      ('anything else', const ZanshinFfiException('jj.jj_lib_error', 'the store is broken')),
-    ]) {
-      testWidgets('removing a project takes its message away, whether about $cause', (tester) async {
-        final _Rig rig = await failed(tester, broken: failure);
-        await remove(rig, 5, rig.top);
-
-        expect(notice, findsNothing);
-      });
-    }
-
-    for (final (String way, String suffix, Future<void> Function(_Rig rig) open)
-        in <(String, String, Future<void> Function(_Rig rig))>[
-          ('opened from the list', '', (rig) => rig.doubleClick('top')),
-          ('added again with another spelling', '/', (rig) => rig.add('${rig.top}/')),
+    for (final (String cause, String suffix, ProjectOpenOutcome outcome)
+        in const <(String, String, ProjectOpenOutcome)>[
+          (
+            'a broken file',
+            '',
+            ProjectOpenFailed(
+              'jj.config_error',
+              'broken',
+              configFault: ConfigFault(path: file, scope: ConfigScope.repo),
+            ),
+          ),
+          ('anything else', '', ProjectOpenFailed('jj.jj_lib_error', 'the store is broken')),
+          ('its missing folder', '', ProjectNotARepo(RepoKind.pathNotFound)),
+          ('its missing folder in another spelling', '/', ProjectNotARepo(RepoKind.pathNotFound)),
         ]) {
-      testWidgets('removing a project whose folder is gone takes its message away, $way', (tester) async {
+      testWidgets('removing a project takes a waiting failure about $cause away, and no other', (tester) async {
         final rig = _Rig(tester);
         await rig.pump();
-        rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
-        await open(rig);
-        final Finder message = find.text('${rig.top}$suffix does not exist.');
-        await rig.settle(() => message.evaluate().isNotEmpty);
+        await rig.askRemove(5);
+        rig.session.reportFailedOpen('${rig.top}$suffix', outcome);
+        await tester.pump();
+        rig.session.reportFailedOpen('${rig.home}/code/work/api-server', const ProjectOpenFailed('jj.x', 'other'));
+        await tester.pump();
+        expect(rig.failure, findsNothing, reason: 'the question is open');
 
-        await remove(rig, 5, rig.top);
+        await rig.answer('Remove');
+        await rig.settle(() => rig.registry.entry(rig.top) == null);
 
-        expect(notice, findsNothing);
+        expect(rig.failureText(), <String>['Could not open api-server', 'other']);
+        await rig.pressFailure('OK');
+        expect(rig.failure, findsNothing);
       });
     }
 
-    testWidgets('removing a project takes the message of a clone refused for its folder away', (tester) async {
+    testWidgets('removing a project takes the waiting failure of a clone refused for its folder away', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       rig.repos.creationFailures[rig.top] = const ZanshinFfiException('jj.destination_not_empty');
@@ -1377,57 +1480,58 @@ void main() {
         );
         await tester.pump();
       }
+      rig.repos.cloneGate = Completer<void>();
       await tester.tap(rig.id('projects-clone-submit'));
-      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
+      await tester.pump();
+      await rig.askRemove(5);
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => !rig.leave.working);
+      expect(rig.failure, findsNothing, reason: 'the question is open');
+      await rig.answer('Remove');
+      await rig.settle(() => rig.registry.entry(rig.top) == null);
 
-      await remove(rig, 6, '${rig.home}/code/gone');
-      expect(find.text('Clone failed'), findsOneWidget, reason: 'another project was removed');
-      await remove(rig, 5, rig.top);
-
-      expect(notice, findsNothing);
+      expect(rig.failure, findsNothing);
     });
 
-    testWidgets('removing another project leaves the message about a folder that is gone', (tester) async {
+    testWidgets('removing another project leaves the waiting failure about a folder that is gone', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
-      await rig.doubleClick('top');
-      final Finder message = find.text('${rig.top} does not exist.');
-      await rig.settle(() => message.evaluate().isNotEmpty);
+      await rig.askRemove(6);
+      rig.session.reportFailedOpen(rig.top, const ProjectNotARepo(RepoKind.pathNotFound));
+      await tester.pump();
 
-      await remove(rig, 6, '${rig.home}/code/gone');
+      await rig.answer('Remove');
+      await rig.settle(() => rig.registry.entry('${rig.home}/code/gone') == null);
 
-      expect(message, findsOneWidget);
+      expect(rig.failureText(), <String>['${rig.top} does not exist.']);
     });
 
-    testWidgets('a clone that is only listed takes the message that its folder does not exist away', (tester) async {
+    testWidgets('a clone that is only listed takes the waiting failure that its folder does not exist away', (
+      tester,
+    ) async {
       final rig = _Rig(tester);
       await rig.pump();
       final path = '${rig.home}/repo';
-      rig.repos.detections[path] = const RepoDetectResult(kind: RepoKind.pathNotFound);
-      await rig.add(path);
-      await rig.settle(() => find.text('$path does not exist.').evaluate().isNotEmpty);
-
       await rig.startClone();
-      final other = '${rig.home}/other';
-      rig.repos.detections[other] = const RepoDetectResult(kind: RepoKind.neither);
-      await rig.add(other);
-      expect(find.text('$path does not exist.'), findsOneWidget, reason: 'the clone still runs');
+      await rig.askRemove(6);
+      rig.session.reportFailedOpen(path, const ProjectNotARepo(RepoKind.pathNotFound));
+      await tester.pump();
+
       rig.repos.cloneGate!.complete();
       await rig.settle(() => !rig.leave.working);
-
       expect((rig.registry.entry(path) != null, rig.session.current), (true, null), reason: 'listed');
-      expect(notice, findsNothing);
+      await rig.answer('Cancel');
+      expect(rig.failure, findsNothing);
     });
 
     testWidgets('a project whose folder is gone at the save opens at a later save, once the folder is back', (
       tester,
     ) async {
       final _Rig rig = await failed(tester);
-      await tester.tap(button);
+      await rig.pressFailure(open);
       rig.repos.detections[rig.top] = const RepoDetectResult(kind: RepoKind.pathNotFound);
       await save(rig, file);
-      expect(find.text('${rig.top} does not exist.'), findsOneWidget);
+      expect(rig.failureText(), <String>['${rig.top} does not exist.']);
 
       rig.repos
         ..detections.clear()
@@ -1435,14 +1539,16 @@ void main() {
       await save(rig, file);
 
       expect(rig.session.current?.path, rig.top);
-      expect(notice, findsNothing);
+      await rig.sheetOut();
+      expect(rig.failure, findsNothing);
+      expect(rig.opened, hasLength(1));
     });
 
     for (final (String what, RepoKind kind, String confirm, String title) in <(String, RepoKind, String, String)>[
       ('conversion', RepoKind.git, 'Convert', 'Conversion failed'),
       ('new project', RepoKind.neither, 'Create', _en.projectsInitFailed),
     ]) {
-      testWidgets('a failed $what leads to the file; saving it ends the message and repeats nothing', (tester) async {
+      testWidgets('a failed $what leads to the file; saving it repeats nothing', (tester) async {
         final rig = _Rig(tester);
         await rig.pump();
         final path = '${rig.home}/new';
@@ -1455,8 +1561,8 @@ void main() {
         await tester.tap(find.descendant(of: rig.id('projects-offer'), matching: find.text(confirm)));
         await tester.pump();
         await rig.sheetOut();
-        expect(find.descendant(of: notice, matching: find.text(title)), findsOneWidget);
-        await tester.tap(button);
+        expect(rig.failureText().first, title);
+        await rig.pressFailure(open);
         expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
         rig.repos
           ..creationFailures.clear()
@@ -1464,14 +1570,12 @@ void main() {
 
         await save(rig, userFile);
 
-        expect(notice, findsNothing);
+        expect(rig.failure, findsNothing);
         expect(rig.repos.log, isEmpty);
       });
     }
 
-    testWidgets('a failed clone leads to the file; saving it ends the message, repeats nothing and keeps the form', (
-      tester,
-    ) async {
+    testWidgets('a failed clone leads to the file; saving it repeats nothing and keeps the form', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       rig.repos.creationFailures['${rig.home}/repo'] = _brokenFile(userFile, scope: ConfigScope.user);
@@ -1483,114 +1587,77 @@ void main() {
       await tester.tap(rig.id('projects-clone-submit'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Clone failed'), findsOneWidget);
-      await tester.tap(button);
+      expect(rig.failureText().first, 'Clone failed');
+      await rig.pressFailure(open);
       rig.repos
         ..creationFailures.clear()
         ..log.clear();
 
       await save(rig, userFile);
 
-      expect(notice, findsNothing);
+      expect(rig.failure, findsNothing);
       expect(rig.repos.log, isEmpty);
       expect(tester.widget<EditableText>(url).controller.text, 'https://example.com/repo');
     });
 
-    testWidgets('cloning again before the file is repaired fails on it again; saving it ends that message too', (
-      tester,
-    ) async {
+    testWidgets('cloning again before the file is repaired fails on it again and leads to it again', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       rig.repos.creationFailures['${rig.home}/repo'] = _brokenFile(userFile, scope: ConfigScope.user);
       await rig.startClone();
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => notice.evaluate().isNotEmpty);
-      await tester.tap(button);
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      await rig.pressFailure(open);
 
       rig.repos.cloneGate = Completer<void>();
       await tester.tap(rig.id('projects-clone-submit'));
       await tester.pump();
       expect(rig.progress(), findsOneWidget, reason: 'the second clone runs');
-      expect(notice, findsNothing);
+      expect(rig.failure, findsNothing);
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => notice.evaluate().isNotEmpty);
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
 
-      await save(rig, userFile);
-      expect(notice, findsNothing);
+      await rig.pressFailure(open);
+      expect(rig.actions.settings, hasLength(2));
     });
 
     for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
-      testWidgets(
-        'the Retry of a failed ${work.name} before the file is repaired fails on it again; saving it ends that '
-        'message too',
-        (tester) async {
-          final rig = _Rig(tester);
-          await rig.pump(openUnderHome: 'code/work/api-server');
-          final ZanshinFfiException broken = _brokenFile(userFile, scope: ConfigScope.user);
-          rig.repos.creationFailures[rig.made(work)] = broken;
-          await rig.start(work);
-          rig.through(work);
-          await rig.sheetOut();
-          await rig.settle(() => button.evaluate().isNotEmpty);
-          await tester.tap(button);
+      testWidgets('a ${work.name} whose Retry fails on the broken file after the sheet is gone leads to the file', (
+        tester,
+      ) async {
+        final rig = _Rig(tester);
+        await rig.pump(openUnderHome: 'code/work/api-server');
+        await rig.startCreationWithoutOffer(work: work);
+        expect(rig.failure, findsNothing);
+        rig.repos.creationFailures[rig.made(work)] = _brokenFile(userFile, scope: ConfigScope.user);
+        rig.through(work);
+        await rig.settle(() => rig.failure.evaluate().isNotEmpty);
 
-          await rig.startCreationWithoutOffer(work: work);
-          expect(notice, findsNothing);
-          rig.repos.creationFailures[rig.made(work)] = broken;
-          rig.through(work);
-          await rig.settle(() => notice.evaluate().isNotEmpty);
-
-          await save(rig, userFile);
-          expect(notice, findsNothing);
-        },
-      );
+        await rig.pressFailure(open);
+        expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+      });
     }
 
-    testWidgets('without window actions there is no button', (tester) async {
+    testWidgets('without window actions there is only OK', (tester) async {
       final rig = _Rig(tester);
       await rig.pump(callbacks: false);
       rig.repos.openFailures[rig.top] = _brokenFile(file);
-      await doubleClick(tester, 'top');
+      await rig.doubleClick('top');
 
-      expect(line(hint), findsOneWidget);
-      expect(button, findsNothing);
+      expect(naming(rig, hint), hasLength(1));
+      expect(rig.failureButtons(), <String>['OK']);
     });
   });
 
-  group('several messages', () {
-    const file = '/c/repos/top/config.toml';
+  group('failures and listed projects one after another', () {
     const userFile = '/c/config.toml';
     const importFailed = 'Failed to import refs.';
-    final Finder notices = find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.identifier == 'projects-notice',
-    );
-    final Finder button = find.descendant(of: notices, matching: find.text('Open config file'));
-    final Finder tree = find.byType(ProjectsTree);
-
-    /// The shown messages' titles, from top to bottom.
-    List<String?> titles(WidgetTester tester) => <String?>[
-      for (var i = 0; i < notices.evaluate().length; i++)
-        tester.widgetList<Text>(find.descendant(of: notices.at(i), matching: find.byType(Text))).first.data,
-    ];
+    const broken = ProjectOpenFailed('jj.jj_lib_error', 'the store is broken');
+    final Finder leaveFailed = find.text('The clone failed. Close anyway?');
 
     List<ZanshinWarning> warnings(List<String> texts) => <ZanshinWarning>[
       for (final text in texts) ZanshinWarning(code: 'jj.git_import_failed', message: text),
     ];
-
-    /// Clones into `~/repo` with [texts] as jj's warnings while another folder shows its offer, so the clone is only
-    /// listed, and cancels that offer.
-    Future<void> listClone(_Rig rig, {List<String> texts = const <String>[importFailed]}) async {
-      final other = '${rig.home}/other';
-      rig.repos
-        ..detections[other] = const RepoDetectResult(kind: RepoKind.neither)
-        ..creationWarnings['${rig.home}/repo'] = warnings(texts);
-      await rig.startClone();
-      await rig.add(other);
-      rig.repos.cloneGate!.complete();
-      await rig.settle(() => !rig.leave.working);
-      await rig.pressOffer('Cancel');
-      await rig.sheetOut();
-    }
 
     /// Opens the project [name], whose open fails.
     Future<void> failOpen(_Rig rig, String name) async {
@@ -1598,19 +1665,31 @@ void main() {
       await rig.settle(() => find.text('Could not open $name').evaluate().isNotEmpty);
     }
 
-    /// Scrolls with the wheel over the messages.
-    Future<void> wheel(WidgetTester tester, double dy) async {
-      final pointer = TestPointer(7, PointerDeviceKind.mouse, 7)
-        ..hover(tester.getRect(tree).topCenter - const Offset(0, 40));
-      await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
-      await tester.pump();
-      // Past the scroll bar's hide delay.
-      await tester.pump(const Duration(seconds: 2));
+    /// Drops [names], folders under the home folder, from Finder on a group.
+    void drop(_Rig rig, List<String> names) => shell.folderDragHandler!(
+      FolderDropped(
+        viewId: rig.tester.view.viewId,
+        position: rig.tester.getCenter(rig.row('MOBILE')),
+        paths: <String>[for (final name in names) '${rig.home}/$name'],
+      ),
+    );
+
+    /// Has a clone fail with [failure] under "Close while the clone runs?", and leaves the sheet with that failure.
+    Future<void> failUnderClose(
+      _Rig rig, {
+      ZanshinFfiException failure = const ZanshinFfiException('jj.network_error', 'no route'),
+    }) async {
+      rig.repos.creationFailures['${rig.home}/repo'] = failure;
+      await rig.startClone();
+      rig.redButton();
+      await rig.choose('Wait and Close');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => leaveFailed.evaluate().isNotEmpty);
+      expect(rig.failure, findsNothing, reason: 'the leave sheet shows it');
     }
 
-    testWidgets("Wait and Open: the failed open of the chosen project shows above the listed clone's warnings", (
-      tester,
-    ) async {
+    testWidgets("Wait and Open: the failed open's dialog shows once the leave sheet is gone; the listed clone's "
+        'warnings go to the project window', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       rig.repos
@@ -1620,128 +1699,337 @@ void main() {
       await rig.doubleClick('top');
       await rig.choose('Wait and Open');
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => find.text('Could not open top').evaluate().isNotEmpty);
+      await rig.settle(() => rig.repos.log.contains('open ${rig.top}'));
+      await tester.pump();
+      expect(rig.sheets(), <String>['leave-sheet'], reason: 'it plays its exit');
+      expect(rig.failure, findsNothing);
       await rig.sheetOut();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
 
-      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
-      expect(find.text('the store is broken'), findsOneWidget);
-      expect(find.text(importFailed), findsOneWidget);
-      expect(
-        tester.getRect(notices.first).bottom,
-        lessThanOrEqualTo(tester.getRect(notices.last).top),
-        reason: 'the newest at the top',
-      );
+      expect(rig.sheets(), isEmpty);
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+      expect(rig.listed(), <String>['Cloned repo']);
     });
 
-    testWidgets('two creations listed around a cancelled close sheet that waited for them: both show their warnings', (
+    testWidgets("a failure behind a list question shows once that question's dialog is gone", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.askRemove(6);
+      rig.session.reportFailedOpen(rig.top, broken);
+      await tester.pump();
+      expect(rig.failure, findsNothing);
+
+      await rig.answer('Cancel');
+      expect(rig.id('projects-question'), findsNothing);
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+    });
+
+    testWidgets('a clone that fails while the folder picker is open shows its dialog once the picker is cancelled', (
       tester,
     ) async {
-      final rig = _Rig(tester)..mayLeave = () async => false;
-      await rig.pump(openUnderHome: 'code/work/api-server');
-      rig.repos
-        ..creationWarnings['${rig.home}/plain'] = warnings(<String>['Name and email not configured.'])
-        ..creationWarnings['${rig.home}/repo'] = warnings(<String>[importFailed]);
-      await rig.startCreationWithoutOffer();
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route');
       await rig.startClone();
+      final Completer<void> picker = rig.env.pickerGate = Completer<void>();
+      await tester.tap(rig.id('projects-add-directory'));
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => !rig.leave.working);
+      expect(rig.failure, findsNothing);
+
+      picker.complete();
+      await rig.sheetIn();
+      expect(rig.failureText(), <String>['Clone failed', 'no route']);
+    });
+
+    testWidgets("a failure behind the clone form's folder picker shows once the picker is cancelled", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.tap(rig.id('projects-clone'));
+      await tester.pump();
+      final Completer<void> picker = rig.env.pickerGate = Completer<void>();
+      await tester.tap(rig.id('projects-clone-choose'));
+      rig.session.reportFailedOpen(rig.top, broken);
+      await rig.sheetIn();
+      expect(rig.failure, findsNothing);
+
+      picker.complete();
+      await rig.sheetIn();
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+    });
+
+    testWidgets('a folder picker that ends after the window is gone shows nothing', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final Completer<void> picker = rig.env.pickerGate = Completer<void>();
+      await tester.tap(rig.id('projects-add-directory'));
+      rig.session.reportFailedOpen(rig.top, broken);
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      picker.complete();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("an open from outside the window takes that project's failure away; the next one shows", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.session
+        ..reportFailedOpen(rig.top, broken)
+        ..reportFailedOpen('${rig.home}/code/work/api-server', broken);
+      await rig.sheetIn();
+      expect(rig.failureText().first, 'Could not open top');
+
+      await tester.runAsync(() => rig.session.open(rig.top));
+      await rig.sheetOut();
+      expect(rig.failureText().first, 'Could not open api-server');
+    });
+
+    testWidgets("a failure behind an offer shows once the offer is gone, and the offer's own failure after it", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos.creationFailures['${rig.home}/plain'] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+      await rig.startCreation(
+        RepoKind.neither,
+        'Create',
+        first: () async {
+          rig.session.reportFailedOpen(rig.top, broken);
+          await tester.pump();
+          expect(rig.failure, findsNothing);
+        },
+      );
+      rig.repos.creationGate!.complete();
+      await rig.sheetOut();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+
+      expect(rig.sheets(), isEmpty);
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+      await rig.pressFailure('OK');
+      expect(rig.failureText(), <String>[_en.projectsInitFailed, 'Permission denied']);
+      await rig.pressFailure('OK');
+      expect(rig.failure, findsNothing);
+    });
+
+    testWidgets("an offer that comes while a failure's dialog is open shows after it", (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final other = '${rig.home}/other';
+      rig.repos
+        ..detections[other] = const RepoDetectResult(kind: RepoKind.neither)
+        ..detectGate = Completer<void>();
+      await rig.add(other);
+      rig.session.reportFailedOpen(rig.top, broken);
+      await rig.sheetIn();
+      rig.repos.detectGate!.complete();
+      await rig.sheetIn();
+      expect(rig.sheets(), isEmpty);
+      expect(rig.failure, findsOneWidget);
+
+      await rig.pressFailure('OK');
+      expect(rig.failure, findsNothing);
+      await rig.sheetIn();
+      expect(rig.sheets(), <String>['projects-offer']);
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+    });
+
+    testWidgets('dropped folders that fail show their dialogs in order; the window ends after the last one', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.repos
+        ..detections['${rig.home}/plain'] = const RepoDetectResult(kind: RepoKind.neither)
+        ..detectFailures['${rig.home}/three'] = const ZanshinFfiException('jj.detect_failed', 'second')
+        ..detectFailures['${rig.home}/four'] = const ZanshinFfiException('jj.detect_failed', 'third');
+      drop(rig, <String>['plain', 'three', 'four']);
+      await rig.sheetIn();
+      await rig.pressOffer('Create');
+      await rig.settle(() => rig.session.current != null);
+      await rig.sheetOut();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+
+      expect(rig.failureText(), <String>['Could not open three', 'second']);
+      await rig.pressFailure('OK');
+      expect(rig.failureText(), <String>['Could not open four', 'third']);
+      expect(rig.opened, isEmpty, reason: 'the open would close the window');
+      await rig.pressFailure('OK');
+      expect(rig.failure, findsNothing);
+      expect((rig.opened.length, rig.session.current?.path), (1, '${rig.home}/plain'));
+    });
+
+    testWidgets('the red button keeps the window for a failure the user has not seen', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      rig.session
+        ..reportFailedOpen(rig.top, broken)
+        ..reportFailedOpen('${rig.home}/code/work/api-server', broken);
+      await rig.sheetIn();
+
       rig.redButton();
-      await rig.choose('Wait and Close');
-      // The clone's turn comes after the creation's. Both cannot end under the sheet: it closes the window then.
-      rig.through(_Work.creation);
-      await rig.settle(() => notices.evaluate().isNotEmpty);
-      expect(rig.sheets(), <String>['leave-sheet']);
-      await rig.choose('Cancel');
-      rig.through(_Work.clone);
+      await tester.pump();
+      expect(rig.windows.closed, isEmpty);
+      await rig.pressFailure('OK');
+      expect(rig.failureText().first, 'Could not open api-server');
+      rig.redButton();
+      await tester.pump();
+      expect(rig.windows.closed, <String>[projectsWindowKey], reason: 'the last failure is on screen');
+    });
+
+    testWidgets('a clone that ends while a failure is open only joins the list; the dialog stays', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.startClone();
+      rig.session.reportFailedOpen(rig.top, broken);
+      await rig.sheetIn();
+      rig.repos.cloneGate!.complete();
       await rig.settle(() => !rig.leave.working);
 
-      expect(titles(tester), <String>['Cloned repo', 'Created a repository in plain']);
-      expect(find.text('Name and email not configured.'), findsOneWidget);
-      expect(find.text(importFailed), findsOneWidget);
+      expect((rig.registry.entry('${rig.home}/repo') != null, rig.session.current), (true, null), reason: 'listed');
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+      expect(rig.opened, isEmpty);
+      await rig.pressFailure('OK');
+      expect(rig.session.current, isNull);
+    });
+
+    testWidgets('a failure and a listed project with warnings leave the list right under the header', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final Rect before = tester.getRect(find.byType(ProjectsTree));
+      rig.repos.creationWarnings['${rig.home}/repo'] = warnings(<String>[importFailed]);
+      await rig.startClone();
+      rig.session.reportFailedOpen(rig.top, broken);
+      await rig.sheetIn();
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => !rig.leave.working);
+      await rig.pressFailure('OK');
+
+      expect(rig.listed(), <String>['Cloned repo']);
+      expect(rig.progress(), findsNothing, reason: 'the form went with the clone');
+      expect(tester.getRect(find.byType(ProjectsTree)), before);
+      expect(find.text(importFailed), findsNothing);
+    });
+
+    testWidgets('a failure the leave sheet showed has no dialog after Keep Open', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await failUnderClose(rig);
+      await rig.choose('Keep Open');
+      expect(rig.sheets(), isEmpty);
+      expect(rig.failure, findsNothing);
       expect(rig.windows.closed, isEmpty);
     });
 
-    testWidgets("a listed clone's warnings show above a failure, whose file still opens and whose repair still opens "
-        'the project; only the failure goes then', (tester) async {
+    testWidgets('a config failure the leave sheet showed has its dialog after Keep Open', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos.openFailures[rig.top] = _brokenFile(file);
-      await failOpen(rig, 'top');
-      await tester.tap(button);
-      await listClone(rig);
-      expect(titles(tester), <String>['Cloned repo', 'Could not open top']);
-
-      await tester.tap(button);
-      final ProjectConfigFile page = (root: rig.top, file: file, name: 'top');
-      expect(
-        rig.actions.configFiles,
-        <ProjectConfigFile>[page, page],
-        reason: 'the same page as without the warnings message',
-      );
-
-      rig.repos.openFailures.clear();
-      // Not in real time: its writes would wait for the listing's, which ended in the fake zone.
-      unawaited(rig.session.configFileSaved(file));
-      await rig.settle(() => rig.session.current?.path == rig.top);
-      expect(titles(tester), <String>['Cloned repo']);
+      await failUnderClose(rig, failure: _brokenFile(userFile, scope: ConfigScope.user));
+      await rig.choose('Keep Open');
+      expect(rig.failureText().first, 'Clone failed');
+      await rig.pressFailure('Open config file');
+      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
     });
 
-    testWidgets("a save that does not repair the project shows the new failure above a listed clone's warnings", (
+    testWidgets('Close Anyway closes the window with no dialog, also after a config failure', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await failUnderClose(rig, failure: _brokenFile(userFile, scope: ConfigScope.user));
+      await rig.choose('Close Anyway');
+      expect(rig.failure, findsNothing);
+      expect(rig.windows.closed, <String>[projectsWindowKey]);
+    });
+
+    testWidgets('a Retry that fails after the sheet is gone has its dialog, the failure before it has none', (
       tester,
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos.openFailures[rig.top] = _brokenFile(file);
-      await failOpen(rig, 'top');
-      await tester.tap(button);
-      await listClone(rig);
-      rig.repos.openFailures[rig.top] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken');
+      await failUnderClose(rig, failure: _brokenFile(userFile, scope: ConfigScope.user));
+      rig.repos
+        ..creationFailures['${rig.home}/repo'] = const ZanshinFfiException('jj.network_error', 'no route')
+        ..cloneGate = Completer<void>();
+      await rig.choose('Retry');
+      await rig.choose('Cancel');
+      expect(rig.failure, findsNothing, reason: 'the clone runs again');
 
-      unawaited(rig.session.configFileSaved(file));
-      await rig.settle(() => find.text('the store is broken').evaluate().isNotEmpty);
-      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
-      expect(button, findsNothing, reason: 'the first failure went');
+      rig.repos.cloneGate!.complete();
+      await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+      expect(rig.failureText(), <String>['Clone failed', 'no route']);
+      await rig.pressFailure('OK');
+      expect(rig.failure, findsNothing);
     });
 
-    for (final (_Work work, String failed, String made) in <(_Work, String, String)>[
-      (_Work.creation, _en.projectsInitFailed, 'Created a repository in plain'),
-      (_Work.conversion, 'Conversion failed', 'Converted plain'),
-    ]) {
-      testWidgets('a failed ${work.name} goes when the same one is listed with warnings later', (tester) async {
+    testWidgets(
+      'two creations listed around a cancelled close sheet that waited for them: both report their warnings',
+      (
+        tester,
+      ) async {
         final rig = _Rig(tester)..mayLeave = () async => false;
         await rig.pump(openUnderHome: 'code/work/api-server');
-        rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'Permission denied');
-        await rig.start(work);
-        rig.through(work);
-        await rig.sheetOut();
-        await rig.settle(() => notices.evaluate().isNotEmpty);
-        expect(titles(tester), <String>[failed]);
-
         rig.repos
-          ..creationFailures.clear()
-          ..creationWarnings[rig.made(work)] = warnings(<String>[importFailed]);
-        await rig.start(work);
-        rig.through(work);
-        await rig.settle(() => rig.repos.log.contains('close ${rig.made(work)}'));
-        await rig.sheetOut();
+          ..creationWarnings['${rig.home}/plain'] = warnings(<String>['Name and email not configured.'])
+          ..creationWarnings['${rig.home}/repo'] = warnings(<String>[importFailed]);
+        await rig.startCreationWithoutOffer();
+        await rig.startClone();
+        rig.redButton();
+        await rig.choose('Wait and Close');
+        // The clone's turn comes after the creation's. Both cannot end under the sheet: it closes the window then.
+        rig.through(_Work.creation);
+        await rig.settle(() => rig.listed().isNotEmpty);
+        expect(rig.sheets(), <String>['leave-sheet']);
+        await rig.choose('Cancel');
+        rig.through(_Work.clone);
         await rig.settle(() => !rig.leave.working);
-        expect(titles(tester), <String>[made]);
+
+        expect(rig.listed(), unorderedEquals(<String>['Cloned repo', 'Created a repository in plain']));
+        expect(
+          <String>[for (final report in rig.session.listedReports.value) report.warnings.single.message],
+          unorderedEquals(<String>['Name and email not configured.', importFailed]),
+        );
+        expect(rig.windows.closed, isEmpty);
+      },
+    );
+
+    for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
+      testWidgets('a waiting failure about a project goes when a ${work.name} lists that project', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        await rig.startCreationWithoutOffer(work: work);
+        await rig.askRemove(6);
+        rig.session
+          ..reportFailedOpen(rig.made(work), const ProjectNotARepo(RepoKind.pathNotFound))
+          ..reportFailedOpen(rig.top, broken);
+        await tester.pump();
+        rig.through(work);
+        await rig.settle(() => !rig.leave.working);
+        expect(rig.registry.entry(rig.made(work)), isNotNull);
+
+        await rig.answer('Cancel');
+        expect(rig.failureText().first, 'Could not open top');
+        await rig.pressFailure('OK');
+        expect(rig.failure, findsNothing);
       });
     }
 
-    testWidgets('a failure takes the place of an earlier one, also with a warnings message between them, which stays', (
-      tester,
-    ) async {
+    testWidgets("a failure that comes while another's dialog is open shows after it", (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos.openFailures
-        ..[rig.top] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken')
-        ..['${rig.home}/code/work/api-server'] = const ZanshinFfiException('jj.jj_lib_error', 'no operation');
-      await failOpen(rig, 'top');
-      await listClone(rig);
-      await failOpen(rig, 'api-server');
-      expect(titles(tester), <String>['Could not open api-server', 'Cloned repo']);
+      rig.session.reportFailedOpen(rig.top, broken);
+      await rig.sheetIn();
+      rig.session.reportFailedOpen('${rig.home}/code/work/api-server', const ProjectOpenFailed('jj.x', 'no operation'));
+      await tester.pump();
+      expect(rig.failure, findsOneWidget);
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
 
-      await failOpen(rig, 'top');
-      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
+      await rig.pressFailure('OK');
+      expect(rig.failureText(), <String>['Could not open api-server', 'no operation']);
+      await rig.sheetIn();
+      expect(_focusOf(tester, 'OK').hasPrimaryFocus, isTrue);
     });
 
     testWidgets('a second project that fails on the file the user is repairing for the first shows its failure', (
@@ -1754,208 +2042,11 @@ void main() {
         ..[rig.top] = broken
         ..['${rig.home}/code/work/api-server'] = broken;
       await failOpen(rig, 'top');
-      await tester.tap(button);
+      await rig.pressFailure('Open config file');
 
       await rig.doubleClick('api-server');
       await tester.pump();
-      expect(titles(tester), <String>['Could not open api-server']);
-    });
-
-    testWidgets("✕ of the warnings message leaves the failure, and saving the failure's file opens its project", (
-      tester,
-    ) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      rig.repos.openFailures[rig.top] = _brokenFile(file);
-      await failOpen(rig, 'top');
-      await tester.tap(button);
-      await listClone(rig);
-
-      await tester.tap(rig.id('projects-notice-dismiss').first);
-      await tester.pump();
-      expect(titles(tester), <String>['Could not open top']);
-
-      rig.repos.openFailures.clear();
-      unawaited(rig.session.configFileSaved(file));
-      await rig.settle(() => rig.session.current?.path == rig.top);
-      expect(notices, findsNothing);
-    });
-
-    testWidgets('✕ of the failure leaves the warnings message, and saving its file opens nothing', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      rig.repos.openFailures[rig.top] = _brokenFile(file);
-      await failOpen(rig, 'top');
-      await tester.tap(button);
-      await listClone(rig);
-
-      await tester.tap(rig.id('projects-notice-dismiss').last);
-      await tester.pump();
-      expect(titles(tester), <String>['Cloned repo']);
-
-      rig.repos
-        ..openFailures.clear()
-        ..log.clear();
-      await tester.runAsync(() => rig.session.configFileSaved(file));
-      await tester.pump();
-      expect(rig.repos.log, isEmpty);
-      expect(rig.session.current, isNull);
-    });
-
-    testWidgets('✕ of one of two warnings messages that say the same closes that one', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      await listClone(rig);
-      final Element first = tester.element(notices);
-      await listClone(rig);
-      expect(titles(tester), <String>['Cloned repo', 'Cloned repo']);
-      expect(tester.element(notices.last), same(first));
-
-      await tester.tap(rig.id('projects-notice-dismiss').first);
-      await tester.pump();
-      expect(tester.element(notices), same(first));
-    });
-
-    testWidgets('Remove from list takes the failure about that project away below a warnings message, which stays; '
-        "saving the failure's file opens nothing", (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      rig.repos.openFailures[rig.top] = _brokenFile(file);
-      await failOpen(rig, 'top');
-      await tester.tap(button);
-      await listClone(rig);
-
-      await tester.tap(rig.id('projects-row-5-more'));
-      await tester.pump();
-      await tester.pump(_m.durMenu);
-      await tester.tap(rig.id('projects-menu-remove'));
-      await tester.pump(_m.durBlink * 2);
-      await tester.pump(_m.durExit);
-      await rig.answer('Remove');
-      await rig.settle(() => rig.registry.entry(rig.top) == null);
-      expect(titles(tester), <String>['Cloned repo']);
-
-      rig.repos
-        ..openFailures.clear()
-        ..log.clear();
-      await tester.runAsync(() => rig.session.configFileSaved(file));
-      await tester.pump();
-      expect(rig.repos.log, isEmpty);
-      expect(rig.session.current, isNull);
-    });
-
-    testWidgets("the Retry of a failed creation takes that failure away and leaves another project's warnings", (
-      tester,
-    ) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      await listClone(rig);
-      List<String?>? before;
-      await rig.startCreationWithoutOffer(beforeRetry: () async => before = titles(tester));
-      expect(before, <String>[_en.projectsInitFailed, 'Cloned repo']);
-      expect(rig.leave.working, isTrue, reason: 'the retried creation runs');
-      expect(titles(tester), <String>['Cloned repo']);
-
-      rig.through(_Work.creation);
-      await rig.settle(() => !rig.leave.working);
-    });
-
-    testWidgets('with the focus on the ✕ of a long message, Page Down scrolls the messages', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump(size: const Size(680, 440));
-      await listClone(rig, texts: <String>[for (var i = 1; i <= 40; i++) 'Failed to import ref $i.']);
-      final Finder dismiss = rig.id('projects-notice-dismiss');
-      Focus.of(tester.element(find.descendant(of: dismiss, matching: find.byType(CustomPaint)).first)).requestFocus();
-      await tester.pump();
-      final double top = tester.getRect(notices).top;
-
-      await rig.key(LogicalKeyboardKey.pageDown);
-      // The scroll's motion, then past the scroll bar's hide delay.
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 2));
-      expect(tester.getRect(notices).top, lessThan(top));
-      await rig.key(LogicalKeyboardKey.enter);
-      expect(notices, findsNothing, reason: 'the focus was on the ✕');
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-    for (final size in const <Size>[Size(900, 640), Size(680, 440)]) {
-      testWidgets(
-        'at ${size.width.round()} × ${size.height.round()} long warnings take half of the height under the header and '
-        'scroll to their last line',
-        (tester) async {
-          final rig = _Rig(tester);
-          await rig.pump(size: size);
-          await listClone(rig, texts: <String>[for (var i = 1; i <= 40; i++) 'Failed to import ref $i.']);
-          expect(tester.takeException(), isNull, reason: 'no overflow');
-          final double half = (size.height - 52) / 2;
-          final Rect list = tester.getRect(tree);
-          expect((list.top, list.bottom), (52 + half, size.height), reason: 'the list keeps its half');
-          final Finder last = find.text('Failed to import ref 40.');
-          expect(tester.getRect(last).bottom, greaterThan(list.top));
-
-          await wheel(tester, 5000);
-          expect(tester.getRect(last).bottom, lessThanOrEqualTo(list.top));
-          expect(tester.getRect(last).top, greaterThan(52));
-
-          await tester.tap(rig.id('projects-clone'));
-          await tester.pump();
-          expect(tester.takeException(), isNull, reason: 'no overflow');
-          expect(tester.getRect(rig.id('projects-clone-url')).top, greaterThan(52 + half));
-          expect(tester.getRect(tree).bottom, size.height);
-          expect(tester.getSize(tree).height, greaterThan(0), reason: 'the form takes its room from the list');
-        },
-      );
-    }
-
-    testWidgets('a short message takes its own height and does not scroll', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      await listClone(rig);
-      final Rect notice = tester.getRect(notices);
-      expect(notice.top, 52);
-      expect(notice.height, lessThan(80));
-      // The hairline between them.
-      expect(tester.getRect(tree).top, closeTo(notice.bottom, 1));
-
-      await wheel(tester, 5000);
-      expect(tester.getRect(notices), notice);
-    });
-
-    testWidgets('a message that comes while the messages are scrolled down is in view', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      await listClone(rig, texts: <String>[for (var i = 1; i <= 40; i++) 'Failed to import ref $i.']);
-      await wheel(tester, 5000);
-      expect(tester.getRect(notices).top, lessThan(52));
-
-      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
-      await tester.pump();
-      await tester.pump();
-      expect(titles(tester), <String>['Could not open top', 'Cloned repo']);
-      expect(tester.getRect(notices.first).top, 52);
-      // Past the scroll bar's hide delay.
-      await tester.pump(const Duration(seconds: 2));
-    });
-
-    testWidgets('for VoiceOver a second message is a new live region; the one already shown stays the same', (
-      tester,
-    ) async {
-      final rig = _Rig(tester);
-      await rig.pump();
-      await listClone(rig);
-      final SemanticsNode first = tester.getSemantics(notices);
-      final String label = first.label;
-      expect(first, isSemantics(isLiveRegion: true, label: 'Cloned repo\n$importFailed'));
-
-      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
-      await tester.pump();
-      await tester.pump();
-      expect(notices, findsNWidgets(2));
-      final SemanticsNode kept = tester.getSemantics(notices.last);
-      expect((kept.id, kept.label), (first.id, label));
-      final SemanticsNode added = tester.getSemantics(notices.first);
-      expect(added.id, isNot(first.id));
-      expect(added, isSemantics(isLiveRegion: true, label: 'Could not open top\nthe store is broken'));
+      expect(rig.failureText().first, 'Could not open api-server');
     });
   });
 
@@ -3129,7 +3220,7 @@ void main() {
       expect(rig.id('projects-clone-url'), findsNothing, reason: 'the form closes');
     });
 
-    testWidgets('Cancel stops a running clone; it ends with no notice and the form stays', (tester) async {
+    testWidgets('Cancel stops a running clone; it ends with no failure and the form stays', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       await tester.tap(rig.id('projects-clone'));
@@ -3278,14 +3369,11 @@ void main() {
       expect(rig.id('projects-clone-url'), findsOneWidget, reason: 'the form stays');
     });
 
-    testWidgets('cloning again after a refused clone takes its note away; cancelling that clone leaves none', (
-      tester,
-    ) async {
+    testWidgets('cloning again after a refused clone; cancelling that clone shows no failure', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       await rig.refusedThenCloning();
       expect(rig.progress(), findsOneWidget, reason: 'the second clone runs');
-      expect(find.text('Clone failed'), findsNothing);
 
       await tester.tap(rig.id('projects-clone-cancel'));
       await rig.settle(() => rig.progress().evaluate().isEmpty);
@@ -3293,7 +3381,7 @@ void main() {
       expect(find.text('Clone failed'), findsNothing);
     });
 
-    testWidgets('a clone that is only listed leaves no note of the refused one before it', (tester) async {
+    testWidgets('a clone that is only listed shows no failure after the refused one before it', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       final plain = '${rig.home}/plain';
@@ -3457,7 +3545,7 @@ void main() {
     });
 
     testWidgets(
-      'a clone that fails while the sheet waits shows its reason; Keep Open keeps the window with its notice',
+      'a clone that fails while the sheet waits shows its reason; Keep Open keeps the window, with no second dialog',
       (
         tester,
       ) async {
@@ -3475,12 +3563,12 @@ void main() {
         expect(find.text('jj recorded nothing.'), findsNothing);
         expect(rig.leaveButtons(), <String>['Keep Open', 'Retry', 'Close Anyway']);
         expect(_focusOf(tester, 'Keep Open').hasPrimaryFocus, isTrue);
-        expect(find.text('Clone failed'), findsOneWidget, reason: 'the notice shows it as before');
         expect(rig.windows.closed, isEmpty);
 
         await rig.key(LogicalKeyboardKey.enter);
         await rig.sheetOut();
         expect(rig.id('leave-sheet'), findsNothing);
+        expect(rig.failure, findsNothing);
         expect(rig.windows.closed, isEmpty);
         await rig.windows.redButton!();
         await tester.pump();
@@ -3528,6 +3616,9 @@ void main() {
       );
       expect(rig.leaveButtons(), <String>['Keep Open', 'Retry', 'Close Anyway']);
       expect(rig.windows.closed, isEmpty);
+
+      await rig.choose('Keep Open');
+      expect(rig.failure, findsNothing, reason: 'the sheet showed it');
     });
 
     testWidgets('a clone that fails while the sheet still asks shows its failure in the sheet', (tester) async {
@@ -3720,6 +3811,43 @@ void main() {
         await rig.settle(() => rig.windows.closed.isNotEmpty);
         expect(rig.session.current?.path, plain);
       });
+
+      for (final (String cause, ZanshinFfiException failure, bool hasDialog) in <(String, ZanshinFfiException, bool)>[
+        ('', const ZanshinFfiException('jj.io_error', 'Permission denied'), false),
+        (' on a config file Settings can edit', _brokenFile('/c/config.toml', scope: ConfigScope.user), true),
+      ]) {
+        testWidgets(
+          'a failed $verb whose Retry fails again under the sheet$cause has ${hasDialog ? 'its' : 'no'} dialog after '
+          'Keep Open',
+          (tester) async {
+            final rig = _Rig(tester);
+            await rig.pump();
+            rig.repos.creationFailures['${rig.home}/plain'] = failure;
+            await rig.startCreation(kind, button);
+            final Finder failed = find.text('Creating the project failed. Close anyway?');
+
+            rig.redButton();
+            await rig.choose('Wait and Close');
+            rig.repos.creationGate!.complete();
+            await rig.sheetOut();
+            await rig.settle(() => failed.evaluate().isNotEmpty);
+            rig.repos.creationGate = Completer<void>();
+            await rig.choose('Retry');
+            expect(failed, findsNothing, reason: 'it runs again');
+            rig.repos.creationGate!.complete();
+            await rig.settle(() => failed.evaluate().isNotEmpty);
+            expect(rig.failure, findsNothing);
+
+            await rig.choose('Keep Open');
+            expect(rig.sheets(), isEmpty);
+            expect(rig.failureButtons(), hasDialog ? <String>['Cancel', 'Open config file'] : isEmpty);
+            if (hasDialog) {
+              await rig.pressFailure('Cancel');
+              expect(rig.failure, findsNothing, reason: 'one dialog, not one for each try');
+            }
+          },
+        );
+      }
     }
   });
 
@@ -3850,6 +3978,35 @@ void main() {
       await rig.settle(() => answer() != null);
       expect(answer(), AppExitResponse.exit);
     });
+
+    for (final (String cause, ZanshinFfiException failure, bool hasDialog) in <(String, ZanshinFfiException, bool)>[
+      ('', const ZanshinFfiException('jj.network_error', 'no route'), false),
+      (' on a config file Settings can edit', _brokenFile('/c/config.toml', scope: ConfigScope.user), true),
+    ]) {
+      testWidgets('a clone that fails$cause under the quit sheet on the project window has no dialog while the push '
+          'runs, and ${hasDialog ? 'its' : 'none'} after Keep Open', (tester) async {
+        final rig = _Rig(tester);
+        rig.mayLeave = () => rig.windows.mayClose(kind: LeaveKind.switchProject);
+        await rig.pump(mainHost: true);
+        rig.repos.creationFailures['${rig.home}/repo'] = failure;
+        await rig.startClone();
+        final FakeRemoteSync remotes = await rig.holdPush();
+
+        rig.quit();
+        await rig.choose('Wait and Quit');
+        expect(rig.leave.window, mainWindowKey);
+        rig.repos.cloneGate!.complete();
+        await rig.settle(() => !rig.leave.working);
+        expect(rig.failure, findsNothing, reason: 'the push still runs');
+
+        remotes.pushGate!.complete();
+        await rig.settle(() => find.text('The clone failed. Quit anyway?').evaluate().isNotEmpty);
+        expect(rig.failure, findsNothing);
+        await rig.choose('Keep Open');
+        expect(rig.sheets(), isEmpty);
+        expect(rig.failureButtons(), hasDialog ? <String>['Cancel', 'Open config file'] : isEmpty);
+      });
+    }
 
     testWidgets('⌘Q with a creation and a push asks once in one sheet without Stop', (tester) async {
       final rig = _Rig(tester);
@@ -4129,6 +4286,7 @@ void main() {
       expect(rig.id('leave-sheet'), findsNothing);
       await tester.pump(const Duration(milliseconds: 100));
       expect(rig.opened, isEmpty, reason: 'Keep Open');
+      expect(rig.failure, findsNothing, reason: 'the leave sheet showed it');
 
       // The form keeps the failed clone's URL: Clone runs it again.
       rig.repos.cloneGate = Completer<void>();
@@ -4257,8 +4415,8 @@ void main() {
     });
 
     testWidgets(
-      "a clone that succeeds behind the offer is only listed, with jj's warnings under the offer, which stays "
-      'and can be confirmed',
+      "a clone that succeeds behind the offer is only listed, with jj's warnings for the project window; the offer "
+      'stays and can be confirmed',
       (tester) async {
         final rig = _Rig(tester);
         await rig.pump();
@@ -4275,8 +4433,9 @@ void main() {
         rig.repos.cloneGate!.complete();
         await rig.settle(() => rig.progress().evaluate().isEmpty);
         expect(rig.registry.entry('${rig.home}/repo'), isNotNull, reason: 'the clone is listed');
-        expect(find.text('Cloned repo'), findsOneWidget);
-        expect(find.text('Failed to import refs.'), findsOneWidget);
+        expect(rig.listed(), <String>['Cloned repo']);
+        expect(rig.session.listedReports.value.single.warnings.single.message, 'Failed to import refs.');
+        expect(find.text('Cloned repo'), findsNothing);
         expect(rig.session.current, isNull);
         expect(rig.opened, isEmpty);
         expect(rig.sheets(), <String>['projects-offer']);
@@ -4317,7 +4476,7 @@ void main() {
       }
     });
 
-    testWidgets('a clone that fails behind the offer shows its notice under it; the offer stays', (tester) async {
+    testWidgets('a clone that fails behind the offer shows its dialog once the offer is gone', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       final plain = '${rig.home}/plain';
@@ -4329,13 +4488,17 @@ void main() {
       await rig.add(plain);
       expect(rig.sheets(), <String>['projects-offer']);
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => find.text('Clone failed').evaluate().isNotEmpty);
-      expect(find.text('no route'), findsOneWidget);
+      await rig.settle(() => !rig.leave.working);
+      expect(rig.failure, findsNothing);
       expect(rig.sheets(), <String>['projects-offer']);
+
+      await rig.pressOffer('Cancel');
+      await rig.sheetOut();
+      expect(rig.failureText(), <String>['Clone failed', 'no route']);
       expect(find.text('https://example.com/repo.git'), findsOneWidget, reason: 'the form stays filled');
     });
 
-    testWidgets('a folder that is missing or cannot be read shows its note and asks nothing; the clone runs on', (
+    testWidgets('a folder that is missing or cannot be read shows its failure and asks nothing; the clone runs on', (
       tester,
     ) async {
       final rig = _Rig(tester);
@@ -4349,12 +4512,13 @@ void main() {
 
       await rig.add(missing);
       expect(rig.sheets(), isEmpty);
-      expect(find.text('$missing does not exist.'), findsOneWidget);
+      expect(rig.failureText(), <String>['$missing does not exist.']);
+      await rig.pressFailure('OK');
 
       await rig.add(locked);
       expect(rig.sheets(), isEmpty);
-      expect(find.text('Could not open locked'), findsOneWidget);
-      expect(find.text('Permission denied'), findsOneWidget);
+      expect(rig.failureText(), <String>['Could not open locked', 'Permission denied']);
+      await rig.pressFailure('OK');
       expect(rig.progress(), findsOneWidget, reason: 'the clone runs on');
       rig.repos.cloneGate!.complete();
       await rig.settle(() => rig.session.current != null);
@@ -4633,8 +4797,8 @@ void main() {
 
       for (final warns in <bool>[true, false]) {
         testWidgets(
-          'a ${work.name} that is only listed ${warns ? "shows jj's warnings about it and" : 'without a warning'} '
-          'leaves a note about another project',
+          'a ${work.name} that is only listed ${warns ? "reports jj's warnings about it and" : 'without a warning'} '
+          'leaves a failure about another project',
           (tester) async {
             final (_Rig rig, _, _) = await opened(tester);
             if (warns) {
@@ -4645,12 +4809,9 @@ void main() {
             }
             final FakeRemoteSync remotes = await rig.holdPush();
             await rig.start(work);
-            rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
-            await tester.pump();
-            expect(find.text('Could not open top'), findsOneWidget);
-
             rig.through(work);
             await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+            rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
             await rig.choose('Cancel');
             await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed);
             await rig.sheetOut();
@@ -4660,11 +4821,15 @@ void main() {
               _Work.creation => 'Created a repository in plain',
               _Work.conversion => 'Converted plain',
             };
-            final Matcher shown = warns ? findsOneWidget : findsNothing;
-            for (final text in <String>[title, 'Failed to import refs.', 'Name and email not configured.']) {
-              expect(find.text(text), shown, reason: text);
-            }
-            expect(find.text('Could not open top'), findsOneWidget);
+            expect(rig.listed(), warns ? <String>[title] : isEmpty);
+            expect(
+              <String>[
+                for (final report in rig.session.listedReports.value)
+                  for (final warning in report.warnings) warning.message,
+              ],
+              warns ? <String>['Failed to import refs.', 'Name and email not configured.'] : isEmpty,
+            );
+            expect(rig.failureText().first, 'Could not open top');
             remotes.pushGate!.complete();
             await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
           },
@@ -4688,7 +4853,7 @@ void main() {
         expect(asked, <LeaveKind>[LeaveKind.switchProject]);
       });
 
-      testWidgets('a ${work.name} that fails shows its note and asks nothing', (tester) async {
+      testWidgets('a ${work.name} that fails shows its failure and asks nothing', (tester) async {
         final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
         rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'Permission denied');
         final FakeRemoteSync remotes = await rig.holdPush();
@@ -4970,53 +5135,20 @@ void main() {
     });
 
     for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
-      testWidgets("the Retry of a failed ${work.name} takes that failure's note away while it runs; a second failure "
-          'shows its own', (tester) async {
+      testWidgets('the failure of a ${work.name} that the leave sheet showed has no dialog while its Retry runs; a '
+          'second failure shows its own', (tester) async {
         final (_Rig rig, _, _) = await opened(tester);
-        var before = 0;
-        await rig.startCreationWithoutOffer(
-          work: work,
-          beforeRetry: () async => before = find.text('Permission denied').evaluate().length,
-        );
-        expect(before, greaterThan(0), reason: 'the first failure');
-        final title = work == _Work.creation ? 'Creating a repository failed' : 'Conversion failed';
-        expect(find.text('Permission denied'), findsNothing);
-        expect(find.text(title), findsNothing);
+        await rig.startCreationWithoutOffer(work: work);
+        expect(rig.failure, findsNothing);
 
         rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'No space left');
         rig.through(work);
         await rig.settle(() => !rig.leave.working);
-        expect(find.text(title), findsOneWidget);
-        expect(find.text('No space left'), findsOneWidget);
+        final title = work == _Work.creation ? 'Creating a repository failed' : 'Conversion failed';
+        expect(rig.failureText(), <String>[title, 'No space left']);
       });
 
-      testWidgets("a ${work.name} by the same folder's new offer that is only listed takes the failure's note away", (
-        tester,
-      ) async {
-        final (_Rig rig, String open, _) = await opened(tester);
-        rig.repos.creationFailures[rig.made(work)] = const ZanshinFfiException('jj.io_error', 'Permission denied');
-        await rig.start(work);
-        rig.through(work);
-        await rig.sheetOut();
-        await rig.settle(() => find.text('Permission denied').evaluate().isNotEmpty);
-
-        rig.repos.creationFailures.clear();
-        final FakeRemoteSync remotes = await rig.holdPush();
-        await rig.start(work);
-        expect(find.text('Permission denied'), findsOneWidget, reason: 'no Retry');
-        rig.through(work);
-        await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
-        await rig.choose('Cancel');
-        await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed);
-        await rig.sheetOut();
-        expect(rig.session.current?.path, open);
-        expect(rig.row(work.folder), findsOneWidget, reason: 'the list shows it');
-        expect(find.text('Permission denied'), findsNothing);
-        remotes.pushGate!.complete();
-        await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
-      });
-
-      testWidgets('the Retry of a failed ${work.name} leaves a note about another project', (tester) async {
+      testWidgets('the Retry of a failed ${work.name} leaves a failure about another project', (tester) async {
         final (_Rig rig, _, _) = await opened(tester);
         await rig.startCreationWithoutOffer(
           work: work,
@@ -5025,9 +5157,10 @@ void main() {
             const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'),
           ),
         );
-        expect(find.text('the store is broken'), findsOneWidget);
+        expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
         rig.through(work);
         await rig.settle(() => !rig.leave.working);
+        expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
       });
 
       testWidgets("a retried ${work.name} that is through behind another folder's offer is only listed; the offer and "
@@ -5304,6 +5437,9 @@ class _Rig {
   final env = FakeProjectsEnvironment();
   final opened = <ProjectOpened>[];
 
+  /// The failure's dialog, also while it leaves.
+  final Finder failure = find.byWidgetPredicate((w) => w is ZsConfirmDialog && w.identifier == 'projects-failure');
+
   /// What the content asked of the windows while it sits in their scope.
   final actions = FakeWindowActions();
 
@@ -5506,6 +5642,7 @@ class _Rig {
     await startClone();
     repos.cloneGate!.complete();
     await settle(() => find.text('Clone failed').evaluate().isNotEmpty);
+    await pressFailure('OK');
     await tester.enterText(
       find.descendant(of: id('projects-clone-destination'), matching: find.byType(EditableText)),
       '$home/other',
@@ -5604,6 +5741,43 @@ class _Rig {
     await tester.tap(find.descendant(of: id('projects-offer'), matching: find.widgetWithText(ZsButton, label)));
     await tester.pump();
   }
+
+  /// What the failure's dialog says: its title, then its lines.
+  List<String> failureText() => <String>[
+    for (final Element element in tester.elementList(find.descendant(of: failure, matching: find.byType(Text))))
+      if (element.findAncestorWidgetOfExactType<ZsButton>() == null)
+        (element.widget as Text).data ?? (element.widget as Text).textSpan!.toPlainText(),
+  ];
+
+  /// The buttons of the failure's dialog, in order.
+  List<String> failureButtons() => <String>[
+    for (final ZsButton button in tester.widgetList<ZsButton>(
+      find.descendant(of: failure, matching: find.byType(ZsButton)),
+    ))
+      button.label,
+  ];
+
+  /// Presses [label] in the failure's dialog once it is in, and lets it go.
+  Future<void> pressFailure(String label) async {
+    await sheetIn();
+    await tester.tap(find.descendant(of: failure, matching: find.widgetWithText(ZsButton, label)));
+    await sheetOut();
+  }
+
+  /// Opens the question about removing the project in the list's [row], which stays open.
+  Future<void> askRemove(int row) async {
+    await tester.tap(id('projects-row-$row-more'));
+    await tester.pump();
+    await tester.pump(_m.durMenu);
+    await tester.tap(id('projects-menu-remove'));
+    await tester.pump(_m.durBlink * 2);
+    await tester.pump(_m.durExit);
+    await sheetIn();
+    expect(id('projects-question'), findsOneWidget);
+  }
+
+  /// The titles of the listed projects' warnings that wait for the project window.
+  List<String?> listed() => <String?>[for (final report in session.listedReports.value) report.title];
 
   /// The sheets that show: the leave sheet, the offer.
   List<String> sheets() => <String>[
