@@ -220,6 +220,8 @@ Stories und in den Notes des Epics.
   zufällig scheiternder Test. Nicht eilig. Braucht 14.106, 14.107 und 14.108.
 - [ ] **14.113** Reste aus 14.111: Settings kommt nach dem letzten Fehlerdialog wirklich nach vorn (der Test war grün,
   die App nicht), und eine verlinkte `.gitignore` wird abgelehnt, egal was angehakt ist. Als Nächstes. Braucht 14.111.
+- [ ] **14.114** Remote-Bookmarks und -Tags heißen überall wie bei jj (`"foo--bar"@origin`): Kartenmenü, Peek, Suche,
+  Bookmark-Liste und Chip im Inspector. Nicht eilig. Braucht 14.111.
 
 ### Block 4: Tests nachziehen
 
