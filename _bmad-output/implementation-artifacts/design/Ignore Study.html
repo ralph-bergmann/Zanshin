@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- IGNORE STUDY (2026-12-14, Story 14.108): "Ignore…" in the menu of a file in @'s file list. Two ways to get there:
+     A one row that opens the dialog, B a submenu with the common rules and the dialog behind "Other…".
+     Ralph chose A the same day; the page opens with it.
+     Built from the design system's own components, so it needs ../design_system beside this folder.
+     URL: ?v=a|b · ?file=<path> opens the dialog · ?what= ?where= preset it · ?theme=paper -->
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Ignore Study</title>
+<link rel="stylesheet" href="../design_system/styles.css"/>
+<style>
+body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);font-family:var(--font-sans)}
+.is-page{max-width:980px;margin:0 auto;padding:20px}
+.is-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.is-head h1{margin:0;font-size:16px;font-weight:600}
+.is-head p{flex:1;min-width:260px;margin:0}
+.is-page p{font-size:13px;line-height:1.5;color:var(--text-muted);text-wrap:pretty}
+.is-bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:16px 0 0}
+.is-stage{position:relative;height:640px;margin-top:12px;border:1px solid var(--fl-border);border-radius:12px;background:var(--canvas)}
+.is-list{position:absolute;right:12px;top:12px;bottom:12px;width:340px;padding:12px;box-sizing:border-box;border:1px solid var(--fl-border);border-radius:14px;background:var(--fl-bg-solid)}
+.is-list h2{margin:0 0 8px 8px;font-size:12.5px;font-weight:600}
+.is-hint{position:absolute;left:24px;top:24px;width:260px;margin:0}
+.is-form{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px 12px;align-items:start;margin-top:4px}
+.is-form>span{padding-top:2px;color:var(--text-dim)}
+.is-form>span.is-mid{padding-top:6px}
+.is-rule{display:block;padding:7px 10px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--code-bg);white-space:pre-wrap;word-break:break-all}
+.is-files{margin:0;padding:0;list-style:none}
+.is-files li{display:flex;gap:10px;align-items:baseline}
+.is-files em{font-style:normal;font-size:11.5px;color:var(--text-dim)}
+.is-files em.is-warn{color:var(--warn)}
+.is-warnbox{margin-top:14px;padding:10px 12px;border-radius:var(--radius-md);background:var(--warn-bg);color:var(--text)}
+.is-toast{position:absolute;left:24px;right:376px;bottom:20px;display:flex;justify-content:center}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../design_system/_ds_bundle.js"></script>
+<script type="text/babel">
+(() => {
+  const { useState, useEffect, useRef } = React;
+  const { Menu, ConfirmDialog, RadioGroup, Select, TextField, FileRow, Segmented, Toast } = window.ZanshinDesignSystem_a33847;
+  const Q = new URLSearchParams(location.search);
+
+  // what @ tracks; `status` null: committed and unchanged, so it is not in @'s file list
+  const TRACKED = [
+    { path: "build/app.bin", status: "A" },
+    { path: "build/out.log", status: "A" },
+    { path: "config/local.env", status: "M" },
+    { path: "lib/main.dart", status: "M" },
+    { path: "logs/server.log", status: null },
+  ];
+  const dirOf = (p) => p.slice(0, p.lastIndexOf("/"));
+  const nameOf = (p) => p.slice(p.lastIndexOf("/") + 1);
+  const extOf = (p) => { const n = nameOf(p), i = n.lastIndexOf("."); return i > 0 ? n.slice(i) : ""; };
+
+  // the rule for `path`, as the chosen ignore file reads it: a folder's own .gitignore starts at that folder
+  const ruleOf = (what, path, where, pattern) => {
+    const base = where === "folder" ? "/" : "/" + dirOf(path) + "/";
+    return {
+      file: base + nameOf(path), name: nameOf(path), ext: "*" + extOf(path), extHere: base + "*" + extOf(path),
+      folder: "/" + dirOf(path) + "/", pattern,
+    }[what];
+  };
+  // enough of gitignore for this page's files: `*`, a leading `/`, a trailing `/`
+  const matches = (rule, root, path) => {
+    if (!rule || !path.startsWith(root)) return false;
+    const rel = path.slice(root.length);
+    const re = rule.replace(/^\/|\/$/g, "").replace(/[.+^${}()|[\]\\?]/g, "\\$&").replace(/\*/g, "[^/]*");
+    const anchored = rule.replace(/\/$/, "").includes("/");
+    return new RegExp((anchored ? "^" : "(^|/)") + re + (rule.endsWith("/") ? "/" : "(/|$)")).test(rel);
+  };
+
+  const whereLabel = (where, path) => ({
+    project: ".gitignore in the project", folder: ".gitignore in " + dirOf(path) + "/",
+    local: ".git/info/exclude (not committed)", global: "Global ignore file (~/.config/git/ignore)",
+  }[where]);
+  // each choice names its file, its note says where the rule holds, never who is meant: a global file can be checked in
+  // elsewhere, as dotfiles are
+  const WHERE_NOTE = {
+    project: "Committed with the project.", folder: "Committed with the project.",
+    local: "Holds in this repository only.", global: "Holds in all repositories on this Mac.",
+  };
+
+  function IgnoreDialog({ path, start = "file", onDone, onCancel }) {
+    const [what, setWhat] = useState(start);
+    const [where, setWhere] = useState(Q.get("where") || "project");
+    const [pattern, setPattern] = useState("*" + extOf(path));
+    const rule = ruleOf(what, path, where, pattern.trim());
+    const hit = TRACKED.filter((f) => matches(rule, where === "folder" ? dirOf(path) + "/" : "", f.path));
+    const committed = hit.filter((f) => f.status !== "A");
+    const pick = (v) => { setWhat(v); if (v === "folder" && where === "folder") setWhere("project"); };
+    const under = where === "folder" ? " in " + dirOf(path) + "/ and below" : " anywhere";
+    return (
+      <ConfirmDialog title={"Ignore " + nameOf(path)} tone={committed.length ? "warn" : "default"} width={480}
+        confirmLabel={committed.length ? "Ignore and stop tracking" : "Ignore"} onCancel={onCancel}
+        onConfirm={() => rule && onDone(rule, where, hit.length)}>
+        <div className="is-form">
+          <span>Ignore</span>
+          <div>
+            <RadioGroup label="What to ignore" value={what} onChange={pick} options={[
+              { value: "file", label: "Only this file" },
+              { value: "name", label: <>Files named <code>{nameOf(path)}</code>{under}</> },
+              { value: "ext", label: <>All <code>*{extOf(path)}</code> files{under}</> },
+              { value: "extHere", label: <>All <code>*{extOf(path)}</code> files directly in {dirOf(path)}/</> },
+              { value: "folder", label: <>The folder <code>{dirOf(path)}/</code></> },
+              { value: "pattern", label: "Pattern" },
+            ]} />
+            {what === "pattern" && <TextField mono aria-label="Pattern" value={pattern} onChange={(e) => setPattern(e.target.value)} style={{ width: "100%", marginTop: 8 }} />}
+          </div>
+          <span className="is-mid">Add to</span>
+          <div>
+            <Select label="Add to" value={where} onChange={setWhere} style={{ width: "100%" }}
+              options={["project", "folder", "sep", "local", "global"].filter((w) => w !== "folder" || what !== "folder")
+                .map((w) => (w === "sep" ? w : { value: w, label: whereLabel(w, path) }))} />
+            <div style={{ marginTop: 4, fontSize: 11.5, color: "var(--text-dim)" }}>{WHERE_NOTE[where]}</div>
+          </div>
+          <span className="is-mid">Rule</span>
+          <code className="is-rule">{rule || " "}</code>
+          <span>Stops tracking</span>
+          {hit.length
+            ? <ul className="is-files">{hit.map((f) => (
+                <li key={f.path}><code>{f.path}</code><em className={f.status === "A" ? "" : "is-warn"}>{f.status === "A" ? "new in @" : "committed"}</em></li>
+              ))}</ul>
+            : <span>No file in @. The rule holds for new files.</span>}
+        </div>
+        {committed.length > 0 && (
+          <div className="is-warnbox" role="status">
+            {committed.length === 1 ? <><code>{committed[0].path}</code> is</> : <>{committed.length} files are</>} already committed.
+            @ will record {committed.length === 1 ? "it" : "them"} as deleted, so others lose {committed.length === 1 ? "it" : "them"} when
+            they pull. Your copy stays, until you move to an older change and back.
+          </div>
+        )}
+      </ConfirmDialog>
+    );
+  }
+
+  function Stage({ variant }) {
+    const stage = useRef(null);
+    const [menu, setMenu] = useState(null);
+    const [dialog, setDialog] = useState(Q.get("file") ? { path: Q.get("file"), start: Q.get("what") || "file" } : null);
+    const [gone, setGone] = useState([]);
+    const [toast, setToast] = useState(null);
+    const openMenu = (e, path) => {
+      e.preventDefault();
+      const box = stage.current.getBoundingClientRect();
+      setMenu({ path, x: Math.min(e.clientX - box.left, box.width - 300), y: e.clientY - box.top });
+    };
+    useEffect(() => {
+      const close = (e) => { if (!e.target.closest(".zs-menu")) setMenu(null); };
+      document.addEventListener("mousedown", close);
+      return () => document.removeEventListener("mousedown", close);
+    }, []);
+    const run = (rule, where, path, count) => {
+      const root = where === "folder" ? dirOf(path) + "/" : "";
+      setGone(TRACKED.filter((f) => matches(rule, root, f.path)).map((f) => f.path));
+      setToast({ rule, count });
+      setDialog(null);
+    };
+    const onSelect = (id) => {
+      const path = menu.path;
+      setMenu(null);
+      if (id === "ignore" || id === "other") { setDialog({ path, start: "file" }); return; }
+      if (!id.startsWith("q:")) return;
+      // a quick rule that hits a committed file still goes through the dialog: the warning must be read
+      const what = id.slice(2), rule = ruleOf(what, path, "project");
+      const hit = TRACKED.filter((f) => matches(rule, "", f.path));
+      if (hit.some((f) => f.status !== "A")) setDialog({ path, start: what });
+      else run(rule, "project", path, hit.length);
+    };
+    const items = (path) => [
+      { id: "open", label: "Open in VS Code", cmd: "code" },
+      { id: "reveal", label: "Reveal in Finder", cmd: "open -R" },
+      "sep",
+      { id: "copy", label: "Copy path", shortcut: "⌘C" },
+      { id: "copyrel", label: "Copy relative path" },
+      "sep",
+      variant === "a" ? { id: "ignore", label: "Ignore…" } : {
+        id: "sub", label: "Ignore", submenu: [
+          { id: "q:file", label: "Only this file" },
+          { id: "q:ext", label: "All *" + extOf(path) + " files" },
+          { id: "q:folder", label: "The folder " + dirOf(path) + "/" },
+          "sep",
+          { id: "other", label: "Other…" },
+        ],
+      },
+    ];
+    return (
+      <div className="is-stage" ref={stage}>
+        <p className="is-hint">Right-click a file. <b>out.log</b> and <b>app.bin</b> are new in @. <b>local.env</b> and <b>main.dart</b> are
+          already committed, and so is <b>logs/server.log</b>, which is unchanged and therefore not listed: “All *.log files” hits it too.</p>
+        <section className="is-list" aria-label="Changes">
+          <h2>Changes in @</h2>
+          <div role="list">
+            {TRACKED.filter((f) => f.status && !(gone.includes(f.path) && f.status === "A")).map((f) => (
+              <FileRow key={f.path} path={f.path} status={gone.includes(f.path) ? "D" : f.status}
+                selected={menu && menu.path === f.path} onContextMenu={(e) => openMenu(e, f.path)} />
+            ))}
+            {TRACKED.filter((f) => !f.status && gone.includes(f.path)).map((f) => <FileRow key={f.path} path={f.path} status="D" />)}
+          </div>
+        </section>
+        {menu && <div style={{ position: "absolute", left: menu.x, top: menu.y, zIndex: 20 }}>
+          <Menu items={items(menu.path)} autoFocus onSelect={onSelect} onClose={() => setMenu(null)} style={{ minWidth: 250 }} />
+        </div>}
+        {dialog && <IgnoreDialog key={dialog.path + dialog.start} path={dialog.path} start={dialog.start} onCancel={() => setDialog(null)}
+          onDone={(rule, where, count) => run(rule, where, dialog.path, count)} />}
+        {toast && <div className="is-toast">
+          <Toast onUndo={() => { setGone([]); setToast({ undone: true, rule: toast.rule }); }} onClose={() => setToast(null)}>
+            {toast.undone ? <>Tracked again. The rule {toast.rule} stays.</>
+              : <>Ignored {toast.rule}{toast.count > 0 && <> · stopped tracking {toast.count} file{toast.count === 1 ? "" : "s"}</>}</>}
+          </Toast>
+        </div>}
+      </div>
+    );
+  }
+
+  const NOTES = {
+    a: "One row in the menu, always the same dialog: you see the rule, its place and the files it hits before anything happens. Two clicks for the simple case.",
+    b: "The common rules are in a submenu and write to the project’s .gitignore at once; “Other…” opens the dialog. Faster, but you only see in the toast what happened. A rule that hits a committed file still opens the dialog with its warning.",
+  };
+  function App() {
+    const [v, setV] = useState(Q.get("v") === "b" ? "b" : "a");
+    const [theme, setTheme] = useState(Q.get("theme") === "paper" ? "paper" : "night");
+    useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+    return (
+      <main className="is-page">
+        <header className="is-head">
+          <h1>Ignore Study</h1>
+          <p>Story 14.108: how a file gets from the inspector into an ignore file.</p>
+          <Segmented label="Theme" value={theme} onChange={setTheme} options={[{ value: "paper", label: "Paper" }, { value: "night", label: "Night" }]} />
+        </header>
+        <div className="is-bar">
+          <Segmented label="Variant" value={v} onChange={setV} options={[{ value: "a", label: "A · Dialog" }, { value: "b", label: "B · Submenu + dialog" }]} />
+        </div>
+        <p>{NOTES[v]}</p>
+        <Stage key={v} variant={v} />
+      </main>
+    );
+  }
+  ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+})();
+</script>
+</body>
+</html>

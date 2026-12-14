@@ -14,6 +14,12 @@
       "port": 8767
     },
     {
+      "name": "design-with-system-preview",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8769", "--bind", "127.0.0.1", "--directory", "_bmad-output/implementation-artifacts"],
+      "port": 8769
+    },
+    {
       "name": "graph-layout-viewer",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8766", "--bind", "127.0.0.1", "--directory", "spikes/graph-layout-ab/viewer"],

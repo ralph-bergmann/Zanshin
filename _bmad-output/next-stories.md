@@ -207,6 +207,10 @@ Stories und in den Notes des Epics.
 - [ ] **14.106** Fehler im Projects-Fenster kommen als Dialog, jjs Warnungen zu einem neuen Projekt als Toast im
   Projektfenster; die Meldungen über der Liste entfallen. Offene Fragen zum Toast beim Verfeinern. Braucht 14.99 und
   14.102.
+- [ ] **14.107** Namen von Bookmarks und Tags hinter der Glocke sind Links zu ihrem Commit, im Stil der
+  Parent-Change-ID im Inspector. Braucht 14.70 und 14.72.
+- [ ] **14.108** „Ignore…“ im Dateimenü des Inspectors: schreibt eine Ignore-Regel und beendet das Tracking, mit
+  Warnung bei schon committeten Dateien. Der Dialog ist Variante A der Ignore Study.
 
 ### Block 4: Tests nachziehen
 

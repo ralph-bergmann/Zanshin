@@ -2627,3 +2627,74 @@ hitl = false
 risk = "medium"
 notes = ["Decided (Ralph, 2026-12-14): failures as a dialog, warnings as a toast in the project window, and no messages above the list any more. The other way, failures as a dialog and warnings as one line with \"Show more\" in the window, was not taken. This replaces the decision of 2026-12-13 in Story 14.102.", "Open question: a toast goes after at most 15 s, and the Projects window can cover the project window meanwhile. Is the bell's list enough, or does the toast wait until the project window is active? Settle when refining.", "Open question: jj's warnings that come with a failure show in the message today. Claude's proposal: they stay in the dialog, below jj's error. Settle when refining.", "Assumption: a failure that comes while another dialog shows waits until that one is closed. Confirm when refining.", "Risk medium: the change touches every way a project opens, and a lost failure would go unnoticed.", "What is there: `ZsConfirmDialog` works with one button already (no `confirmLabel`, an own `cancelLabel`), and `_Failures` in app/lib/src/features/sync/leave_sheet.dart shows jj's reason in a dialog. `ProjectSession.reportListed` hands warnings to the project window. `_note`, `_showNotice`, `_noteFailed`, `_madeNotice` and `_Notices` in app/lib/src/features/projects/projects_window.dart make today's messages.", "A dismissed failure ends the pending repair of its config file today (`_dropFailure`). With a dialog that closes on \"Open config file\", the repair must stay pending until the save.", "Best before 14.13, which splits the app's largest files.", "Evidence: seen in the running app on 2026-12-14; read in the code, nothing built."]
 refine = true
+
+[[entry]]
+id = 107
+type = "story"
+title = "Bookmark and tag names in the bell's messages are links to their commit [feature] [UI]"
+description = '''
+*(Added 2026-12-14, Ralph.)*
+
+**Motivation.** The bell's messages name bookmarks and tags: the lines after a Fetch or a Reload, and messages such as "Moved main to …". Whoever wants to see that commit has to look the name up in the Bookmarks or Tags panel.
+
+**Scope.**
+1. In the bell's list and its callout, the name of a bookmark or a tag is a link. A click does what a click on its row in the Bookmarks or Tags panel does: the graph selects the commit, scrolls to it and pulses it, and switches to `all()` when the commit is beyond the view.
+2. The link goes to where the ref points now, not to where it pointed when the message came.
+3. The name is plain text while the ref has no commit in the repository: a deleted ref, and a new one that a Reload only saw on the remote.
+4. The link looks like the parent's change id in the inspector: a dotted underline at rest, a solid accent underline while hovered or focused, the pointing hand. The text keeps its colour and size.
+5. In the pinned list a link is a Tab stop, and VoiceOver reads it as a button with the ref's name.
+6. The design system says so in `Notifications.prompt.md`.
+
+**Non-goals.** The toasts; names inside jj's own warnings and errors, which are free text; links for change ids.
+
+**Witnesses.**
+- Widget tests that click a bookmark and a tag in the list and read the graph's selected commit. Seen failing before the change.
+- A widget test each for item 2 (the ref moved after the message) and item 3 (a deleted ref, a ref only on the remote).
+
+**Related:** 14.70, 14.72.
+'''
+verify = "After a Fetch that moved a bookmark, a click on its name in the bell's list selects the bookmark's commit in the graph; a deleted bookmark's name is no link."
+covers = ["R19"]
+after = [70, 72]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-14): the look of the parent's change id. He remembered it as plain at rest; the code draws a faint dotted underline there, so the link can be told before the hover.", "Open question: a Reload's `[updated]` ref still points at the old commit here until the next Fetch. Claude's proposal: the link goes to that commit, as the Bookmarks row does. Settle when refining.", "Open question: up to 20 names make up to 20 Tab stops in one message. Settle when refining.", "What is there: `ListModel.pick` in app/lib/src/features/bookmarks/list_model.dart is the click on a panel's row; `_ParentLinkId` in app/lib/src/features/graph/graph_inspector.dart has the look; `_NamesText` in app/lib/src/features/notifications/notifications_rail_item.dart draws the names. `_refLines` in app/lib/src/features/sync/sync_model.dart joins kind, name and status to one string, so a name must reach the list as a ref. `_OutcomeText.names` in app/lib/src/features/graph/graph_toasts.dart fills the names of the app's own actions.", "Evidence: read in the code, nothing built."]
+refine = true
+
+[[entry]]
+id = 108
+type = "story"
+title = "The inspector's file menu ignores a file, a kind of file or a folder [feature] [UI]"
+description = '''
+*(Added 2026-12-14, Ralph — the idea comes from Sourcetree's ignore dialog.)*
+
+**Motivation.** To ignore a file, Ralph has to edit an ignore file by hand. In jj that is not even enough: jj tracks new files by itself, so every file the inspector shows is tracked, and a tracked file stays tracked when a rule matches it. jj reads Git's ignore files; there is no `.jjignore`.
+
+**Scope.**
+1. The menu of a file and of a folder in `@`'s file list has "Ignore…". It opens a dialog. In other changes the row is missing, because a rule and `jj file untrack` only act on the working copy.
+2. The dialog offers what to ignore: this file, files with this name anywhere, files with this extension anywhere, files with this extension in this folder, the folder, or a pattern typed by hand.
+3. It offers where the rule goes, named by the file and never by who is meant: ".gitignore in the project", ".gitignore in ‹folder›/", "‹path› (not committed)" for `info/exclude`, and "Global ignore file (‹path›)" (`core.excludesFile`, else `$XDG_CONFIG_HOME/git/ignore`, else `~/.config/git/ignore`). The paths are the real ones, from the project's folder or with `~`; one too long for the row is cut in the middle. The line below the choice says where the rule holds: "Committed with the project.", "Holds in this repository only.", "Holds in all repositories on this Mac." A click beside the open list closes the list and leaves the dialog open.
+4. It shows the exact line it will write, and which tracked files in `@` the rule matches.
+5. "Ignore" appends the line and then stops tracking the matched files (`jj file untrack`). They stay on disk.
+6. When a matched file is already in a parent commit, the dialog warns: `@` then records the file as deleted, so others lose it once they pull, and moving to an older change and back deletes it on this disk too.
+7. A name with characters that mean something in a rule (`*`, `?`, `[`, `\`, a trailing space) is escaped, so the rule matches that file only.
+8. A line the file already has is not written twice. A missing ignore file or folder is created. The rest of the file stays as it is, with its line endings.
+9. The toast says what was ignored and has Undo, which runs `jj undo`: the files are tracked again, and the rule stays. The toast says that the rule stays.
+10. When jj refuses the untrack, for example because a later `!` rule takes the file back, the app shows jj's text.
+
+**Non-goals.** An editor for ignore files; removing rules; `!` rules other than by hand as a pattern; jj's `snapshot.auto-track`, which Git does not know; `info/exclude` per worktree.
+
+**Witnesses.**
+- Rust tests against a real repository: each place of item 3, the matched files of item 4, the names of item 7, and a file of a parent commit. The rule takes effect when jj reads it, not when the text looks right.
+- Widget tests for the dialog: the line for each choice, the warning only for a committed file, and a click beside the open "Add to" list that closes only the list.
+- A widget test that Undo brings the files back and the toast names the rule that stays.
+
+**Related:** 14.107.
+'''
+verify = "Ignore `build/out.log`, new in `@`, by its extension in the project's `.gitignore`: the rule stands in the file, the file leaves `@` and stays on disk, and a new `.log` file does not show up. For a committed file the dialog warns first."
+covers = []
+after = []
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-14): \"Ignore…\" also stops tracking, with a warning for a committed file. He wants to try it in the running app and may change his mind then.", "Design: _bmad-output/implementation-artifacts/design/Ignore Study.html. Decided (Ralph, 2026-12-14): variant A, one row that always opens the dialog.", "Decided (Ralph, 2026-12-14): no \"Only me\" for the last two places. It sounds odd, and a global ignore file can be checked in, as dotfiles are. Not \"Local ignore file\" either: it does not say where the file is, so the choice shows the path. `info/exclude` is not called `.gitignore`, as that is not its name. Without colocation its path is `.jj/repo/store/git/info/exclude`.", "In the study a click beside the open \"Add to\" list does not close it: the design system's `ConfirmDialog` and `Dialog` stop the mouse press, and `Select` listens for it on the document. `ZsSelect` in the app closes on a click outside and has a test for it, but not inside a dialog. Fix `Select.jsx` with this story's design-system change.", "Risk medium: untracking a committed file deletes it for others after a push.", "Tried with jj 0.48.0 on 2026-12-14, colocated and not: a rule alone changes nothing for a tracked file; `info/exclude` works in both; after untracking a committed file, `jj edit @-` and back deleted it from disk; `jj undo` after the untrack brings the tracking back and leaves the rule, also in `.gitignore`; `jj file untrack` refuses `a[1].txt` with an unescaped rule and takes it with an escaped one.", "Open question: what happens to the rule when jj refuses the untrack (item 10). Claude's proposal: it goes again, so nothing is half done. Settle when refining.", "Open question: a matched file that is not in `@`'s file list, such as an unchanged committed `.log` file, is untracked as well. Claude's proposal: yes, the rule means it, and the dialog lists it. Settle when refining.", "What is there: `inspectorPathMenu` in app/lib/src/features/graph/graph_inspector.dart builds the menu. `fileUntrack` goes down to `crates/zanshin-jj/src/wc_ops.rs`, where `base_ignores` already finds the global file and `info/exclude`. New: writing the rule and listing the tracked files a rule matches. No app code calls `fileUntrack` yet.", "Covers no requirement of this epic: it is a new feature that Ralph added here, as the bell's stories were."]
+refine = true
