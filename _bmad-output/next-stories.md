@@ -204,6 +204,9 @@ Stories und in den Notes des Epics.
   die ungenutzte Adherence-Liste geht. Braucht 14.56.
 - [x] **14.105** Acht kleine Fehler im Design-System: zwei Textlücken im Menü-Abschnitt, sechs Fehler im UI-Kit. Nicht
   eilig. Braucht 14.25, 14.56 und 14.104.
+- [ ] **14.106** Fehler im Projects-Fenster kommen als Dialog, jjs Warnungen zu einem neuen Projekt als Toast im
+  Projektfenster; die Meldungen über der Liste entfallen. Offene Fragen zum Toast beim Verfeinern. Braucht 14.99 und
+  14.102.
 
 ### Block 4: Tests nachziehen
 

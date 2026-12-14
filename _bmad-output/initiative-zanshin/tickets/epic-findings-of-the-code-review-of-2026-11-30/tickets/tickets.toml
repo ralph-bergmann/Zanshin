@@ -2591,3 +2591,39 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-13): one ticket for all eight; not urgent.", "Best after 14.104: its render checks in the repo can then carry the checks for items 3 to 8.", "Evidence for items 1 and 2: _bmad-output/initiative-zanshin/plan-14-25-closing-run.md, deferred; `_changeVerbs`, `_viewTools` and `AppMenuModel._ready` in app/lib/src/app/menu/app_menu_model.dart.", "Evidence for items 3 to 8: _bmad-output/initiative-zanshin/plan-14-56-closing-run.md, deferred; `beginDrag`, `squashInto`, `newChange`, `split` and `dropEmptyWc` in ui_kits/desktop/app.jsx, `ZKPlane` in graph.jsx, the header flags in inspector.jsx, and data.js. Item 3 was seen in headless Chrome.", "For item 3, the design prototype keeps the menu while the pointer is within 10 px of the card and the menu (`nearMenu` in design/graph-view.jsx)."]
 refine = true
+
+[[entry]]
+id = 106
+type = "story"
+title = "A failure in the Projects window shows as a dialog, and jj's warnings about a new project as a toast in the project window [fix] [UI]"
+description = '''
+*(Added 2026-12-14, Ralph — from the app check of Story 14.102.)*
+
+**Motivation.** The Projects window shows its messages above the list. In the app check, one failure and jj's warnings about a clone together took almost half of the window, and Ralph found it overloaded. Two different things share that place: failures, which a Mac app shows as a dialog, and jj's warnings after a success, which the project window already shows as a toast.
+
+**Scope.**
+1. A failure shows as a dialog over the Projects window: its title as today, jj's text and hints, and "OK". This holds for a project that does not open, a folder that does not exist, and a failed clone, new repository or conversion, also when the open came from outside the window (the start of the app, Recent, a save in Settings).
+2. When a config file jj can't read is the cause, the dialog names the file and has "Cancel" and "Open config file", the default. "Open config file" closes the dialog, as an open dialog locks Settings. Saving the repaired file does what it does today.
+3. Several failures, such as several dropped folders, show one dialog after another. Today only the last one can be read.
+4. A failure that the "Close while …", "Open while …" or quit dialog already shows gets no second dialog.
+5. A failed clone leaves the clone form open with what was typed, as today.
+6. jj's warnings about a project that was cloned, created or converted but only listed always show as the toast of Story 14.99 in the project window, also while the Projects window stays open. The bell's list keeps them. While no project is open, they wait for the next one, as today.
+7. The messages above the list go, with their stack, their scrolling and the rules for when each goes (Stories 14.82 and 14.102, and the two fixes after it).
+8. The design system says so: `Window.prompt.md`, `Toast.prompt.md`, `ConfirmDialog.prompt.md`, `ConfigFilePage.prompt.md` and "Failures" in `readme.md`.
+
+**Non-goals.** The wording of jj's texts; failures in the other windows (the graph's error card, the Push window, Settings); the look and timing of toasts.
+
+**Witnesses.**
+- A widget test per kind of failure in item 1, which reads the dialog and closes it. Seen failing before the change.
+- A widget test for item 2: the button closes the dialog and opens the file in Settings; the save then opens the project.
+- A widget test each for items 3, 4 and 6. Seen failing before the change, except where the behaviour is today's.
+
+**Related:** 14.102, 14.99, 14.82, 14.77, 14.71.
+'''
+verify = "Open a project that does not open while a clone with warnings of jj's runs: a dialog shows the failure, the project window shows the warnings as a toast and in the bell's list, and the Projects window shows only its list."
+covers = ["R3"]
+after = [99, 102]
+hitl = false
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-14): failures as a dialog, warnings as a toast in the project window, and no messages above the list any more. The other way, failures as a dialog and warnings as one line with \"Show more\" in the window, was not taken. This replaces the decision of 2026-12-13 in Story 14.102.", "Open question: a toast goes after at most 15 s, and the Projects window can cover the project window meanwhile. Is the bell's list enough, or does the toast wait until the project window is active? Settle when refining.", "Open question: jj's warnings that come with a failure show in the message today. Claude's proposal: they stay in the dialog, below jj's error. Settle when refining.", "Assumption: a failure that comes while another dialog shows waits until that one is closed. Confirm when refining.", "Risk medium: the change touches every way a project opens, and a lost failure would go unnoticed.", "What is there: `ZsConfirmDialog` works with one button already (no `confirmLabel`, an own `cancelLabel`), and `_Failures` in app/lib/src/features/sync/leave_sheet.dart shows jj's reason in a dialog. `ProjectSession.reportListed` hands warnings to the project window. `_note`, `_showNotice`, `_noteFailed`, `_madeNotice` and `_Notices` in app/lib/src/features/projects/projects_window.dart make today's messages.", "A dismissed failure ends the pending repair of its config file today (`_dropFailure`). With a dialog that closes on \"Open config file\", the repair must stay pending until the save.", "Best before 14.13, which splits the app's largest files.", "Evidence: seen in the running app on 2026-12-14; read in the code, nothing built."]
+refine = true
