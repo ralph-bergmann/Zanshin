@@ -220,6 +220,8 @@ Stories und in den Notes des Epics.
 
 ### Block 4: Tests nachziehen
 
+- [ ] **14.112** Untersuchen (Spike): Warum scheitert `unsaved_drafts_leave_test.dart`, wenn nebenher andere Testläufe
+  laufen? Zu knappe Zeit im Test oder ein Fehler der App beim getippten Text. Am besten vor dem nächsten großen Loop.
 - [ ] **14.22** Tests scheitern an dem, was ihr Name sagt. Nach 14.3, 14.4, 14.5 und 14.17 bis 14.20,
   damit sie keinen Test umschreibt, den ein Fix gerade ändert. Vor 14.13, das sich auf diese Tests stützt.
 - [ ] **14.30** Das Parity-Orakel vergleicht mehr Aspekte (Vorgänger, Signaturen, Art der Ablehnung,
