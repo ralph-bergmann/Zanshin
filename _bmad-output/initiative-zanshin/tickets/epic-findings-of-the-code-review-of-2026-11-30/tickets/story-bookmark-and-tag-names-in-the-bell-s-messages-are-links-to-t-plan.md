@@ -3,7 +3,7 @@ title: "Bookmark and tag names in the bell's messages are links to their commit"
 type: feature
 ticket: 107
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '208fd2dc98bb40a6c89712b0ad873f645de00cbb'
 route: full
 route_source: auto

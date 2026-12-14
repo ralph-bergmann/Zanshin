@@ -3,7 +3,7 @@ title: "A failure in the Projects window shows as a dialog, and jj's warnings ab
 type: bugfix
 ticket: '106'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '2d13871931c367bd141698243752502a337a201c'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: "The inspector's file menu ignores a file, a kind of file or a folder [fe
 type: feature
 ticket: 108
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '38a6bd1b6deed04d86f99b4b47d199c3ee20d301'
 route: full
 route_source: auto

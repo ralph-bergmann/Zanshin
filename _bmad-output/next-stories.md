@@ -204,12 +204,12 @@ Stories und in den Notes des Epics.
   die ungenutzte Adherence-Liste geht. Braucht 14.56.
 - [x] **14.105** Acht kleine Fehler im Design-System: zwei Textlücken im Menü-Abschnitt, sechs Fehler im UI-Kit. Nicht
   eilig. Braucht 14.25, 14.56 und 14.104.
-- [ ] **14.106** Fehler im Projects-Fenster kommen als Dialog, jjs Warnungen zu einem neuen Projekt als Toast im
+- [x] **14.106** Fehler im Projects-Fenster kommen als Dialog, jjs Warnungen zu einem neuen Projekt als Toast im
   Projektfenster; die Meldungen über der Liste entfallen. Offene Fragen zum Toast beim Verfeinern. Braucht 14.99 und
   14.102.
-- [ ] **14.107** Namen von Bookmarks und Tags hinter der Glocke sind Links zu ihrem Commit, im Stil der
+- [x] **14.107** Namen von Bookmarks und Tags hinter der Glocke sind Links zu ihrem Commit, im Stil der
   Parent-Change-ID im Inspector. Braucht 14.70 und 14.72.
-- [ ] **14.108** „Ignore…“ im Dateimenü des Inspectors: schreibt eine Ignore-Regel und beendet das Tracking, mit
+- [x] **14.108** „Ignore…“ im Dateimenü des Inspectors: schreibt eine Ignore-Regel und beendet das Tracking, mit
   Warnung bei schon committeten Dateien. Der Dialog ist Variante A der Ignore Study.
 - [x] **14.109** Ausprobieren (Spike): Kann der Dart-MCP Marionette ersetzen, was muss dafür in die App, und geht das
   Verbinden ohne Blick ins Log? Ergebnis: Marionette bleibt, das Verbinden geht ohne Log.
