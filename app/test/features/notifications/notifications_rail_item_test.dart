@@ -1213,6 +1213,7 @@ void main() {
         (hovered?.color, hovered?.fontSize, hovered?.fontWeight, hovered?.fontFamily),
         (style?.color, style?.fontSize, style?.fontWeight, style?.fontFamily),
       );
+      expect(hovered?.decorationThickness, isNull, reason: 'only the dots are thicker');
       await mouse.moveTo(const Offset(700, 400));
       await tester.pump();
       expect(_decoration(tester, _panel, 'main'), rest);
@@ -1515,6 +1516,34 @@ void main() {
         handle.dispose();
       });
     }
+
+    testWidgets('VoiceOver finds the link of a folded row also when the name gets its commit after the message', (
+      tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      final BookmarkRig refs = project();
+      final _Rig rig = await open(tester, refs);
+      rig.report(
+        'Fetched',
+        listText: (context) => (
+          message: const TextSpan(text: 'Fetched'),
+          names: <InlineSpan>[line('feat'), line('main')],
+          after: null,
+        ),
+      );
+      await rig.toastsGone(tester);
+      const all = 'Fetched\nbookmark: feat@origin [updated]\nbookmark: main@origin [updated]';
+      final Finder row = find.bySemanticsIdentifier('notification-0');
+      expect(spokenIn(tester, row), <String>[all, 'now', 'Show more']);
+      refs.source.list = <Bookmark>[remoteRow('feat', 'origin', 'k2')];
+      await reload(tester, refs, (request) => bookmarkLayout(request, op: 'op2'));
+      expect(spokenIn(tester, row), <String>[all, 'feat@origin', 'now', 'Show more']);
+      expect(
+        tester.getSemantics(find.bySemanticsIdentifier('notification-0-link-0')),
+        isSemantics(label: 'feat@origin', isButton: true, hasTapAction: true),
+      );
+      handle.dispose();
+    });
 
     testWidgets("the name stays a link before a diagram of jj's, also for VoiceOver", (tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
