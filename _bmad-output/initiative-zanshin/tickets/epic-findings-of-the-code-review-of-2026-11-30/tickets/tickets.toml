@@ -2698,3 +2698,41 @@ hitl = false
 risk = "medium"
 notes = ["Decided (Ralph, 2026-12-14): \"Ignore…\" also stops tracking, with a warning for a committed file. He wants to try it in the running app and may change his mind then.", "Design: _bmad-output/implementation-artifacts/design/Ignore Study.html. Decided (Ralph, 2026-12-14): variant A, one row that always opens the dialog.", "Decided (Ralph, 2026-12-14): no \"Only me\" for the last two places. It sounds odd, and a global ignore file can be checked in, as dotfiles are. Not \"Local ignore file\" either: it does not say where the file is, so the choice shows the path. `info/exclude` is not called `.gitignore`, as that is not its name. Without colocation its path is `.jj/repo/store/git/info/exclude`.", "In the study a click beside the open \"Add to\" list does not close it: the design system's `ConfirmDialog` and `Dialog` stop the mouse press, and `Select` listens for it on the document. `ZsSelect` in the app closes on a click outside and has a test for it, but not inside a dialog. Fix `Select.jsx` with this story's design-system change.", "Risk medium: untracking a committed file deletes it for others after a push.", "Tried with jj 0.48.0 on 2026-12-14, colocated and not: a rule alone changes nothing for a tracked file; `info/exclude` works in both; after untracking a committed file, `jj edit @-` and back deleted it from disk; `jj undo` after the untrack brings the tracking back and leaves the rule, also in `.gitignore`; `jj file untrack` refuses `a[1].txt` with an unescaped rule and takes it with an escaped one.", "Open question: what happens to the rule when jj refuses the untrack (item 10). Claude's proposal: it goes again, so nothing is half done. Settle when refining.", "Open question: a matched file that is not in `@`'s file list, such as an unchanged committed `.log` file, is untracked as well. Claude's proposal: yes, the rule means it, and the dialog lists it. Settle when refining.", "What is there: `inspectorPathMenu` in app/lib/src/features/graph/graph_inspector.dart builds the menu. `fileUntrack` goes down to `crates/zanshin-jj/src/wc_ops.rs`, where `base_ignores` already finds the global file and `info/exclude`. New: writing the rule and listing the tracked files a rule matches. No app code calls `fileUntrack` yet.", "Covers no requirement of this epic: it is a new feature that Ralph added here, as the bell's stories were."]
 refine = true
+
+[[entry]]
+id = 109
+type = "spike"
+title = "Can the Dart MCP server replace Marionette for driving Zanshin, and what must the app contain for it?"
+description = '''
+*(Added 2026-12-14, Ralph.)*
+
+**Motivation.** Claude drives the app and the catalogue with two MCP servers: the Dart MCP server for reload, logs and the widget tree, and Marionette for taps, text and screenshots. The Dart MCP server can now drive an app too, through Flutter Driver. One server less would mean no `marionette_mcp` to install and to keep at exactly the version of `marionette_flutter`. No ticket waits on the answer.
+
+**Ways to compare.**
+- **A. As today:** Marionette drives, the Dart MCP server does the rest.
+- **B. Flutter Driver:** `flutter_driver_command` drives, and Marionette leaves the app.
+- **C. Marionette without its server:** `MarionetteBinding` stays in the app, and the Dart MCP server calls its service extensions (`ext.flutter.marionette.*`) with `vm_service` and `callMethod`.
+
+**Scope.**
+1. **Connect without reading the log.** Start the app with plain `flutter run` and connect with `dtd`: `listDtdUris`, `connect`, `listConnectedApps`. Check that the list tells two running apps apart, such as the app and the catalogue, or two checkouts. Check that Marionette connects with the URI from `listConnectedApps`.
+2. **Build way B in a throwaway copy.** The driver is on only with `--dart-define=ENABLE_FLUTTER_DRIVER=true`. The app has one binding, so either Marionette's or the driver's starts, never both. Compare this with an entry file of its own outside `lib/`, for which `flutter_driver` can stay a dev dependency.
+3. **The text fields.** Type by hand into a field with the driver off, with it on as it comes, with `enableTextEntryEmulation: false`, and after `set_text_entry_emulation` switched the emulation on and off again.
+4. **The same tasks in all three ways**, in the app and in the catalogue: tap a control by its `identifier`; type into a field; press a shortcut; open a context menu with a right-click; scroll; take a screenshot of the second window while the project window is open; tap in that second window; open a catalogue use case with `zanshinCatalogue.open`; read the list of what can be tapped.
+5. **The result.** A table of the tasks against A, B and C, with what failed and the error text, and a recommendation. Ralph decides.
+6. **If the answer to item 1 is yes:** proposed wording for the "Running apps" section of Ralph's own `CLAUDE.md`. Ralph changes that file himself or says yes to the change.
+
+**Non-goals.** The switch itself, which becomes a ticket of its own; changes to Marionette or Flutter Driver; integration tests with Flutter Driver; profile and release builds.
+
+**Witnesses.**
+- The table of item 5, with every cell tried and not read from documentation.
+- For item 3: what arrived in the field in each of the four cases.
+
+**Related:** 14.101.
+'''
+verify = "The spike's plan has the table of tasks against the three ways, says in which of the four cases typing by hand works, and records Ralph's decision."
+covers = []
+after = []
+hitl = true
+risk = "low"
+notes = ["The step for Ralph (hitl): he decides between A, B and C. Typing by hand can be his part too, when computer use is not allowed for the app.", "The colleague's warning is right for the driver as it comes. Read in the Flutter SDK (5a1b24f9ad): `enableFlutterDriverExtension` has `enableTextEntryEmulation = true` by default, and then a mock takes the place of the system's text input. With `false` real typing works, but `enter_text` fails until `set_text_entry_emulation` switches the mock on. Not tried yet.", "Read in the SDK, to be confirmed by trying: Flutter Driver has no command for a key, a right-click, a double click or hover; its screenshot takes the first view only (`renderViews.first`); the tool has no finder for `Semantics(identifier:)`, which is how agents find Zanshin's controls. Its tap does look up the view of the control, so a second window may work. These gaps make B unlikely to replace Marionette alone.", "`listDtdUris` needs no flag and no log: per the README every `flutter run` in debug or profile mode registers a DTD by itself, unless `--no-dds` is set. Today's rule starts the app with `--print-dtd` and reads the URI from the output; `listDtdUris` is only the way for an app that Ralph started.", "Assumption: way C works, because Marionette's tools are service extensions of the app. If it does, only the server goes and the app stays as it is. What gets lost is Marionette's typed tools, such as screenshots as pictures. To be tried.", "Assumption: a time box of half a day. Confirm when refining.", "The app copy needs its own bundle id, or Ralph's saved window frames are overwritten. Nothing of the spike is committed but its plan.", "What is there: app/lib/main.dart and app/widgetbook/main.dart start `MarionetteBinding` in debug builds; app/lib/src/app/zanshin_marionette.dart configures it; app/widgetbook/catalogue_extension.dart registers `zanshinCatalogue.open` through Marionette; project-context.md, section \"UI tooling\", has the rules for agents.", "Source: https://github.com/dart-lang/ai/tree/main/pkgs/dart_mcp_server#connect-to-a-running-flutter-app, read on 2026-12-14.", "Covers no requirement of this epic: it is about the tools, added here by Ralph."]
+refine = true

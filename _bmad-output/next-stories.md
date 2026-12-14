@@ -211,6 +211,8 @@ Stories und in den Notes des Epics.
   Parent-Change-ID im Inspector. Braucht 14.70 und 14.72.
 - [ ] **14.108** „Ignore…“ im Dateimenü des Inspectors: schreibt eine Ignore-Regel und beendet das Tracking, mit
   Warnung bei schon committeten Dateien. Der Dialog ist Variante A der Ignore Study.
+- [ ] **14.109** Ausprobieren (Spike): Kann der Dart-MCP Marionette ersetzen, was muss dafür in die App, und geht das
+  Verbinden ohne Blick ins Log? Am Ende entscheidet Ralph, also nicht im `/story-loop`.
 
 ### Block 4: Tests nachziehen
 
