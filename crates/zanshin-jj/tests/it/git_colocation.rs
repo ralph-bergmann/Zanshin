@@ -591,6 +591,30 @@ fn op_pinned_reads_on_a_sibling_follow_a_toggle() {
     assert_eq!(found.entries[0].commit_id.0, c2);
 }
 
+/// The ignore calls name, read and write the `info/exclude` of the Git directory that is there now.
+#[test]
+fn the_ignore_calls_on_a_sibling_follow_a_toggle() {
+    let (fx, mut a) = repo(false, true);
+    let mut options = Repo::open(&fx.root).expect("open");
+    let mut matches = Repo::open(&fx.root).expect("open");
+    let mut ignore = Repo::open(&fx.root).expect("open");
+    assert!(a.git_colocation_enable().expect("enable").converted);
+    fs::write(fx.root.join("a.log"), "x").expect("write");
+    a.snapshot().expect("snapshot");
+
+    let place = zanshin_jj::IgnorePlace::InfoExclude;
+    let targets = options.ignore_options("a.log", false).expect("ignore_options").targets;
+    let shown = targets.iter().find(|target| target.place == place).expect("offered");
+    assert_eq!(shown.path, ".git/info/exclude");
+    let files = matches.ignore_matches("a.log", place, "*.log").expect("ignore_matches");
+    assert_eq!(files.len(), 1, "{files:?}");
+    ignore
+        .ignore("a.log", place, "*.log", &["a.log".to_owned()])
+        .expect("ignore");
+    let written = fs::read_to_string(fx.root.join(".git/info/exclude")).expect("read");
+    assert!(written.ends_with("*.log\n"), "{written:?}");
+}
+
 /// A `git_target` that no longer loads fails the op-pinned reads first — before the operation id
 /// is checked — with the reload's jj-lib reason, prefixed once.
 #[test]

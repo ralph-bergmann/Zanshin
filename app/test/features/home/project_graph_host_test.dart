@@ -427,6 +427,7 @@ void main() {
     changes.dispose();
     one.dispose();
     expect(one.graphToasts.inspector, isNull, reason: "the kept messages must not keep the inspector's diffs");
+    expect(() => one.ignore.addListener(() {}), throwsFlutterError, reason: 'the ignore flow ended with its project');
     other.dispose();
   });
 

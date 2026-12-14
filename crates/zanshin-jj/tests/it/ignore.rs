@@ -740,21 +740,31 @@ fn a_file_that_cannot_be_written_or_read_is_named_and_nothing_runs() {
     assert!(at_paths(&fx.root).contains(&"a.log".to_owned()));
 }
 
-/// The folder is created, the file is not: the folder goes again.
+/// The folders are created, the file is not: the folders go again.
 #[test]
 fn a_folder_created_for_a_file_that_cannot_be_created_goes_again() {
     let fx = git_fx("");
-    write(&fx.root, "blocked/x", "x");
-    let blocked = fx.root.join("blocked");
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o555)).expect("permissions");
+    write(&fx.root, "no-files/x", "x");
+    let no_files = fx.root.join("no-files");
+    // Folders can be created in it and below, files cannot: no mode bits say that.
+    let denied = std::process::Command::new("chmod")
+        .args(["+a", "everyone deny add_file,directory_inherit"])
+        .arg(&no_files)
+        .status()
+        .expect("chmod");
+    assert!(denied.success());
+    fs::create_dir_all(no_files.join("probe/deep")).expect("a folder can be created");
 
     let refused = open(&fx)
-        .ignore("blocked/new/a.log", IgnorePlace::Folder, "*.log", &[])
-        .expect_err("the folder cannot be created");
+        .ignore("no-files/new/deep/a.log", IgnorePlace::Folder, "*.log", &[])
+        .expect_err("the file cannot be created");
 
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o755)).expect("permissions");
-    assert!(matches!(refused.error, MutateError::InvalidInput { .. }), "{refused:?}");
-    assert!(!blocked.join("new").exists());
+    assert!(
+        matches!(&refused.error, MutateError::InvalidInput { reason, .. }
+            if reason.starts_with("Failed to write no-files/new/deep/.gitignore: ")),
+        "{refused:?}"
+    );
+    assert!(!no_files.join("new").exists());
 }
 
 #[test]

@@ -254,10 +254,11 @@ class IgnoreDialogModel extends ChangeNotifier {
   bool get busy => _busy;
 
   /// Whether the shown files belong to the shown rule, and there is a rule.
-  bool get ready => !_blank && !_busy && _readError == null && _shown == (_place, rule);
+  bool get ready => !blank && !_busy && _readError == null && _shown == (_place, rule);
 
+  /// Whether the typed pattern is no rule yet.
   // No text with a NUL can go to Rust: the call throws.
-  bool get _blank => rule.trim().isEmpty || rule.contains('\u0000');
+  bool get blank => rule.trim().isEmpty || rule.contains('\u0000');
 
   /// Whether jj stops tracking [file]. From the start that is every new file and what was clicked: nothing committed
   /// that the user did not pick.
@@ -320,7 +321,7 @@ class IgnoreDialogModel extends ChangeNotifier {
       _outdated = false;
       ZanshinFfiException? error;
       var files = const <IgnoreMatch>[];
-      if (!_blank) {
+      if (!blank) {
         try {
           files = await matches(path, wanted.$1, wanted.$2);
         } on ZanshinFfiException catch (refused) {

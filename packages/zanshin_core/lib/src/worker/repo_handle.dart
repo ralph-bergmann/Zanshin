@@ -3039,8 +3039,9 @@ final class RepoHandle {
   /// the file already has is not written again. With an empty [untrack] only the rule is written;
   /// the result's `mutation.committed` is then false.
   ///
-  /// On an error the ignore file is as it was before. If another program changed it in the meantime,
-  /// the rule stays and the last of the exception's hints says so.
+  /// On an error the ignore file is as it was before. If the rule may still stand there (another
+  /// program changed the file in the meantime, or it could not be restored), the last of the
+  /// exception's hints says so.
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed]; throws [ArgumentError]
   /// if [path], [rule] or a path to untrack contains an interior NUL (U+0000); throws

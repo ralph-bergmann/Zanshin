@@ -119,7 +119,8 @@ class _Body extends StatelessWidget {
         _FormRow(
           label: strings.ignoreStop,
           labelTop: 2,
-          child: _Files(model: model),
+          // Without a rule there is nothing to match, and "No file matches" would promise one.
+          child: model.blank ? const SizedBox.shrink() : _Files(model: model),
         ),
         if (committed.isNotEmpty) _CommittedWarning(paths: committed),
         if (problem != null) _Box(identifier: 'ignore-error', error: true, child: Text(problem)),

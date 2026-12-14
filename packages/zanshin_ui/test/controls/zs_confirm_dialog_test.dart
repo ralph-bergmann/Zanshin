@@ -107,7 +107,7 @@ void main() {
     expect(_calls, isEmpty);
   });
 
-  testWidgets('a wider dialog, whose confirm button is off without onConfirm: ↩, a click and Space do nothing', (
+  testWidgets('a wider dialog, whose confirm button is off without onConfirm: ↩ and a click do nothing', (
     tester,
   ) async {
     Widget dialog({VoidCallback? onConfirm}) => zsHost(

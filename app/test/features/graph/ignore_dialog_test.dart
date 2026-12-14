@@ -20,6 +20,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/ignore_dialog.dart';
 import 'package:zanshin/src/features/graph/ignore_flow.dart';
 import 'package:zanshin/src/features/graph/ignore_host.dart';
+import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show InspectorDiffHunk;
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/project_files.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
@@ -137,6 +138,21 @@ void main() {
       await r.close();
     });
 
+    testWidgets("the rule goes to the chosen file: the folder's own, not the project's", (tester) async {
+      final r = _Repo(tester);
+      await r.open(newFiles: <String>['build/out.log']);
+      await r.ignore('build/out.log');
+      await _pick(tester, '.gitignore in build/');
+      await r.settle(() => r.flow.dialog!.ready);
+      await _confirm(tester, 'Ignore');
+      await r.ran();
+      expect(r.toast, 'Ignored /out.log · stopped tracking 1 file');
+      expect(r.read('build/.gitignore'), '/out.log\n');
+      expect(File('${r.path}/.gitignore').existsSync(), isFalse);
+      expect(await r.tracked(), <String>['build/.gitignore']);
+      await r.close();
+    });
+
     testWidgets('without a checked file only the rule is written, and the toast has no Undo', (tester) async {
       final r = _Repo(tester);
       await r.open(committed: <String>['a.log'], newFiles: <String>['c.log']);
@@ -194,11 +210,27 @@ void main() {
       await r.close();
     });
 
-    testWidgets('only @ has the row: not a file or a folder of the change below it', (tester) async {
+    testWidgets('only a file of @ has the row: not a line of its diff, nor a file or a folder of the change below it', (
+      tester,
+    ) async {
       final r = _Repo(tester);
       await r.open(committed: <String>['d/a.log'], newFiles: <String>['c.log'], list: DiffFileListSetting.tree);
       await r.menu('c.log');
       expect(find.text('Ignore…'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final Finder line = find.descendant(
+        of: find.byType(InspectorDiffHunk),
+        matching: find.textContaining('c.log', findRichText: true),
+      );
+      await r.settle(() => line.evaluate().isNotEmpty);
+      await tester.tap(line.first, buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Copy path:line'), findsOneWidget);
+      expect(find.text('Ignore…'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
@@ -232,9 +264,16 @@ void main() {
         (IgnoreChoice.file, IgnorePlace.global): '/build/out.log',
         (IgnoreChoice.name, IgnorePlace.project): 'out.log',
         (IgnoreChoice.name, IgnorePlace.folder): 'out.log',
+        (IgnoreChoice.name, IgnorePlace.infoExclude): 'out.log',
+        (IgnoreChoice.name, IgnorePlace.global): 'out.log',
         (IgnoreChoice.extension, IgnorePlace.project): '*.log',
         (IgnoreChoice.extension, IgnorePlace.folder): '*.log',
+        (IgnoreChoice.extension, IgnorePlace.infoExclude): '*.log',
+        (IgnoreChoice.extension, IgnorePlace.global): '*.log',
         (IgnoreChoice.extensionHere, IgnorePlace.project): '/build/*.log',
+        (IgnoreChoice.extensionHere, IgnorePlace.folder): '/*.log',
+        (IgnoreChoice.extensionHere, IgnorePlace.infoExclude): '/build/*.log',
+        (IgnoreChoice.extensionHere, IgnorePlace.global): '/build/*.log',
         (IgnoreChoice.folder, IgnorePlace.project): '/build/',
         (IgnoreChoice.folder, IgnorePlace.infoExclude): '/build/',
         (IgnoreChoice.folder, IgnorePlace.global): '/build/',
@@ -245,13 +284,12 @@ void main() {
     late int confirmed;
     late int cancelled;
 
-    Future<void> show(WidgetTester tester) async {
+    Future<void> show(WidgetTester tester, {String path = 'build/out.log', bool folder = false}) async {
       confirmed = 0;
       cancelled = 0;
       useShellWindow(tester);
       await loadAppFonts(tester);
-      model = IgnoreDialogModel(path: 'build/out.log', folder: false, options: options, matches: reads.call)
-        ..ruleChanged();
+      model = IgnoreDialogModel(path: path, folder: folder, options: options, matches: reads.call)..ruleChanged();
       addTearDown(model.dispose);
       await tester.pumpWidget(
         shellHost(
@@ -357,10 +395,13 @@ void main() {
         IgnoreMatch(path: 'build2/b', committed: true),
         IgnoreMatch(path: 'c', committed: true),
       ];
-      model = IgnoreDialogModel(path: 'build', folder: true, options: options, matches: reads.call)..ruleChanged();
-      addTearDown(model.dispose);
-      await tester.pump();
-      expect(model.untrack, <String>['build/a']);
+      await show(tester, path: 'build', folder: true);
+      expect(_checks(tester), <String, bool?>{
+        'Stop tracking all: Committed': null,
+        'Stop tracking build/a': true,
+        'Stop tracking build2/b': false,
+        'Stop tracking c': false,
+      });
     });
 
     testWidgets('the place says what it means and shows the path jj reads, cut in the middle where it is too long', (
@@ -425,6 +466,21 @@ void main() {
       expect(_places(tester), isNot(contains(IgnorePlace.folder)));
     });
 
+    testWidgets('the chosen place stays when the next choice fits it', (tester) async {
+      await show(tester);
+      await _pick(tester, _options(tester).last.label);
+      for (final (String choice, String rule) in <(String, String)>[
+        ('extension', '*.log'),
+        ('folder', '/build/'),
+        ('pattern', '*.log'),
+      ]) {
+        await _tap(tester, _id('ignore-what-$choice'));
+        expect(_rule(tester), rule);
+        expect(find.text('Holds in all repositories on this Mac.'), findsOneWidget, reason: choice);
+      }
+      expect(reads.asked.last, (IgnorePlace.global, '*.log'));
+    });
+
     testWidgets('a click beside the open list of places closes only the list', (tester) async {
       await show(tester);
       await _tap(tester, find.byType(ZsSelect<IgnorePlace>));
@@ -453,12 +509,15 @@ void main() {
       expect(_on(tester), isFalse);
       await _tap(tester, find.widgetWithText(ZsButton, 'Ignore'));
       expect((confirmed, reads.asked.length), (0, asked));
+      final Finder noMatch = find.textContaining('The rule holds for new files.');
+      expect(noMatch, findsNothing, reason: 'there is no rule');
 
       // A pasted NUL, which no call to the repository takes.
       model.pattern.text = 'a\u0000b';
       model.ruleChanged();
       await tester.pump();
       expect((_on(tester), reads.asked.length), (false, asked));
+      expect(noMatch, findsNothing);
     });
 
     testWidgets('one read runs at a time and the last rule wins; Ignore is off until its files are shown', (
@@ -539,7 +598,11 @@ void main() {
         IgnoreMatch(path: 'build/out.log', committed: true),
       ];
       await show(tester);
-      expect(model.untrack, <String>['build/out.log']);
+      expect(_checks(tester), <String, bool?>{
+        'Stop tracking all: Committed': null,
+        'Stop tracking a.log': false,
+        'Stop tracking build/out.log': true,
+      });
     });
 
     testWidgets('only the rows in view are built, and a long path is cut in the middle', (tester) async {
@@ -611,6 +674,64 @@ void main() {
     flow.dispose();
     graph.dispose();
     toasts.dispose();
+  });
+
+  test('the project is left while the dialog opens: no dialog, no toast, no error', () async {
+    const read = IgnoreOptions(
+      targets: <IgnoreTarget>[IgnoreTarget(place: IgnorePlace.project, path: '.gitignore')],
+      rules: <(IgnoreChoice, IgnorePlace), String>{(IgnoreChoice.file, IgnorePlace.project): '/a'},
+    );
+    for (final answer in <ValueGetter<IgnoreOptions>>[
+      () => read,
+      () => throw RepoHandleClosedError(),
+      () => throw const ZanshinFfiException('jj.io', 'No such file'),
+    ]) {
+      final toasts = ShellToasts();
+      final graph = GraphViewModel();
+      final gate = Completer<void>();
+      final flow = IgnoreFlow(
+        graph: graph,
+        options: (path, {required folder}) => gate.future.then((_) => answer()),
+        matches: _Matches().call,
+        toasts: toasts,
+      );
+      final Future<void> opened = flow.open('a', folder: false);
+      flow.dispose();
+      gate.complete();
+      await opened;
+      expect((flow.dialog, toasts.current), (null, null));
+      graph.dispose();
+      toasts.dispose();
+    }
+  });
+
+  testWidgets('the project is left while the rule is written: the late end throws nothing', (tester) async {
+    for (final refused in <bool>[false, true]) {
+      final actions = RecordingGraphActions()..gate = Completer<void>();
+      final graph = GraphViewModel()..init(ScriptedGraphSource(), actions: actions);
+      final flow = IgnoreFlow(
+        graph: graph,
+        options: (path, {required folder}) async => const IgnoreOptions(
+          targets: <IgnoreTarget>[IgnoreTarget(place: IgnorePlace.project, path: '.gitignore')],
+          rules: <(IgnoreChoice, IgnorePlace), String>{(IgnoreChoice.file, IgnorePlace.project): '/a'},
+        ),
+        matches: _Matches().call,
+      );
+      await tester.pumpWidget(shellHost(IgnoreHost(flow: flow, child: const SizedBox.expand())));
+      await flow.open('a', folder: false);
+      final Future<void> confirmed = flow.confirm();
+      await tester.pump();
+      expect(actions.ran, hasLength(1));
+      if (refused) {
+        actions.refuse.add(actions.ran.single.command);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      flow.dispose();
+      actions.gate!.complete();
+      await confirmed;
+      await tester.pump();
+      graph.dispose();
+    }
   });
 }
 

@@ -286,9 +286,10 @@ pub unsafe extern "C" fn zanshin_ignore_matches(handle: u64, data: *const u8, le
 /// written again. With an empty `untrack` the call only writes the rule and takes the pre-verb
 /// snapshot; `MutationResult.committed` is then false.
 ///
-/// On every error the ignore file is as it was before the call, and what the call created is gone.
-/// When another program changed the file in the meantime the rule stays, and the last entry of
-/// `hints` says so.
+/// On an error the ignore file is as it was before the call, and what the call created is gone. When
+/// the rule may still stand there (another program changed the file in the meantime, or it could not
+/// be restored), the last entry of `hints` says so. After a refused untrack `@` can hold the rule
+/// until the next snapshot.
 ///
 /// Returns a `FlatBuffers` `Envelope` carrying an `UntrackResult` payload on success.
 ///
@@ -298,8 +299,9 @@ pub unsafe extern "C" fn zanshin_ignore_matches(handle: u64, data: *const u8, le
 /// - `ffi.invalid_argument` — `data` does not verify as an `IgnoreRequest` buffer, its `place` is
 ///   unknown, or its `kind` is not `Ignore`, i.e. the buffer was built for a different wrapper.
 /// - `jj.invalid_input` — `path`, `rule` and `place` as for `zanshin_ignore_matches`, an entry of
-///   `untrack` is the empty string or escapes the workspace, or the ignore file could not be read
-///   or written (the file and the cause in `context`).
+///   `untrack` is the empty string or escapes the workspace, the ignore file is not checked out
+///   because of the sparse patterns, or it could not be read or written (the file and the cause in
+///   `context`).
 /// - `jj.config_error` — as for `zanshin_file_untrack`.
 /// - `jj.no_working_copy` — the workspace has no `@` in the head view; no `context`.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.

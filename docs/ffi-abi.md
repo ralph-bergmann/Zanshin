@@ -2069,8 +2069,10 @@ The three calls behind the "Ignore…" dialog. The two reads take no snapshot an
   `untrack`. A line the file already has is not written twice. The untrack is the last operation, so
   `jj undo` takes back only that and the rule stays. With an empty `untrack` the call only writes the
   rule and takes the snapshot; `MutationResult.committed` is then false. On an error the ignore file
-  is byte for byte as before and what the call created is gone. If another program changed the file
-  in the meantime, the rule stays and the last of the error's `hints` says so.
+  is byte for byte as before and what the call created is gone. If the rule may still stand there
+  (another program changed the file in the meantime, or it could not be restored), the last of the
+  error's `hints` says so. After a refused untrack `@` can hold the rule until the next snapshot. A
+  `.gitignore` outside the workspace's sparse patterns is `jj.invalid_input`.
 
 ---
 
