@@ -31,6 +31,9 @@ deferred:
       app/lib/src/features/sync/sync_model.dart `_refLine`, app/lib/src/features/graph/graph_toasts.dart
       `_OutcomeText.name`
     severity: low
+    resolved: >-
+      2026-12-14 — fixed (plan-14-107-closing-run, commit 3f4baf34): both texts quote the name and the remote as jj
+      does, through the one function `jjRemoteRefSymbol`.
 ---
 
 <intent-contract>
