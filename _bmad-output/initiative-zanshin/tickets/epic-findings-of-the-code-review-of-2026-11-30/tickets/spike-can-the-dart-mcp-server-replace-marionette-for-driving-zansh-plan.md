@@ -58,7 +58,7 @@ More about way C:
 
 In all three ways:
 
-- A window that is fully covered does not paint. Taps and text still work, but screenshots show the old picture until the app comes to the front (`open <path of the .app>`).
+- When nothing of the app is visible, Flutter stops painting. This happens when all its windows are covered, and when the screen is locked while the app runs (measured: 10 of 10 pictures were old). Taps and text still work, but screenshots show the old picture. A `hot_reload` paints one frame and keeps the state; after it the picture was right. Bringing the app to the front (`open <path of the .app>`) helps only when the screen is not locked.
 - Success means "sent". Marionette also reports success for a control that is scrolled out of view, where nothing happens. Way B reports an error there.
 - Computer use's `app_screenshot` shows every window correctly, including Settings. It needs Ralph's permission for the app once per session.
 
@@ -103,7 +103,7 @@ Replaces steps 1 and 3 of "Start and connect". Step 2 (pure Dart apps) stays, as
 
 To add to the list "Then choose the tool by purpose":
 
-> - A screenshot shows an old picture → the window is covered. Bring the app to the front and take it again.
+> - A screenshot shows an old picture → nothing of the app is visible, because its windows are covered or the screen is locked. Call `hot_reload`, then take the screenshot again.
 > - The marionette server is missing or does not match the app → call `ext.flutter.marionette.<name>` with `vm_service` and `callMethod`. Get the `isolateId` of `main` from `getVM`, again after each hot restart.
 
 ## Not covered
