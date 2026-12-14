@@ -12,13 +12,25 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/story-bookmark-and-tag-names-in-the-bell-s-messages-are-links-to-t.md
   - _bmad-output/implementation-artifacts/design_system/components/overlays/Notifications.prompt.md
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      The bell and the toasts spell a ref on a remote in three ways, and two of them are not jj's: a Fetch's or
+      Reload's line leaves `foo--bar@origin` bare, and "Started tracking a b@origin" does not quote at all.
+    evidence: |-
+      jj prints such a symbol through `is_safe_identifier` (core/src/ref_name.rs @ v0.48.0), which quotes `foo--bar`
+      and `a b`. `jjRefSymbol` (graph_layout.dart) follows it. `_refLine` uses `remoteBookmarkSymbol`, which follows the
+      revset grammar, and `_OutcomeText.name` joins the two parts. Both texts are older than this story, whose intent
+      keeps every message's words. The links are not affected: they compare name and remote, not the text.
+    location: >-
+      app/lib/src/features/sync/sync_model.dart `_refLine`, app/lib/src/features/graph/graph_toasts.dart
+      `_OutcomeText.name`
+    severity: low
 ---
 
 <intent-contract>
@@ -164,6 +176,45 @@ deferred: []
   - `[false]` `[reject]` The callout closes after a click, and a cut name is a link only where it shows — both follow the plan's matrix.
   - `[low]` `[reject]` Some expectations are tested on stand-ins, not through a real worker — no change in what jj reads or writes; `remote_sync_test.dart` covers a real fetch up to the message, and the names match as shown above.
 
+### 2026-12-14 — Review pass (follow-up)
+
+- verdicts: 29 findings — high 0, medium 1, low 19, false 9, maybe-false 0
+- findings, Blind Hunter:
+  - `[false]` `[reject]` Right after a Fetch a link can lead to the old commit until the list is read again — the panel's row does the same at that moment, and the intent asks for the panel's row as it is at the click.
+  - `[false]` `[reject]` After a failed list read the old links stay — `ListModel` keeps its rows then, and the panel's rows stay clickable too. The link is disabled where the row is.
+  - `[false]` `[reject]` No test for these two states — they are not special cases of the link; it reads the same rows and the same `pickBlocked` as the panel.
+  - `[low]` `[defer]` `_refLine` leaves `foo--bar` bare where jj quotes it — real (`is_safe_identifier`, core/src/ref_name.rs @ v0.48.0), but older than this story, whose intent keeps the wording. In `deferred`.
+  - `[low]` `[defer]` `_OutcomeText.name` does not quote `a b@origin` — the same entry.
+  - `[low]` `[patch]` The design system's sample link does not react to Space and ↩ — carried: the prompt and `.d.ts` say that the caller handles them.
+  - `[low]` `[reject]` The card shows no link in `text` and none in the callout — real; the plan asks for one link in the card, and it uses the same class.
+  - `[low]` `[patch]` `ChangeId.prompt.md` describes the parent link without the thicker dotted line — one sentence added there, and the line in `readme.md` names it.
+  - `[low]` `[reject]` `_sideways` repeats the step of 40 and takes ← and → with ⌘ or ⌥ too — `ZsScrollArea` takes them with every modifier as well, so the box reacts as before. Sharing the step needs new public surface in `zanshin_ui`.
+  - `[low]` `[reject]` A message without names also listens to the graph and the lists — real, one listener and no rebuild.
+  - `[low]` `[reject]` `_FoldedNames` and `_NameLines` rebuild on every notification — carried: no visible effect.
+  - `[low]` `[reject]` The catalogue's sample with 25 names has no links — real; "With names" shows them, and the links come from the lines that show.
+  - `[low]` `[reject]` The rig of `sync_island_test.dart` makes its lists in the teardown of a test without a list — real, no effect: the lists are disposed at once and the source is a fake.
+- findings, Edge Case Hunter:
+  - `[low]` `[reject]` A focused link that "Show less" hides is drawn lit after "Show more" — carried.
+  - `[low]` `[reject]` The link of an opened project's untracked bookmark also carries the row's tooltip text — carried.
+  - `[low]` `[reject]` The keyboard focus is lost when a focused link turns into plain text — carried.
+  - `[low]` `[reject]` The scrolling box loses the focus when the first link appears in it — real: it stops being a Tab stop at that moment. It needs the focus on the box while a Fetch lands. Moving the focus to the link would be new state.
+  - `[low]` `[reject]` "otherwise dotted and faint" does not hold after "Show less" and "Show more" — carried: the first finding of this lens again.
+- findings, Verification Gap Reviewer:
+  - `[medium]` `[patch]` No test that VoiceOver finds the link of a folded row when it appears after the message — new test, seen failing without the listener in `_FoldedNames`.
+  - `[low]` `[patch]` No test that the lit underline has the font's own thickness again — one assertion added, seen failing with the thickness always 2.
+- findings, Intent Alignment Auditor:
+  - `[low]` `[patch]` The inspector's parent id changed its look too — carried.
+  - `[false]` `[reject]` The box of names is no Tab stop while it holds links, and ← and → on a link are new — the intent asks for one stop per shown name; scrolling by keyboard works as before through the link.
+  - `[low]` `[patch]` A Push of a bookmark and a tag of one name links only the first — carried.
+  - `[false]` `[reject]` VoiceOver does not find the links in the callout — `RailPreview` keeps every callout from VoiceOver, which reads the list instead.
+  - `[low]` `[reject]` No test clicks a link over rows from a real worker — carried.
+  - `[false]` `[reject]` The open report's symbol is only compared with Dart's own spelling — Rust sends `to_remote_symbol(remote).to_string()` (`convert.rs`), and `jjRefSymbol` has the rule of jj's `is_safe_identifier`, read at v0.48.0.
+  - `[false]` `[reject]` "Project closed" is tested through `toasts.leave()` — the closing project makes that same call, and `ShellMessage.live` reads nothing else.
+  - `[false]` `[reject]` The look is compared at rest and hovered, not with the plain name — `linkUnderline` sets only the four fields of the underline, so nothing else can change.
+  - `[false]` `[reject]` VoiceOver is tested in the pinned list only — the callout is silent for it, as above.
+
+Witnesses, read against their tests: none was found that cannot fail. Five parts of the change had no entry of their own (a listed project's bookmark, the cut at the right edge, the line limit of the click areas, jj's quoting in the open report's symbol, the folded row's listener); each was taken out for one run, and each run failed. The entries are under "Witnesses".
+
 ## Design Notes
 
 - **The ref travels in the span.** The toast draws such a span as any other `TextSpan`, so toasts stay as they are. Only the bell's list looks for it.
@@ -250,6 +301,25 @@ Added by the review. The first is a change of behaviour; the others cover what w
 - "the name stays a link before a diagram of jj's, also for VoiceOver", with the words silenced: no node `notification-0-link-0`
 - `sync_island_test.dart`, "a Fetch of one new ref: its name becomes a link once the lists have read it", without the listener in `_NameLines`: Expected `['feat@origin']`, Actual `[]`
 
+### Verification notes of the follow-up pass (2026-12-14)
+
+The pass changes no behaviour: one new test, one new assertion and two sentences in the design system.
+
+- `cargo make test-app` with the list above and `test/features/graph/graph_inspector_test.dart`: 2195 passed.
+- `cargo make --allow-private test-dart-analyze`: 0 findings.
+- `dart format --set-exit-if-changed .` in `app`: 0 changed.
+- `packages/zanshin_ui`: `flutter test test/design/ds_bundle_test.dart`: 2 passed. `node --check` on `_ds_bundle.js`: no error. No `.jsx` or CSS changed, so the card and the catalogue were not looked at again.
+- Not run, by the gate rule: `cargo make test`, `test-full`, `coverage`.
+
+**Witnesses** added by this pass, each seen failing with the part named taken out, which was then put back:
+
+- `notifications_rail_item_test.dart`, "VoiceOver finds the link of a folded row also when the name gets its commit after the message" (new), without the listener in `_FoldedNames`: at location [1] `'now'` instead of `'feat@origin'`
+- "hovered or focused, the underline turns from dotted and faint to solid and accent…", with the thickness always 2: Expected null, Actual `2.0`
+- "the untracked bookmark "main" of a project that was only listed", with the ref of an opened project: Expected `[]`, Actual `['main@origin']`
+- "folded, a name behind the right edge is no link…", without the cut at the text's width: Expected length `0`, Actual `['main@origin']`
+- "a name behind the ellipsis…" and "a name over two lines…", without the line limit in `_letters`: Expected `'k1'`, Actual null
+- "the untracked bookmark "a b" of a project that opened", without jj's quoting in `RefLinks`: Expected `['"a b"@origin']`, Actual `[]`
+
 ## Auto Run Result
 
 Status: built
@@ -270,7 +340,9 @@ Status: built
 
 **Review:** 30 findings. Patched: 5 medium (four test gaps, sideways scrolling by keyboard) and 3 low entries (how a caller makes the link, the thicker line, a Push's shared name; 6 findings). Deferred: none. Rejected: 19, each with its reason in the triage log. The patches were made in this session, not by the implementing subagent: it could only have been resumed in the background, which this run forbids.
 
-**Follow-up review:** recommended, because five medium entries were patched. The risk to look at: the ← / → handler in `jj_lines.dart` was written after the lenses had read the diff. Every box with jj's lines uses that file (push sheet, Projects window, Settings, undo timeline).
+**Follow-up review pass (2026-12-14):** 29 findings. Patched: 1 medium entry (a missing VoiceOver test for a folded row) and 2 low ones (a missing assertion on the lit underline, the thicker line in `ChangeId.prompt.md`). Three more carry the first pass's patch verdict and needed nothing new. Deferred: 1 low entry from 2 findings, names spelled other than jj spells them, older than this story. Rejected: 21, each with its reason in the triage log. The ← / → handler in `jj_lines.dart`, written after the first pass's lenses had read the diff, was read now: it acts only for a focused control inside the lines, and takes the same keys as the box itself. The patches were made in this session: the implementing subagent of the first run is gone.
+
+**Further follow-up review:** not recommended; no `high` entry was patched.
 
 **Verification:** see the verification notes. The full gate and the coverage were not run, by the gate rule.
 
