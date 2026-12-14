@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- IGNORE STUDY (2026-12-14, Story 14.108): "Ignore…" in the menu of a file in @'s file list. Two ways to get there:
      A one row that opens the dialog, B a submenu with the common rules and the dialog behind "Other…".
-     Ralph chose A the same day; the page opens with it.
+     Ralph chose A the same day; the page opens with it. Also his: every matched file has a checkbox, so the user decides
+     which ones jj stops tracking.
      Built from the design system's own components, so it needs ../design_system beside this folder.
      URL: ?v=a|b · ?file=<path> opens the dialog · ?what= ?where= preset it · ?theme=paper -->
 <html lang="en" data-theme="night">
@@ -26,10 +27,12 @@ body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);
 .is-form>span{padding-top:2px;color:var(--text-dim)}
 .is-form>span.is-mid{padding-top:6px}
 .is-rule{display:block;padding:7px 10px;border:1px solid var(--fl-border);border-radius:var(--radius-md);background:var(--code-bg);white-space:pre-wrap;word-break:break-all}
-.is-files{margin:0;padding:0;list-style:none}
-.is-files li{display:flex;gap:10px;align-items:baseline}
-.is-files em{font-style:normal;font-size:11.5px;color:var(--text-dim)}
-.is-files em.is-warn{color:var(--warn)}
+.is-files{max-height:150px;overflow:auto}
+.is-row{display:flex;gap:8px;align-items:center;min-height:24px}
+.is-row b{font-weight:500;color:var(--text)}
+.is-row em{font-style:normal;font-size:11.5px;color:var(--text-dim)}
+.is-file{padding-left:22px}
+.is-page .is-kept{margin:4px 0 0;font-size:11.5px;color:var(--text-dim)}
 .is-warnbox{margin-top:14px;padding:10px 12px;border-radius:var(--radius-md);background:var(--warn-bg);color:var(--text)}
 .is-toast{position:absolute;left:24px;right:376px;bottom:20px;display:flex;justify-content:center}
 </style>
@@ -43,7 +46,7 @@ body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);
 <script type="text/babel">
 (() => {
   const { useState, useEffect, useRef } = React;
-  const { Menu, ConfirmDialog, RadioGroup, Select, TextField, FileRow, Segmented, Toast } = window.ZanshinDesignSystem_a33847;
+  const { Menu, ConfirmDialog, Checkbox, RadioGroup, Select, TextField, FileRow, Segmented, Toast } = window.ZanshinDesignSystem_a33847;
   const Q = new URLSearchParams(location.search);
 
   // what @ tracks; `status` null: committed and unchanged, so it is not in @'s file list
@@ -92,13 +95,19 @@ body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);
     const [pattern, setPattern] = useState("*" + extOf(path));
     const rule = ruleOf(what, path, where, pattern.trim());
     const hit = TRACKED.filter((f) => matches(rule, where === "folder" ? dirOf(path) + "/" : "", f.path));
-    const committed = hit.filter((f) => f.status !== "A");
+    // the user decides for each file; at the start only new files and the one the menu was opened on are checked, so
+    // nothing committed is deleted that the user did not pick
+    const [checks, setChecks] = useState({});
+    const isOn = (f) => checks[f.path] ?? (f.status === "A" || f.path === path);
+    const setOn = (files, v) => setChecks({ ...checks, ...Object.fromEntries(files.map((f) => [f.path, v])) });
+    const taken = hit.filter(isOn);
+    const committed = taken.filter((f) => f.status !== "A");
     const pick = (v) => { setWhat(v); if (v === "folder" && where === "folder") setWhere("project"); };
     const under = where === "folder" ? " in " + dirOf(path) + "/ and below" : " anywhere";
     return (
       <ConfirmDialog title={"Ignore " + nameOf(path)} tone={committed.length ? "warn" : "default"} width={480}
         confirmLabel={committed.length ? "Ignore and stop tracking" : "Ignore"} onCancel={onCancel}
-        onConfirm={() => rule && onDone(rule, where, hit.length)}>
+        onConfirm={() => rule && onDone(rule, taken.map((f) => f.path))}>
         <div className="is-form">
           <span>Ignore</span>
           <div>
@@ -121,12 +130,26 @@ body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);
           </div>
           <span className="is-mid">Rule</span>
           <code className="is-rule">{rule || " "}</code>
-          <span>Stops tracking</span>
+          <span>Stop tracking</span>
           {hit.length
-            ? <ul className="is-files">{hit.map((f) => (
-                <li key={f.path}><code>{f.path}</code><em className={f.status === "A" ? "" : "is-warn"}>{f.status === "A" ? "new in @" : "committed"}</em></li>
-              ))}</ul>
-            : <span>No file in @. The rule holds for new files.</span>}
+            ? <div className="is-files">
+                {[["New in @", hit.filter((f) => f.status === "A")], ["Committed", hit.filter((f) => f.status !== "A")]]
+                  .filter(([, files]) => files.length).map(([title, files]) => {
+                    const on = files.filter(isOn).length, all = on === files.length;
+                    return (
+                      <div key={title} role="group" aria-label={title}>
+                        <div className="is-row"><Checkbox checked={all} mixed={on > 0 && !all} onChange={() => setOn(files, !all)}
+                          label={"Stop tracking all: " + title} /><b>{title}</b><em>{on} of {files.length}</em></div>
+                        {files.map((f) => (
+                          <div key={f.path} className="is-row is-file"><Checkbox checked={isOn(f)} onChange={(v) => setOn([f], v)}
+                            label={"Stop tracking " + f.path} /><code>{f.path}</code></div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                {taken.length < hit.length && <p className="is-kept">jj keeps tracking the files without a check, despite the rule.</p>}
+              </div>
+            : <span>No file in @ matches. The rule holds for new files.</span>}
         </div>
         {committed.length > 0 && (
           <div className="is-warnbox" role="status">
@@ -155,10 +178,9 @@ body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);
       document.addEventListener("mousedown", close);
       return () => document.removeEventListener("mousedown", close);
     }, []);
-    const run = (rule, where, path, count) => {
-      const root = where === "folder" ? dirOf(path) + "/" : "";
-      setGone(TRACKED.filter((f) => matches(rule, root, f.path)).map((f) => f.path));
-      setToast({ rule, count });
+    const run = (rule, paths) => {
+      setGone(paths);
+      setToast({ rule, count: paths.length });
       setDialog(null);
     };
     const onSelect = (id) => {
@@ -170,7 +192,7 @@ body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);
       const what = id.slice(2), rule = ruleOf(what, path, "project");
       const hit = TRACKED.filter((f) => matches(rule, "", f.path));
       if (hit.some((f) => f.status !== "A")) setDialog({ path, start: what });
-      else run(rule, "project", path, hit.length);
+      else run(rule, hit.map((f) => f.path));
     };
     const items = (path) => [
       { id: "open", label: "Open in VS Code", cmd: "code" },
@@ -207,7 +229,7 @@ body{margin:0;min-height:100vh;background:var(--canvas) fixed;color:var(--text);
           <Menu items={items(menu.path)} autoFocus onSelect={onSelect} onClose={() => setMenu(null)} style={{ minWidth: 250 }} />
         </div>}
         {dialog && <IgnoreDialog key={dialog.path + dialog.start} path={dialog.path} start={dialog.start} onCancel={() => setDialog(null)}
-          onDone={(rule, where, count) => run(rule, where, dialog.path, count)} />}
+          onDone={run} />}
         {toast && <div className="is-toast">
           <Toast onUndo={() => { setGone([]); setToast({ undone: true, rule: toast.rule }); }} onClose={() => setToast(null)}>
             {toast.undone ? <>Tracked again. The rule {toast.rule} stays.</>
