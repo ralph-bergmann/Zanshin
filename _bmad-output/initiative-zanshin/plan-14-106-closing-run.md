@@ -12,11 +12,21 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '_bmad-output/project-context.md'
 warnings: [multiple-goals, oversized]
-deferred: []
+deferred:
+  - summary: >-
+      A Projects window test that searches for "top" fails by chance when the temporary folder's name contains "top".
+    evidence: |-
+      Seen once on 2026-12-14: the folder was `projects_window_testopYM7p`. The fixed prefix ends in "test", so a
+      random part that begins with "op" makes "top", and the search matches every project's path. The test was
+      "New group… chosen by keyboard during a search keeps focus in the new field". Another prefix in the rig
+      ends it.
+    location: >-
+      app/test/features/projects/projects_window_test.dart, _Rig.pump
+    severity: low
 ---
 
 <intent-contract>
@@ -105,6 +115,8 @@ Paths are under `app/`. All four items are verified against the code at `fbb0317
 - The `ObjectKey` on the offer's sheet is not what makes the second offer visible: `ZsSheet` plays its entrance again when `closing` turns back. The key gives each offer a state of its own.
 - After the review: a failure stays in the queue while the leave sheet asks about it. `_showNextFailure` looks again for another running clone or creation before it reports an open, so `_waitingOpen` also holds the operation that made the project. `_ask` drops an offer of the same kind about the same path. An offer the user has not seen keeps the window from the red button, also one behind a failure's dialog.
 
+- After the follow-up review: `_keptOpen` names a failure that the leave sheet showed and the user left unanswered. Such a failure drops the waiting open. `_closeRequested` reads the offer on screen before the sheet asks. `_ask` compares offers by `projectKey`.
+
 ## Plan Change Log
 
 - 2026-12-14, after the review, without a loopback: the Design Note "Offers" said that two offers about one folder are not merged. The second one is out of date once the first is confirmed, so the same offer is now queued once. Nothing else in the plan's approach changed.
@@ -152,6 +164,57 @@ Paths are under `app/`. All four items are verified against the code at `fbb0317
   - `[low]` `[patch]` The tests read `onOpened`, not the windows — the coordinator test added above covers the other half.
   - `[low]` `[reject]` The repair tests call `configFileSaved`, and the batch test the button's callback — the existing repair tests do the same; the batch test as above.
 
+### 2026-12-14 — Review pass (follow-up)
+
+- verdicts: 40 findings — high 0, medium 4, low 32, false 4, maybe-false 0; below them two findings of this run's own reading of the witnesses
+- findings, Blind Hunter:
+  - `[medium]` `[patch]` Keep Open closes the Projects window while an open waits — real, seen in a test: the sheet's answer drops the failure, and the waiting open is reported. `_showNextFailure` now drops the waiting open for a failure that was seen and not answered.
+  - `[low]` `[patch]` No test for the end of the sheet's failure question — the Keep Open test was added. After Close Anyway the window closes either way.
+  - `[low]` `[reject]` A first creation that failed shows its dialog only after the second offer, and that offer's project is then only listed — real, and as `Window.prompt.md` rules: a failure waits while an offer is open, and what succeeds behind a waiting failure is listed. Nothing is lost; another order needs a rule between offers and failures.
+  - `[low]` `[patch]` The red button loses an offer that came up under the close sheet — real, seen in a test: the offer counted as seen. `_closeRequested` now remembers the offer on screen before the sheet asks.
+  - `[low]` `[reject]` The red button asks about the clone before it looks for unseen offers — real: after Stop and Close the window stays. Failures have worked this way since Story 14.106, and the plan leaves the leave sheet's questions alone.
+  - `[low]` `[reject]` An offer does not wait for the picker, a question or the leave sheet — real and older than this change. It needs Open Recent while such a dialog is up, and the offer is there once that dialog is gone.
+  - `[low]` `[reject]` A waiting open ignores the folder picker and the questions — carried: only for a save in Settings while one of them is up.
+  - `[low]` `[reject]` A queued offer is not checked again before it shows — real for a folder inside one that an earlier offer made a repository. The user confirms the folder and the command the sheet names. Rare, and the fix is a second detection with its own outcomes.
+  - `[low]` `[patch]` Equal offers are compared by the path as given — real, seen in a test with a symbolic link. `_ask` now compares `projectKey`, as the failures do.
+  - `[low]` `[reject]` An offer that plays its exit still swallows an equal one — real for the length of the exit, a fraction of a second. The user picks the folder again; the fix is a further condition.
+  - `[low]` `[reject]` The second of two equal offers loses its place in the list — real: the first one's group counts. The project can be moved.
+  - `[low]` `[reject]` Item 4's test covers one of several cases — carried: one condition decides them all.
+  - `[low]` `[reject]` The batch test starts its clone in a way a user cannot — carried.
+  - `[low]` `[reject]` `_showNextFailure` does more than its name says — its comment says all it does. A rename or a split changes no behaviour and touches every caller.
+  - `[low]` `[patch]` `readme.md` leaves out the red button and the repeated folder — added. That a failure waits behind every offer stands in `Window.prompt.md`.
+- findings, Edge Case Hunter:
+  - `[low]` `[reject]` A project that opens under the picker or a question closes the window — carried.
+  - `[low]` `[reject]` A folder picked again while its cancelled offer leaves is swallowed — as above.
+  - `[low]` `[reject]` A queued offer is out of date — as above.
+  - `[low]` `[reject]` A later failure waits behind one that a quit sheet on the project window still asks about — real: it waits until the quit is answered, and then shows. It needs a quit with a failed creation and a failed open at once.
+  - `[medium]` `[patch]` Keep Open closes the window — as above.
+  - `[low]` `[reject]` A retried creation switches the project without bringing its window forward — carried: the same as for any switch while a clone runs.
+  - `[low]` `[reject]` An offer or failure that comes between the report and the close goes with the window — real and older than this change: the coordinator closes the window one queued step after the report. The time is too short for a user to meet.
+- findings, Verification Gap Reviewer:
+  - `[medium]` `[patch]` Keep Open is untested while an open waits — taken as filed; test added. The expected value follows from the leave sheet's own rule: "`cancel` keeps everything open".
+  - `[medium]` `[patch]` Keep Open closes the window — as above.
+  - `[low]` `[reject]` An equal offer is dropped while the first one leaves — as above.
+  - `[low]` `[patch]` The comment on `ProjectOpenReport` says that Projects closes after every open — corrected.
+  - `[low]` `[reject]` A save in Settings closes the window under the picker — carried.
+- findings, Intent Alignment Auditor:
+  - `[low]` `[reject]` A merged offer loses its own group — as above.
+  - `[false]` `[reject]` Five behaviours are named by no item — no defect: each keeps an offer or a failure from being lost, or the window from closing under one, which is what the items are about. All are tested.
+  - `[false]` `[reject]` A failure between two offers shows after the second — carried: `Window.prompt.md` says so.
+  - `[low]` `[reject]` No test joins the real content to the real coordinator — true. Both halves are tested, and one callback (`_projectsContent`) joins them.
+  - `[low]` `[patch]` The new coordinator test pins behaviour that this run did not change — true: it cannot fail on this change. The test stays, as item 3 relies on it; its entry under "Witnesses" now says what it is.
+  - `[low]` `[reject]` The tests call `openRecentProject`, not the menu item — carried.
+  - `[low]` `[reject]` The repair tests call `configFileSaved` — carried.
+  - `[low]` `[reject]` The two failed opens are reported by hand — carried.
+  - `[false]` `[reject]` No new test uses a real worker — no defect: the change decides which offer shows, not what jj reads, writes or refuses.
+  - `[low]` `[reject]` No test for a creation behind the picker or for Choose… — carried.
+  - `[low]` `[reject]` The batch test calls `onPressed` — carried.
+  - `[false]` `[reject]` The diff holds no evidence that the tests were seen failing — the plan holds it, which the auditor did not get.
+  - `[low]` `[patch]` The design system does not mention the leave sheet's case — added to `Window.prompt.md` and `readme.md`.
+- findings, reading the "Witnesses" against the tests:
+  - `[low]` `[patch]` `_endWith`'s check for other running work had no test that fails without it — real, shown by taking the check back: 3a to 3c and the batch test stayed green, because `_showNextFailure` looks again at once. They are witnesses of the two checks together. Only an open that waits behind an offer tells them apart; that test was added.
+  - `[low]` `[defer]` "New group… chosen by keyboard during a search keeps focus in the new field" failed once — not this change: the temporary folder was named `projects_window_testopYM7p`, so the search for "top" matched every path.
+
 ## Design Notes
 
 **Offers.** A list `_offers` in the order they came; `_offer` becomes a getter for its first entry. `_ask` appends, `_closed` removes. The sheet needs `ObjectKey(offer)`, else the next offer takes over the state of the one that played its exit. The same offer about the same folder is queued once: after its confirm a second one would be out of date.
@@ -180,6 +243,14 @@ Rejected for item 3: opening the Projects window again when the clone fails. It 
 - One run before the review's fixes had `test/features/home` and `test/widgetbook` side by side. There one test of `unsaved_drafts_leave_test.dart` failed ("the form's text and the composer's show under their commit once their change becomes divergent"). Alone, `test/features/home` passed before and after the fixes.
 - Not run: the full gate (gate rule), and a look at the running app or the catalogue.
 
+**Results of the follow-up review** (2026-12-14, on its final code):
+
+- `cargo make test-app`, one folder after another: `test/features/projects` 538 passed · `test/features/home` 177 · `test/features/sync` 490 · `test/app` 205 · `test/widgetbook` 661 · `test/architecture` 4.
+- `cargo make --allow-private test-dart-analyze`: first 1 finding (`_showNextFailure` had a cognitive complexity of 18, the limit is 15), 0 after `_keptOpen` was taken out of it. `dart format`: 30 files, 0 changed.
+- `flutter test test/design` in `packages/zanshin_ui`: 83 passed.
+- Two failures on the way. `unsaved_drafts_leave_test.dart` failed once while `test/features/home` and `test/widgetbook` ran side by side ("a text typed on a divergent change's older commit follows that commit when another program rewrites it"); alone the folder passes. A focus test of the Projects window failed once by the name of its temporary folder (see `deferred`).
+- Not run: the full gate (gate rule), and a look at the running app.
+
 **Witnesses.** In `projects_window_test.dart`, red before any change:
 
 | Row | Test | Failure seen |
@@ -206,6 +277,23 @@ After the review, red before the fix each one names:
 | An unseen offer keeps the window | "the red button keeps the window for an offer the user has not seen" | Expected: empty, Actual: ['projects'] |
 | The same | "the red button keeps the window for an offer behind a failure's dialog" | the same |
 
+After the follow-up review, red before the fix each one names:
+
+| Fix | Test | Failure seen |
+|---|---|---|
+| Keep Open drops the waiting open | "Keep Open keeps the window, although the first offer opened its project" | Expected: empty, Actual: [Instance of 'ProjectOpened'] |
+| The offer on screen is read before the sheet asks | "the red button keeps the window for an offer that came up under the close sheet" | Expected: empty, Actual: ['projects'] |
+| Offers are compared by `projectKey` | "a folder picked again through a symbolic link has one offer" | Expected: empty, Actual: ['projects-offer'] |
+
+Seen red in the follow-up review with one piece of the change taken back (the last three repeat an entry above on the new code):
+
+| Piece taken back | Test | Failure seen |
+|---|---|---|
+| `_endWith` looks for other running work. 3a to 3c and the batch test stay green without it, as `_showNextFailure` looks again at once | "a save opened the repaired project behind an offer; the clone that failed before the offer is cancelled keeps the window and the form" (new) | Expected: empty, Actual: [Instance of 'ProjectOpened'] |
+| `_showNextFailure` looks for other running work | "Retry: the window stays for the creation, …" | the same |
+| A failure stays while the leave sheet asks about it | "the window stays while the sheet asks", and both other tests of its group | the same |
+| An offer behind a failure's dialog is not seen | "the red button keeps the window for an offer behind a failure's dialog" | Expected: empty, Actual: ['projects'] |
+
 Seen red with one piece of the change taken back:
 
 | Piece taken back | Test | Failure seen |
@@ -217,7 +305,7 @@ Seen red with one piece of the change taken back:
 | `ObjectKey(offer)` | 1a | Expected: not same instance as _ZsConfirmDialogState |
 | `reportFailedOpen` appends | `project_session_test.dart` "two failed opens reported before anyone takes them are both taken, in order, once" | at location [0] is /r/a instead of /r/gone |
 | `_showNextFailure` forgets an open it reported | "Create in both: the second project is the open one, and one open ends the window" | opened (2, …/two) instead of (1, …/two) |
-| The coordinator's `_sessionChanged` leaves Projects open (here made to close it) | `app_window_coordinator_test.dart` "a project that opens without a report from there keeps Projects open until the report" | Expected ['main', 'projects'], Actual ['main'] |
+| No witness of this change: the coordinator is as it was, and item 3 relies on its `_sessionChanged` leaving Projects open (seen red with that made to close it) | `app_window_coordinator_test.dart` "a project that opens without a report from there keeps Projects open until the report" | Expected ['main', 'projects'], Actual ['main'] |
 | `workingBesides` leaves the given operation out | `leave_sheet_model_test.dart` "opening from the Projects window with no clone or creation running goes at once, a fetch running or not" | Expected (true, false), Actual (true, true) |
 
 ## Auto Run Result
@@ -241,14 +329,24 @@ None was rejected or deferred; none needs a decision from Ralph.
 - `app/test/features/projects/projects_window_test.dart`, `project_session_test.dart`, `app/test/features/sync/leave_sheet_model_test.dart`, `app/test/app/app_window_coordinator_test.dart` -- new tests; `app/test/features/home/home_page_test.dart` -- the rename
 - design system (repo files only, not published): `Window.prompt.md`, `ConfirmDialog.prompt.md`, the change log in `readme.md`
 
-**Review:** 33 findings from four lenses: 18 patched, 15 rejected (reasons in the triage log), none deferred. By cause, the patches are two `medium` entries (a waiting open closed the window under the leave sheet's failure question; Retry there closed it under the running creation) and six `low` ones (equal offers, the red button, two missing tests, two gaps in `Window.prompt.md`).
+**First review:** 33 findings from four lenses: 18 patched, 15 rejected (reasons in the triage log), none deferred. By cause, the patches are two `medium` entries (a waiting open closed the window under the leave sheet's failure question; Retry there closed it under the running creation) and six `low` ones (equal offers, the red button, two missing tests, two gaps in `Window.prompt.md`).
 
-**Follow-up review recommended: true.** Two `medium` entries were patched. The unverified risk is the rule for when a waiting open ends the window. One case is read, not tested: two offers, the first opened its project, the creation from the second failed under the "Close while …" sheet, and the user chooses Keep Open. The failure then counts as seen, the waiting open is reported, and Projects closes although the user kept it open.
+**Follow-up review** (27c17b00badd9db1d793b41b792437b77db8b7e0): 40 findings from four lenses: 11 patched, 29 rejected (reasons in the triage log). Reading the witnesses added two: one patched, one deferred. By cause, the patches are:
 
-**Verification:** see "Results" above. Not run: the full gate (gate rule). Not looked at: the running app.
+- one `medium` entry: Keep Open in the leave sheet closed the Projects window when an earlier open waited
+- `low`: the red button lost an offer that came up under the close sheet
+- `low`: one folder reached through a symbolic link got two offers
+- `low`: `_endWith`'s check for other running work had no test that fails without it
+- `low`: the entry about the coordinator under "Witnesses" named a test that cannot fail on this change; it now says so
+- `low`: an outdated comment on `ProjectOpenReport`, and two gaps in the design system's `readme.md` and `Window.prompt.md`
+
+**Deferred:** a Projects window test fails by chance when its temporary folder's name contains "top" (frontmatter).
+
+**Follow-up review recommended: false.** No `high` entry was patched in this pass (1 `medium`, 5 `low`).
+
+**Verification:** see both "Results" above. Not run: the full gate (gate rule). Not looked at: the running app.
 
 **Residual risks:**
 
-- The Keep Open case above.
 - A save in Settings that opens the repaired project while the folder picker or a question is up on Projects still closes the window under it, as before this run.
-- Offers are compared by the path as given: one folder reached through a symbolic link gets two offers.
+- A queued offer is not checked again before it shows. After an offer about a folder created its repository, a waiting offer about a folder inside it still offers a repository of its own.
