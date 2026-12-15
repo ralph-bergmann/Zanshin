@@ -28,6 +28,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/sync/remote_sync.dart:158 and :266
     severity: medium
+    resolved: >-
+      2026-12-15 — fixed (plan-14-117-closing-run, commit d4ac511a): a push names each chosen remote as an exact name
+      pattern, in what jj gets, in the shown command and in the remote chip's tooltip.
   - summary: >-
       The Track command of the toast "Opened ‹project›" still writes `"ümlaut"@origin` with jj's quotes.
     evidence: |-
