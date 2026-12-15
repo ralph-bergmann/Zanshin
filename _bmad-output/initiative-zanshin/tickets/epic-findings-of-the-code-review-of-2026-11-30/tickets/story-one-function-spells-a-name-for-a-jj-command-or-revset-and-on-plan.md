@@ -43,6 +43,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/home/open_report_toast.dart:30
     severity: low
+    resolved: >-
+      2026-12-15 — fixed (decided by Ralph, commit d2be0b9f): the button is spelled as the other Track commands, also for
+      `foo--bar`; the tooltip keeps jj's hint.
 ---
 
 <intent-contract>

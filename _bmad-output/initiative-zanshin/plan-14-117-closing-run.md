@@ -29,6 +29,9 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_project_tab.dart, _setRemote and the row above it
     severity: medium
+    resolved: >-
+      2026-12-15 — fixed (at Ralph's request, commit d2be0b9f): Settings writes the remote as an exact pattern and shows
+      its name; an expression shows as plain text.
   - summary: >-
       Settings offers no trunk bookmark of a default fetch remote whose name jj quotes, such as c++.
     evidence: |-
@@ -39,6 +42,8 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_view_model.dart:868
     severity: low
+    resolved: >-
+      2026-12-15 — fixed (at Ralph's request, commit d2be0b9f): the read takes exactNamePattern.
 ---
 
 <intent-contract>
