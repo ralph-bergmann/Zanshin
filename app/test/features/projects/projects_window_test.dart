@@ -908,6 +908,18 @@ void main() {
       await tester.pump();
       expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
     });
+
+    testWidgets('another window resigning key leaves this one key: one reported then shows at once', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.focusOther();
+      await rig.focusWindow();
+      // AppKit may report the old key window's resign after the new one's focus.
+      await rig.unfocusOther();
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await tester.pump();
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+    });
   });
 
   group("a failure's dialog", () {
@@ -1289,6 +1301,34 @@ void main() {
 
       await rig.focusWindow();
       expect(rig.failureText(), <String>['Could not open gone', 'gone']);
+    });
+
+    testWidgets('a red button after Open config file, before another window took the keyboard, shows the next dialog', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester);
+      rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
+      await rig.pressFailure(open);
+      expect(rig.failure, findsNothing);
+
+      rig.redButton();
+      await tester.pump();
+      expect(rig.windows.closed, isEmpty, reason: 'the failure is not seen yet');
+      expect(rig.failureText(), <String>['Could not open gone', 'gone']);
+    });
+
+    testWidgets('a first failure after the waiting ones went shows at once, also right after Open config file', (
+      tester,
+    ) async {
+      final _Rig rig = await failed(tester);
+      rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
+      await rig.pressFailure(open);
+      await remove(rig, 6, '${rig.home}/code/gone');
+      expect(rig.failure, findsNothing, reason: 'the waiting failure went with its project');
+
+      rig.session.reportFailedOpen('${rig.home}/code/work/api-server', const ProjectOpenFailed('jj.x', 'no operation'));
+      await tester.pump();
+      expect(rig.failureText(), <String>['Could not open api-server', 'no operation']);
     });
 
     testWidgets('a save that opens the repaired project brings no dialog over the project window; the next one waits '
@@ -6490,6 +6530,9 @@ class _Rig {
   /// The engine's event for this window resigning key with no other window of the app taking it (another app came in
   /// front, or the window that was to come in front never did).
   Future<void> unfocusWindow() => _focusView(tester.view.viewId, state: ViewFocusState.unfocused);
+
+  /// The engine's event for another window resigning key.
+  Future<void> unfocusOther() => _focusView(tester.view.viewId + 1, state: ViewFocusState.unfocused);
 
   /// What follows Open config file: this window is key as the dialog's window closes, then Settings, then the user
   /// comes back to this window.
