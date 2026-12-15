@@ -218,7 +218,7 @@ Stories und in den Notes des Epics.
 - [x] **14.111** Reste aus 14.106 bis 14.108: drei Punkte am Ignore-Dialog (auch `*.g.dart` als Vorschlag), Namen in
   Anführungszeichen wie bei jj, Menüs per ⌃↩ und VoiceOver, Settings vorne nach dem letzten Fehlerdialog, ein
   zufällig scheiternder Test. Nicht eilig. Braucht 14.106, 14.107 und 14.108.
-- [ ] **14.113** Reste aus 14.111: Der nächste Fehlerdialog wartet, bis Projects wieder vorn ist, statt Settings zu
+- [x] **14.113** Reste aus 14.111: Der nächste Fehlerdialog wartet, bis Projects wieder vorn ist, statt Settings zu
   verdecken; eine verlinkte `.gitignore` wird abgelehnt, egal was angehakt ist; ⌃↩ öffnet das Menü auch in der
   echten App. Als Nächstes. Braucht 14.111.
 - [ ] **14.114** Remote-Bookmarks und -Tags heißen überall wie bei jj (`"foo--bar"@origin`): Kartenmenü, Peek, Suche,

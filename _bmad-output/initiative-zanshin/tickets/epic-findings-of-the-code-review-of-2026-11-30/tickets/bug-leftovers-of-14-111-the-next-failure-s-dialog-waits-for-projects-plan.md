@@ -3,7 +3,7 @@ title: "Leftovers of 14.111: the next failure's dialog waits for the Projects wi
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '113' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-15'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: 'fd7466055a791cd541c64a65dcd4e6edbf13fe25' # the commit the work starts from, set before any code change
 route: 'full' # oneshot | full — set by step-02
 route_source: 'auto' # pinned | auto — set with route by step-02
