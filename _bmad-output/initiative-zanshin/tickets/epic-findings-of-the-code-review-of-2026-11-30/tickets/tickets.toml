@@ -2788,7 +2788,7 @@ refine = true
 [[entry]]
 id = 114
 type = "bug"
-title = "Remote bookmarks and tags named as jj quotes them in the card menu, peek, search, bookmark list and inspector chip [fix] [UI]"
+title = "Bookmark and tag names without quotes in the interface; a copied name works in a jj command [fix] [UI]"
 description = "*(Added 2026-12-15, Ralph — deferred by Story 14.111.)*\n\n**Motivation.** Story 14.111 made the view of an operation's changes and the Undo and Redo items name bookmarks and tags as jj prints them. Other places still build the name as `name@remote` without jj's quotes. So for one click the card's menu shows `foo--bar@origin` and the Undo item `\"foo--bar\"@origin`.\n\n**Scope.** Every place that shows or copies a remote bookmark or tag shall name it as jj does (`jjRemoteRefSymbol` in `app/lib/src/features/graph/graph_layout.dart`): `\"foo--bar\"@origin`, while a plain `main@origin` stays without quotes. Known places:\n1. the card menu (`app/lib/src/features/graph/graph_card_menu.dart`, two places);\n2. the bookmark and tag list (`list_model.dart`);\n3. the peek (`graph_peek.dart`);\n4. the graph search's index (`graph_search_index.dart`), so that a search finds what the card shows;\n5. the inspector's chip, its label and \"Copy\" (`graph_inspector.dart`).\n\n**Non-goals.** Local bookmarks and tags, which Forget, Rename and Move show raw as their toasts do (14.111's review).\n\n**Witnesses.** For each place a test with `foo--bar` on origin that reads `\"foo--bar\"@origin` and was seen failing first, and one with `main` on origin that keeps `main@origin`.\n\n**Related:** 14.111."
 covers = ["R19"]
 after = [111]
@@ -2819,4 +2819,17 @@ after = [113]
 hitl = true
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-15): make the two ⌃↩ findings of 14.113's app check a story.", "Source: `resolved:` of the first `deferred:` item in Story 14.113's plan (`bug-leftovers-of-14-111-the-next-failure-s-dialog-waits-for-projects-plan.md`).", "To settle in the refinement: what ⌃↩ does in a text field. On macOS 15 a native text field opens its context menu (Cut, Copy, Paste) on ⌃↩; Claude leans to the same where Flutter's field has that menu, and to nothing otherwise. Check in TextEdit or a Finder search field first.", "Not known: since when ⌃↩ inserts the line break. It may predate 14.111; no older build was compared.", "hitl: an app check in the isolated copy — ⌃↩ in the Bookmarks search, on its clear button, and once in a multi-line field (the inspector's description)."]
+refine = true
+
+[[entry]]
+id = 117
+type = "story"
+title = "One function spells a name for a jj command or revset, and one a name@remote [fix]"
+description = "*(Added 2026-12-15, Ralph — found in the refinement of Story 14.114.)*\n\n**Motivation.** The app spells a bookmark or tag for a jj command or revset in two parallel ways. `remoteBookmarkSymbol` and `revsetSymbol` (`app/lib/src/features/graph/graph_actions.dart`) know only ASCII names as plain; `trunkChoice` (`app/lib/src/features/settings/settings_view_model.dart`) and `jjRevsetSymbol` (`app/lib/src/features/graph/graph_layout.dart`) follow jj's grammar. So Settings writes `ümlaut@origin`, as jj prints it, and a Track command shows the same name in quotes. jj reads both. Each side also has its own function for a quoted string (`_stringLiteral` and zanshin_core's `revsetStringLiteral`).\n\n**Scope.** Two functions remain: one spells a single name as jj prints it in a revset, the other joins `name@remote` from it. Every caller of the four functions uses them, `trunkChoice` and the ASCII rule go, and one function quotes a string.\n\n**What changes for the user.** A command with a name outside ASCII shows it without the needless quotes of the jj string; the shell quotes stay where the shell needs them. Nothing else.\n\n**Non-goals.** `jjRefSymbol` and `jjRemoteRefSymbol`, the stricter spelling `jj op show` prints. The spelling of file paths in filesets. How the interface shows a name (14.114).\n\n**Related:** 14.114."
+verify = "A test with `ümlaut` on origin reads the same spelling from a Track command and from the trunk choice, seen failing first; tests with `main`, `foo--bar`, `fix/#123` and a name with a quote or a control character keep today's spelling; a test against a real worker tracks `ümlaut@origin`."
+covers = ["R19"]
+after = [114]
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-15): make this a story.", "Checked on 2026-12-15 with jj 0.48.0 in a throwaway repository: `jj bookmark list` and `jj log` print `ümlaut` and `foo--bar` without quotes and `\"fix/#123\"` with them; `jj log -r 'ümlaut@origin'` works.", "After 14.114, because both stories change the same functions and callers."]
 refine = true
