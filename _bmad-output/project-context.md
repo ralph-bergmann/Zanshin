@@ -55,8 +55,9 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - `hooks` (Dart Hooks runtime)
 - `package:flutter_lints` + a hand-curated rule set in `app/analysis_options.yaml`
   (no `very_good_analysis` dependency — rules are listed inline)
-- `marionette_flutter` `^0.7.0` (debug builds only — the agent driver; one configuration for the app and
-  the catalogue, `app/lib/src/app/zanshin_marionette.dart`; Story 11.11)
+- `marionette_flutter` and `marionette_material` `^1.0.0` (debug builds only — the agent driver and its support for
+  `material_ui`'s widgets; one configuration for the app and the catalogue,
+  `app/lib/src/app/zanshin_marionette.dart`; Story 11.11)
 - `widgetbook` `3.25.0` (dev_dependency, pinned **exactly** — the review catalogue in `app/widgetbook/`;
   3.25.0 is the last 3.x, and 4.x boots only through `runApp`, which the view-less windowing runner cannot
   run; Story 11.11)
@@ -724,7 +725,20 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   no Widgetbook Cloud.
 - The catalogue runs with `flutter run -d macos -t widgetbook/main.dart` from `app/`, in a window of its own.
 - `marionette_mcp` is installed with `dart pub global activate marionette_mcp` and must match the app's
-  `marionette_flutter` version exactly.
+  `marionette_flutter` version exactly. A Marionette update changes all of these together: `marionette_flutter` and
+  `marionette_material` in `app/pubspec.yaml`, the global `marionette_mcp`, and the two skills, with
+  `dart run skills@ get --agent claude -p marionette_flutter -s marionette-flutter-drive-app -s marionette-flutter-setup`
+  from the repo root (it takes them from the resolved package, so run it after `pub get`). A running Claude session
+  keeps the old server until it reconnects.
+- Call Marionette's `connect` with `required_ui_libraries: ["material_ui"]`; the answer must say `UI integrations:
+  configured`. `cupertino_ui` is only a dependency of `material_ui` here, so it needs no integration.
+- A new Zs control that is a switch or a radio must be added to `controlKind` in `zanshin_marionette.dart`, or
+  `get_interactive_elements` lists it without its state.
+- If a Marionette skill contradicts these rules or CLAUDE.md, follow the rules: do not add session reports, a
+  `LogCollector` or `MarionetteDeviceConfig` to the app on a skill's advice. A `LogCollector` would miss the Rust and
+  worker logs and the uncaught errors, which do not pass the main isolate's `Logger.root`. The whole log is the output
+  of `flutter run`; from `info` up it is also in `~/Library/Logs/Zanshin/zanshin.log.<UTC date>`. The `native_*` tools drive Android and the
+  iOS Simulator only; for Zanshin's native macOS parts use computer use.
 - **Strings (Story 11.16):** the app is English only but l10n-ready — user-facing strings (labels, tooltips, captions,
   menus, dialogs, VoiceOver labels, splash status, window titles) go through ARB files; no hard-coded UI text.
   `app/lib/l10n/app_en.arb` → `AppLocalizations` (`context.l10n`; `platformStrings()` where no context exists),
@@ -738,8 +752,8 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   and hints), the product name and pure symbols stay literals with a trailing `// l10n-ignore: <reason>`; the guard
   `app/test/l10n/hard_coded_strings_test.dart` fails on an unmarked UI literal in `app/lib` (widgetbook and tests are
   exempt).
-- The catalogue's Marionette extension `zanshinCatalogue.open` (debug builds) opens a use case by its
-  Widgetbook path in an appearance: `path=controls/switch/state-matrix` (names joined by `/`, spaces as `-`,
+- The catalogue's Marionette extension `zanshinCatalogue.open` (debug builds; once connected also the tool
+  `zanshin_catalogue_open`) opens a use case by its Widgetbook path in an appearance: `path=controls/switch/state-matrix` (names joined by `/`, spaces as `-`,
   lower case), optional `theme`, `accent`, `contrast`, `reduceMotion`, `reduceTransparency`, `inactive`.
 - **Claude checks every UI change visually before it counts as done** (Ralph, 2026-10-18; epics.md house
   rule "Tests"): run the catalogue (or the app), connect Marionette, open the affected use cases with

@@ -2,6 +2,8 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marionette_flutter/marionette_flutter.dart' show MarionetteControlKind;
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/app/zanshin_marionette.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
@@ -51,6 +53,9 @@ void main() {
       expect(elements, isNotEmpty);
       for (final element in elements) {
         expect(zanshinMarionetteConfiguration.isElementInteractive(element), isTrue, reason: '${element.widget}');
+        if (element.widget is ZsRadio) {
+          expect(zanshinMarionetteConfiguration.controlKindFor(element), MarionetteControlKind.radio);
+        }
         if (_named(element.widget)) {
           expect(
             zanshinMarionetteConfiguration.extractTextFromWidget(element),
@@ -81,10 +86,20 @@ void main() {
       ),
     );
     expect(zanshinMarionetteConfiguration.extractTextFromWidget(tester.element(find.byType(ZsOptionRow))), isNull);
-    expect(
-      zanshinMarionetteConfiguration.extractTextFromWidget(tester.element(find.byType(ZsSwitch))),
-      'Show bookmarks',
-    );
+    final Element zsSwitch = tester.element(find.byType(ZsSwitch));
+    expect(zanshinMarionetteConfiguration.extractTextFromWidget(zsSwitch), 'Show bookmarks');
+    expect(zanshinMarionetteConfiguration.controlKindFor(zsSwitch), MarionetteControlKind.toggle);
+  });
+
+  testWidgets('a Zs text field lists the material_ui field inside it with the typed text', (tester) async {
+    useCatalogueWindow(tester);
+    await tester.pumpWidget(catalogueAt('/?path=controls/textfield/interactive'));
+    await tester.pump();
+    final Finder field = find.byType(TextField).first;
+    await tester.enterText(field, 'typed');
+    final Element element = tester.element(field);
+    expect(zanshinMarionetteConfiguration.isElementInteractive(element), isTrue);
+    expect(zanshinMarionetteConfiguration.extractTextFromWidget(element), 'typed');
   });
 
   testWidgets('an icon button reports what VoiceOver reads', (tester) async {
