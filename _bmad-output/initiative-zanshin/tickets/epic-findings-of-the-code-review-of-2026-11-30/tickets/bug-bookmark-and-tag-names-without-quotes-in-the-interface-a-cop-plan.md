@@ -26,6 +26,8 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/sync/push_sheet.dart:891
     severity: medium
+    resolved: >-
+      2026-12-15 — covered: Story 14.117's note names this fix.
   - summary: >-
       Copy name puts jj's quotes around a name outside ASCII, which needs none.
     evidence: |-
@@ -34,6 +36,8 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/graph/graph_actions.dart, copiedRefName
     severity: low
+    resolved: >-
+      2026-12-15 — covered: Story 14.117 changes the function, and its note asks for the test.
 ---
 
 <intent-contract>
