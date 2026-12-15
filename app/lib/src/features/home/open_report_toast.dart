@@ -6,7 +6,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show jjCommand;
-import '../graph/graph_layout.dart' show shownRefSymbol;
+import '../graph/graph_layout.dart' show commandRefSymbol, shownRefSymbol;
 import '../projects/project_session.dart' show ProjectOpenReport;
 import '../shell/shell_ref.dart';
 import '../shell/shell_toasts.dart';
@@ -27,7 +27,6 @@ ZsToast openReportToast(
   final AppLocalizations strings = context.l10n;
   final ZsColors colors = ZsColors.of(context);
   final List<String> untracked = report.trackableRemoteBookmarks;
-  final String track = jjCommand(<String>['bookmark', 'track', ...untracked]); // l10n-ignore: jj command
   final String slot = toastSlot(0);
   final String? title = report.title;
   final InlineSpan name = title == null
@@ -35,7 +34,7 @@ ZsToast openReportToast(
       : TextSpan(text: title);
   final InlineSpan opened = toastWithWarnings(colors, name, report.warnings);
   final (:int maxLines, :InlineSpan? lead) = toastLines(name, report.warnings);
-  final String tooltip = _openReportTooltip(strings, report, untracked: untracked, track: track);
+  final String tooltip = _openReportTooltip(strings, report, untracked: untracked);
   return ZsToast(
     tone: untracked.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
     message: untracked.isEmpty
@@ -52,7 +51,7 @@ ZsToast openReportToast(
         ZsToastAction(
           label: untracked.length == 1 ? strings.toastTrack : strings.toastTrackAll,
           tooltip: strings.tipTrackOpened(untracked.length),
-          cmd: track,
+          cmd: _trackCommand(untracked.map(commandRefSymbol)),
           identifier: 'project-toast-track',
           onPressed: onTrack,
         ),
@@ -88,13 +87,16 @@ InlineSpan _untrackedMessage(
   ],
 );
 
+/// `jj bookmark track` of [symbols].
+String _trackCommand(Iterable<String> symbols) =>
+    jjCommand(<String>['bookmark', 'track', ...symbols]); // l10n-ignore: jj command
+
 /// The toast's tooltip: [report]'s warnings, each text once, with the CLI's hint for the [untracked] remote bookmarks
-/// and their [track] command where the CLI prints it.
+/// and their command where and as the CLI prints it.
 String _openReportTooltip(
   AppLocalizations strings,
   ProjectOpenReport report, {
   required List<String> untracked,
-  required String track,
 }) => <String>[
   ...<String>{
     for (final ZanshinWarning w in report.warnings)
@@ -104,7 +106,7 @@ String _openReportTooltip(
     "Hint: The following remote bookmarks aren't associated with the existing local bookmarks:", // l10n-ignore: jj's text
     for (final String symbol in untracked) '  $symbol',
     'Hint: Run the following command to keep local bookmarks updated on future pulls:', // l10n-ignore: jj's text
-    '  $track',
+    '  ${_trackCommand(untracked)}',
     strings.toastUntrackedHelp,
   ],
   for (final ZanshinWarning w in report.warnings)

@@ -5,7 +5,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/settings/immutable_heads.dart' show HeadLabel, trunkKey;
+import 'package:zanshin/src/features/settings/immutable_heads.dart' show HeadLabel, tomlStringValue, trunkKey;
 import 'package:zanshin/src/features/settings/settings_project_tab.dart' show SettingsProjectTab;
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
@@ -299,6 +299,49 @@ void main() {
       tester.getSemantics(rig.id('sync-push')),
       isSemantics(isEnabled: true, tooltip: 'Choose what to push to mirror\njj git push'),
     );
+  });
+
+  for (final (String name, String pattern) in const <(String, String)>[
+    ('c++', '"c++"'),
+    ('fork|origin', '"fork|origin"'),
+    ('{fork}', 'exact:"{fork}"'),
+  ]) {
+    testWidgets('a pick of the remote $name writes the pattern of that remote alone, and the row shows its name', (
+      tester,
+    ) async {
+      final SettingsRig rig = await _pump(
+        tester,
+        configure: (rig) => rig.reads.remoteList = <Remote>[
+          for (final remote in <String>['origin', name])
+            Remote(name: remote, url: 'https://e.com/x.git', pushUrl: null),
+        ],
+      );
+      rig.env.onConfigSet = (_, key, value) => rig.env.configEntries[key] = _repoEntry(key, value);
+      await rig.tap('settings-git-push');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text(name).last);
+      // The picked row blinks before the menu closes and reports it.
+      await tester.pump(const Duration(milliseconds: 500));
+      await rig.settle();
+
+      expect(tomlStringValue(rig.env.configEntries['git.push']!.single.value), pattern);
+      expect(_shown(rig, 'settings-git-push', name), findsOneWidget);
+      expect(find.textContaining('not a remote'), findsNothing);
+    });
+  }
+
+  testWidgets('a default that is an expression shows as it is, not as the remote of that name', (tester) async {
+    await _pump(
+      tester,
+      configure: (rig) {
+        rig.reads.remoteList = <Remote>[
+          for (final remote in <String>['fork', 'origin', 'fork|origin'])
+            Remote(name: remote, url: 'https://e.com/x.git', pushUrl: null),
+        ];
+        rig.env.configEntries['git.push'] = _repoEntry('git.push', '"fork|origin"');
+      },
+    );
+    expect(find.text('"fork|origin"'), findsOneWidget, reason: 'jj pushes to fork and origin');
   });
 
   testWidgets('a saved config file that names the default remote enables Fetch', (tester) async {

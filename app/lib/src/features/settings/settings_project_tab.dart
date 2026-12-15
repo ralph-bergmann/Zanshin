@@ -10,6 +10,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../graph/graph_actions.dart' show exactNamePattern;
 import '../graph/hatch_swatch.dart';
 import '../graph/immutable_reasons.dart' show immutableBuiltins;
 import 'immutable_heads.dart';
@@ -310,10 +311,10 @@ class _RemoteDefaultRow extends StatelessWidget {
     final AppLocalizations s = context.l10n;
     final String key = configKey;
     final ConfigEntry? value = vm.effective(key, project: true);
-    final String? name = tomlStringValue(value?.value);
-    final bool single = value == null || (name != null && !name.contains(':') && !name.contains('*'));
-    final String? shown = value == null ? resolved.firstOrNull : name;
     final List<String> remotes = vm.remotes;
+    final String? name = _remoteOf(tomlStringValue(value?.value), remotes);
+    final bool single = value == null || name != null;
+    final String? shown = value == null ? resolved.firstOrNull : name;
     final options = <String>[...remotes, if (shown != null && !remotes.contains(shown)) shown];
     final ZsColors colors = ZsColors.of(context);
     return SettingsRow(
@@ -401,10 +402,16 @@ class _RemoteSelect extends StatelessWidget {
   }
 }
 
-/// Writes [remote] to [key] unless the row shows it already.
+/// The one remote that [pattern], the text of `git.fetch` or `git.push`, names: one of [remotes], or a plain name that is
+/// not among them. Null for another pattern.
+String? _remoteOf(String? pattern, List<String> remotes) => pattern == null
+    ? null
+    : <String>[...remotes, pattern].where((name) => exactNamePattern(name) == pattern).firstOrNull;
+
+/// Writes [remote] to [key] unless the row shows it already; jj reads the text as a name pattern.
 void _setRemote(SettingsViewModel vm, String key, String shown, String remote) {
   if (remote != shown) {
-    unawaited(vm.setString(ConfigScope.repo, key, remote));
+    unawaited(vm.setString(ConfigScope.repo, key, exactNamePattern(remote)));
   }
 }
 

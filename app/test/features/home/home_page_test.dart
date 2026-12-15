@@ -861,23 +861,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
-  testWidgets("the open toast shows an untracked name without jj's quotes; its tooltip and command keep them", (
-    tester,
-  ) async {
-    final repos = FakeProjectRepos()..creationTrackable['/r/git'] = const <String>['"a b"@origin'];
-    final ProjectSession session = await pumpHome(tester, repos: repos);
+  for (final (String name, String command) in const <(String, String)>[
+    ('a b', '''jj bookmark track '"a b"@origin\''''),
+    ('ümlaut', "jj bookmark track 'ümlaut@origin'"),
+    ('foo--bar', 'jj bookmark track foo--bar@origin'),
+  ]) {
+    testWidgets("the open toast shows $name without jj's quotes; its tooltip keeps jj's hint, Track's command is "
+        "spelled as the app's other ones", (tester) async {
+      final repos = FakeProjectRepos()..creationTrackable['/r/git'] = <String>['"$name"@origin'];
+      final ProjectSession session = await pumpHome(tester, repos: repos);
 
-    await tester.runAsync(() => session.convert('/r/git'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    final ZsToast toast = tester.widget(find.byType(ZsToast));
-    expect(toast.message.toPlainText(), "Opened git · a b@origin isn't tracked");
-    const command = '''jj bookmark track '"a b"@origin\'''';
-    expect(toast.actions.single.cmd, command);
-    expect(toast.tooltip, allOf(contains('\n  "a b"@origin\n'), contains('\n  $command\n')));
-    await tester.pump(const Duration(seconds: 7));
-    await tester.pump(const Duration(milliseconds: 300));
-  });
+      await tester.runAsync(() => session.convert('/r/git'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final ZsToast toast = tester.widget(find.byType(ZsToast));
+      expect(toast.message.toPlainText(), "Opened git · $name@origin isn't tracked");
+      expect(toast.actions.single.cmd, command);
+      expect(
+        toast.tooltip,
+        allOf(contains('\n  "$name"@origin\n'), contains('''\n  jj bookmark track '"$name"@origin'\n''')),
+      );
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+  }
 
   testWidgets('the open toast and its tooltip say a warning jj gives twice once', (tester) async {
     const warning = ZanshinWarning(

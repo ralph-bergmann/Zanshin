@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart' show remoteBookmarkSymbol;
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
@@ -327,6 +328,19 @@ void main() {
         ('a@b', 'c@d'),
       ]) {
         expect(shownRefSymbol(jjRemoteRefSymbol(name, remote)), '$name@$remote');
+      }
+    });
+
+    test('commandRefSymbol spells a symbol of jj as the commands do, whatever the name holds', () {
+      for (final (String name, String remote) in const <(String, String)>[
+        ('main', 'origin'),
+        ('ümlaut', 'origin'),
+        ('foo--bar', 'up--stream'),
+        ('fix/#123', 'ürsprung'),
+        (r'a "b" \c', 'origin'),
+        ('a@b', 'c@d'),
+      ]) {
+        expect(commandRefSymbol(jjRemoteRefSymbol(name, remote)), remoteBookmarkSymbol(name, remote));
       }
     });
 

@@ -274,12 +274,20 @@ String shownRefName(String name, String? remote) => '$name${shownRefRemote(remot
 /// The [remote] part of [shownRefName], for a place that styles it apart; empty for a local ref.
 String shownRefRemote(String? remote) => remote == null ? '' : '@$remote'; // l10n-ignore: jj's symbol
 
+// A quoted part of `jjRemoteRefSymbol`.
+final _quotedPart = RegExp(r'"((?:[^"\\]|\\.)*)"');
+
 /// [shownRefName] of a remote ref known only as jj prints it ([jjRemoteRefSymbol]). Git allows no control character in a
 /// ref, so `\"` and `\\` are the only escapes.
 String shownRefSymbol(String symbol) => symbol.replaceAllMapped(
-  RegExp(r'"((?:[^"\\]|\\.)*)"'),
+  _quotedPart,
   (quoted) => quoted[1]!.replaceAllMapped(RegExp(r'\\(.)'), (escaped) => escaped[1]!),
 );
+
+/// `remoteBookmarkSymbol` of a remote ref known only as jj prints it ([jjRemoteRefSymbol]), whose rule for plain names
+/// is the stricter one.
+String commandRefSymbol(String symbol) =>
+    symbol.replaceAllMapped(_quotedPart, (quoted) => jjRevsetSymbol(shownRefSymbol(quoted[0]!)));
 
 /// A bookmark ref on a commit, a view fact (Story 10.3): jj's `CommitRef` (commit_templater.rs @ v0.46.0).
 @immutable

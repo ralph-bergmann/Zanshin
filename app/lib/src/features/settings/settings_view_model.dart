@@ -11,7 +11,7 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId, ZsMenuController;
 
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
-import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
+import '../graph/graph_actions.dart' show exactNamePattern, jjCommand, remoteBookmarkSymbol;
 import '../graph/graph_layout.dart' show jjRefSymbol;
 import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
@@ -865,7 +865,7 @@ class RepoSettingsReads implements SettingsRepoReads {
 
   @override
   Future<List<String>> remoteBookmarks(String remote) async => <String>{
-    for (final Bookmark bookmark in await _repo.handle.bookmarks(remotes: <String>['exact:$remote']))
+    for (final Bookmark bookmark in await _repo.handle.bookmarks(remotes: <String>[exactNamePattern(remote)]))
       if (bookmark.kind case RemoteBookmark(:final remoteName) when remoteName == remote) bookmark.name,
   }.toList();
 

@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart' show exactNamePattern;
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
@@ -140,4 +141,48 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+
+  test(
+    'a remote whose name is no plain pattern: its bookmarks are read, and as a default it is that remote alone',
+    () async {
+      final ZanshinWorker worker = await startTestWorker();
+      final Directory dir = Directory.systemTemp.createTempSync('zanshin_settings_patterns_');
+      final String path = dir.resolveSymbolicLinksSync();
+      Future<void> git(List<String> args) async {
+        final ProcessResult result = await Process.run('git', <String>['-C', path, ...args]);
+        expect(result.exitCode, 0, reason: 'git ${args.join(' ')}: ${result.stderr}');
+      }
+
+      const names = <String>['c++', 'fork|origin', '{fork}'];
+      const author = <String>['-c', 'user.name=Test', '-c', 'user.email=test@test.invalid'];
+      await git(<String>['init', '-b', 'main']);
+      await git(<String>[...author, 'commit', '--allow-empty', '--no-gpg-sign', '-m', 'init']);
+      for (final remote in <String>['fork', 'origin', ...names]) {
+        await git(<String>['remote', 'add', remote, 'https://example.com/a.git']);
+        await git(<String>['update-ref', 'refs/remotes/$remote/on-$remote', 'HEAD']);
+      }
+      await (await worker.convert(path)).close();
+      try {
+        for (final name in names) {
+          for (final key in <String>[SettingsKeys.gitFetch, SettingsKeys.gitPush]) {
+            await worker.configSet(
+              const ConfigScopeTarget(ConfigScope.repo),
+              key,
+              tomlString(exactNamePattern(name)),
+              workspaceRoot: path,
+            );
+          }
+          final ProjectRepo repo = await WorkerProjectRepos(worker).open(path);
+          final reads = RepoSettingsReads(repo);
+          expect(await reads.defaultFetchRemotes(), <String>[name]);
+          expect(await reads.defaultPushRemotes(), <String>[name]);
+          expect(await reads.remoteBookmarks(name), <String>['on-$name']);
+          await repo.close();
+        }
+      } finally {
+        await worker.close();
+        dir.deleteSync(recursive: true);
+      }
+    },
+  );
 }
