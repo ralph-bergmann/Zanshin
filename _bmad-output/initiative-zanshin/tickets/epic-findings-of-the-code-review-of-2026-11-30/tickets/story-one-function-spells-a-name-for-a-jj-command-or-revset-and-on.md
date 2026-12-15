@@ -5,7 +5,7 @@ title: "One function spells a name for a jj command or revset, and one a name@re
 parent: epic-findings-of-the-code-review-of-2026-11-30
 covers: [R19]
 after: [114]
-refined: false
+refined: true
 hitl: false
 risk: low
 ---
