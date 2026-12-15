@@ -254,6 +254,45 @@ void main() {
     handle.dispose();
   });
 
+  for (final kind in <RefKind>[RefKind.bookmark, RefKind.tag]) {
+    testWidgets('${kind.name}s: ⌃↩ on a row or a folder is left unhandled, for AppKit to turn into its context-menu '
+        'key; plain ↩ still picks', (tester) async {
+      await withPanel(tester, _rows(), kind: kind, (rig) async {
+        FocusNode focusOf(String text, String label) => tester
+            .widget<Focus>(
+              find.ancestor(
+                of: _text(text),
+                matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode?.debugLabel == label),
+              ),
+            )
+            .focusNode!;
+        Future<bool> controlEnter() async {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pump();
+          return handled;
+        }
+
+        focusOf('main', 'bookmark row').requestFocus();
+        await tester.pump();
+        expect(await controlEnter(), isFalse);
+        expect(rig.graph.selected, isNull, reason: 'the row is not picked');
+
+        focusOf('release/', 'ref folder').requestFocus();
+        await tester.pump();
+        expect(await controlEnter(), isFalse);
+        expect(_text('1.5.x@origin'), findsOneWidget, reason: 'the folder stays open');
+
+        focusOf('main', 'bookmark row').requestFocus();
+        await tester.pump();
+        expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isTrue);
+        await tester.pump();
+        expect(rig.graph.selected, isNotNull);
+      });
+    });
+  }
+
   testWidgets('the filter keeps the matching leaves and their folders, open; the match is highlighted; no hit', (
     tester,
   ) async {

@@ -58,7 +58,7 @@ Confirmation for the few things `jj undo` can't take back. Local edits never ask
   <code>https://github.com/jj-vcs/jj.git</code> into <code>~/code/jj</code>
 </ConfirmDialog>
 ~~~
-- A failure in the Projects window (2026-12-14) shows in this dialog, tone default, over that window: the title says what failed, the body has jj's error, hints and warnings word for word. The one button is "OK" (the cancel label; default, focused, ↩ and Esc). When Settings can edit the config file that caused it, the buttons are Cancel and "Open config file" (the gold primary; default, focused). Failures show one after another, and not before this window's other dialogs are gone. After "Keep Open" or Cancel in the leave sheet's Failed state no dialog repeats that failure, except one with "Open config file". `Window.prompt.md` has the rules.
+- A failure in the Projects window (2026-12-14) shows in this dialog, tone default, over that window: the title says what failed, the body has jj's error, hints and warnings word for word. The one button is "OK" (the cancel label; default, focused, ↩ and Esc). When Settings can edit the config file that caused it, the buttons are Cancel and "Open config file" (the gold primary; default, focused). Failures show one after another, only while this window is key, and not before this window's other dialogs are gone. After "Keep Open" or Cancel in the leave sheet's Failed state no dialog repeats that failure, except one with "Open config file". `Window.prompt.md` has the rules.
 
 ~~~jsx
 <ConfirmDialog title="Clone failed" tone="default" confirmLabel={null} cancelLabel="OK" onCancel={close}>

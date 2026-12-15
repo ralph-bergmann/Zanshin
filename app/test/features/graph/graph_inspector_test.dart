@@ -9608,6 +9608,26 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('⌃↩ on the current row is left unhandled, for AppKit to turn into its context-menu key', (
+      tester,
+    ) async {
+      await pump(tester, files: files());
+      await settle(tester);
+      await tester.tap(_fileRow('src/new.dart'));
+      await settle(tester);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'inspector files');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(handled, isFalse);
+      expect(menu, findsNothing);
+      expect(inspector.focusedPath, 'src/new.dart');
+      await unmount(tester);
+    });
+
     testWidgets("the context-menu key opens the current row's menu while a row's checkbox has the keyboard", (
       tester,
     ) async {
@@ -11090,8 +11110,15 @@ Future<void> _tabTo(WidgetTester tester, Finder target) async {
 }
 
 /// Opens the menu of the focused control with the context-menu key, then with ⇧F10, and through VoiceOver's action
-/// "Show menu" on [target]'s node; each time the menu shows [row], and Esc closes it.
+/// "Show menu" on [target]'s node; each time the menu shows [row], and Esc closes it. ⌃↩ is left unhandled first, for
+/// AppKit to turn into its context-menu key.
 Future<void> _menuFromKeyboardAndVoiceOver(WidgetTester tester, Finder target, String row) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  final bool controlEnter = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+  expect(controlEnter, isFalse, reason: '⌃↩ is not handled');
+
   Future<void> shown() async {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

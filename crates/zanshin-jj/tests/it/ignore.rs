@@ -811,10 +811,10 @@ fn an_ignore_file_outside_the_sparse_patterns_is_not_replaced() {
     assert_eq!(read(&fx.root, "d/.gitignore"), "*.log\n");
 }
 
-/// jj reads no `.gitignore` that is a link, so it refuses; the link's target gets its bytes back,
-/// and a target the call created goes again.
+/// jj reads no `.gitignore` that is a link, so the call refuses it before writing: the link's target
+/// keeps its bytes, and a missing target is not created.
 #[test]
-fn a_gitignore_that_is_a_link_is_refused_and_restored() {
+fn a_gitignore_that_is_a_link_is_refused_with_a_checked_file() {
     for old in [Some("x\n"), None] {
         let fx = git_fx("");
         let target = fx.root.parent().expect("parent").join(format!(
@@ -832,7 +832,8 @@ fn a_gitignore_that_is_a_link_is_refused_and_restored() {
             .expect_err("jj does not read the link");
 
         assert!(
-            matches!(refused.error, MutateError::PathsNotIgnored { .. }),
+            matches!(&refused.error, MutateError::InvalidInput { reason, .. }
+                if reason == ".gitignore is a symbolic link, which jj does not read"),
             "{refused:?}"
         );
         assert!(fx.root.join(".gitignore").is_symlink(), "the link stays");
@@ -841,7 +842,42 @@ fn a_gitignore_that_is_a_link_is_refused_and_restored() {
     }
 }
 
-/// With nothing to untrack jj refuses nothing, so the call does it itself: also when the link's
+/// Another ignore file may already ignore the checked files, so jj's untrack would succeed and the
+/// rule would land where jj never reads it: the link is refused whatever is checked.
+#[test]
+fn a_gitignore_that_is_a_link_is_refused_while_another_file_ignores_the_checked_ones() {
+    for (place, link, file) in [
+        (IgnorePlace::Project, ".gitignore", "a.log"),
+        (IgnorePlace::Folder, "build/.gitignore", "build/out.log"),
+    ] {
+        let fx = colocated_fx();
+        write(&fx.root, file, "x");
+        let mut repo = open(&fx);
+        repo.snapshot().expect("snapshot");
+        assert!(at_paths(&fx.root).contains(&file.to_owned()), "{file} is tracked");
+        write(&fx.root, ".git/info/exclude", &format!("/{file}\n"));
+        write(&fx.root, "shared", "x\n");
+        let target = fx.root.join("shared");
+        symlink(&target, fx.root.join(link)).expect("link");
+        let before = op_count(&mut repo);
+
+        let refused = repo
+            .ignore(file, place, "*.log", &strings(&[file]))
+            .expect_err("jj does not read the link");
+
+        assert!(
+            matches!(&refused.error, MutateError::InvalidInput { reason, .. }
+                if *reason == format!("{link} is a symbolic link, which jj does not read")),
+            "{refused:?}"
+        );
+        assert_eq!(refused.rule_kept, None);
+        assert_eq!(read(&fx.root, "shared"), "x\n", "the target is unchanged");
+        assert_eq!(op_count(&mut repo), before, "no operation");
+        assert!(at_paths(&fx.root).contains(&file.to_owned()), "{file} is still tracked");
+    }
+}
+
+/// With nothing to untrack the call refuses the link before writing too: also when the link's
 /// target has the line already, or does not exist.
 #[test]
 fn a_gitignore_that_is_a_link_is_refused_with_nothing_to_untrack_too() {

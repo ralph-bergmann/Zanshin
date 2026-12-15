@@ -435,28 +435,26 @@ fn outside_sparse(workspace: &Workspace, path: &RepoPath, place: IgnorePlace) ->
 }
 
 /// Appends `rule` to the ignore file of `place`, unless the file already has that line (`None`).
-/// `untracks` says that the caller then stops tracking files: jj itself refuses that for a file
-/// that nothing it reads ignores.
 ///
 /// # Errors
 ///
 /// - [`MutateError::InvalidInput`] — the rule is blank or not one line, `path` is no path in the
 ///   workspace, the project has no such ignore file, the file is a `.gitignore` that is a link
-///   (only without `untracks`), is not checked out because of the sparse patterns, or cannot be
-///   read or written; the file is as before.
+///   (jj's untrack cannot be relied on to refuse it: another ignore file may ignore the files),
+///   is not checked out because of the sparse patterns, or cannot be read or written; the file is
+///   as before.
 /// - [`MutateError::Backend`] — the git repository could not be re-opened.
 pub(crate) fn write_rule(
     workspace: &Workspace,
     path: &str,
     place: IgnorePlace,
     rule: &str,
-    untracks: bool,
 ) -> Result<Option<WrittenRule>, MutateError> {
     check_rule(rule)?;
     let path = parse_path(workspace, path)?;
     let file = target(workspace, &path, place)?;
     let shown = shown_path(workspace, &file);
-    if !untracks && is_skipped_link(place, &file) {
+    if is_skipped_link(place, &file) {
         return Err(MutateError::invalid(format!(
             "{shown} is a symbolic link, which jj does not read"
         )));
@@ -525,7 +523,7 @@ mod tests {
         let file = repo.workspace_root().join(".gitignore");
         std::fs::write(&file, "a\n").expect("write");
         let write = || {
-            write_rule(repo.workspace(), "x.log", IgnorePlace::Project, "*.log", true)
+            write_rule(repo.workspace(), "x.log", IgnorePlace::Project, "*.log")
                 .expect("write")
                 .expect("a new line")
         };

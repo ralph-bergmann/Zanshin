@@ -5212,10 +5212,9 @@ impl Repo {
     /// otherwise. [`crate::IgnoreError::error`] is
     /// - [`crate::MutateError::InvalidInput`] — as for [`Repo::ignore_matches`], or the ignore file
     ///   is not checked out because of the sparse patterns, or could not be read or written, or
-    ///   `untrack` is empty and the file is a `.gitignore` that is a symbolic link, which jj does
-    ///   not read. Refused before the pre-verb snapshot.
-    /// - any error of [`Repo::file_untrack`]; for such a link with files to untrack that is
-    ///   [`crate::MutateError::PathsNotIgnored`], unless the files stay untracked without the rule.
+    ///   the file is a `.gitignore` that is a symbolic link, which jj does not read, with or
+    ///   without files to untrack. Refused before the pre-verb snapshot.
+    /// - any error of [`Repo::file_untrack`].
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
     pub fn ignore(
         &mut self,
@@ -5227,7 +5226,7 @@ impl Repo {
         let written = self
             .follow_git_target()
             .map_err(crate::MutateError::Backend)
-            .and_then(|()| crate::ignore::write_rule(&self.workspace, path, place, rule, !untrack.is_empty()));
+            .and_then(|()| crate::ignore::write_rule(&self.workspace, path, place, rule));
         let written = match written {
             Ok(written) => written,
             Err(refusal) => {

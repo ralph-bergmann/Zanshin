@@ -2,7 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse, ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/gestures.dart';
@@ -856,6 +856,58 @@ void main() {
       await rig.pressFailure('OK');
       expect(rig.failure, findsNothing);
     });
+
+    testWidgets('one reported while another window is key waits until this window is key again', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.focusOther();
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await tester.pump();
+      expect(rig.failure, findsNothing, reason: 'Settings or the project window is key');
+
+      await rig.focusWindow();
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+    });
+
+    testWidgets('one reported while Zanshin is in the background waits until this window is key again', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.unfocusWindow();
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await tester.pump();
+      expect(rig.failure, findsNothing, reason: 'no window of the app is key');
+
+      await rig.focusWindow();
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+    });
+
+    testWidgets('a red button while one waits behind another window asks this window to the front, then shows it', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.focusOther();
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await tester.pump();
+      expect(rig.failure, findsNothing);
+
+      rig.redButton();
+      await tester.pump();
+      expect(rig.windows.closed, isEmpty, reason: 'the failure is not seen yet');
+      expect(rig.windows.activated, <String>[projectsWindowKey]);
+      await rig.focusWindow();
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+    });
+
+    testWidgets('one reported while this window is key shows at once', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.focusOther();
+      await rig.focusWindow();
+      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+      await tester.pump();
+      expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+    });
   });
 
   group("a failure's dialog", () {
@@ -1197,6 +1249,7 @@ void main() {
           const ProjectOpenFailed('jj.x', 'no operation'),
         );
         await rig.pressFailure(open);
+        await rig.backFromSettings();
         expect(rig.failureText().first, 'Could not open api-server');
         await rig.pressFailure('OK');
 
@@ -1206,56 +1259,85 @@ void main() {
       },
     );
 
-    for (final (String button, bool broken) in <(String, bool)>[('Cancel', true), ('OK', false)]) {
-      testWidgets(
-        '$button in the last dialog brings Settings back to the front, once; a later failure does not',
-        (tester) async {
-          final _Rig rig = await failed(tester);
-          rig.session
-            ..reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'))
-            ..reportFailedOpen(
-              '${rig.home}/code/work/api-server',
-              ProjectOpenFailed(
-                'jj.x',
-                'no operation',
-                configFault: broken ? const ConfigFault(path: userFile, scope: ConfigScope.user) : null,
-              ),
-            );
-          await rig.pressFailure(open);
-          await rig.pressFailure('OK');
-          expect(rig.failureText().first, 'Could not open api-server');
-          expect(rig.actions.settings, isEmpty, reason: 'a dialog is still up');
+    testWidgets(
+      'after Open config file the next dialog waits for another window to take the keyboard, then for this one',
+      (tester) async {
+        final _Rig rig = await failed(tester);
+        rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
+        await rig.pressFailure(open);
+        expect(rig.failure, findsNothing, reason: 'Settings is not key yet');
 
-          await rig.pressFailure(button);
-          expect(rig.failure, findsNothing);
-          expect(rig.actions.settings, <SettingsTarget?>[null], reason: 'as it stands, on the page it shows');
-          expect(rig.actions.configFiles, hasLength(1));
+        // AppKit gives the key back to this window as the dialog's window closes, before Settings shows.
+        await rig.focusWindow();
+        expect(rig.failure, findsNothing, reason: 'Settings is about to come in front');
+        await rig.focusOther();
+        expect(rig.failure, findsNothing, reason: 'Settings is key');
 
-          rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
-          await tester.pump();
-          await rig.pressFailure('OK');
-          expect(rig.actions.settings, hasLength(1));
-        },
-      );
-    }
+        await rig.focusWindow();
+        expect(rig.failureText(), <String>['Could not open gone', 'gone']);
+      },
+    );
 
-    testWidgets('a last dialog that goes because its project opened leaves Settings where it is', (tester) async {
+    testWidgets('after Open config file the next dialog shows when the user leaves this window for another app and '
+        'comes back, as when Settings never came in front', (tester) async {
       final _Rig rig = await failed(tester);
-      rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.x', 'no operation'));
-      await rig.pressFailure(open);
-      expect(rig.failureText(), <String>['Could not open top', 'no operation']);
-      rig.repos.openFailures.clear();
-
-      await save(rig, file);
-      await rig.sheetOut();
-      expect((rig.failure.evaluate().length, rig.session.current?.path), (0, rig.top));
-      expect(rig.actions.settings, isEmpty);
-
       rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
-      await tester.pump();
-      await rig.pressFailure('OK');
-      expect(rig.actions.settings, isEmpty, reason: 'a later failure has nothing to do with that file');
+      await rig.pressFailure(open);
+      await rig.focusWindow();
+      await rig.unfocusWindow();
+      expect(rig.failure, findsNothing);
+
+      await rig.focusWindow();
+      expect(rig.failureText(), <String>['Could not open gone', 'gone']);
     });
+
+    testWidgets('a save that opens the repaired project brings no dialog over the project window; the next one waits '
+        'for this window', (tester) async {
+      final _Rig rig = await failed(tester);
+      rig.session.reportFailedOpen('${rig.home}/code/gone', const ProjectOpenFailed('jj.x', 'gone'));
+      await rig.pressFailure(open);
+      await rig.focusWindow();
+      await rig.focusOther();
+      rig.repos.openFailures.clear();
+      await save(rig, file);
+      expect(rig.session.current?.path, rig.top);
+      // The project window comes in front.
+      await rig.focusOther();
+      expect(rig.failure, findsNothing);
+      expect(rig.opened, isEmpty, reason: 'a failure waits');
+
+      await rig.focusWindow();
+      expect(rig.failureText(), <String>['Could not open gone', 'gone']);
+    });
+
+    for (final (String end, bool broken) in <(String, bool)>[('Cancel', true), ('OK', false), ('Esc', false)]) {
+      testWidgets('$end in the next dialog leaves Settings where it is', (tester) async {
+        final _Rig rig = await failed(tester);
+        rig.session.reportFailedOpen(
+          '${rig.home}/code/work/api-server',
+          ProjectOpenFailed(
+            'jj.x',
+            'no operation',
+            configFault: broken ? const ConfigFault(path: userFile, scope: ConfigScope.user) : null,
+          ),
+        );
+        await rig.pressFailure(open);
+        await rig.backFromSettings();
+        expect(rig.failureText().first, 'Could not open api-server');
+
+        if (end == 'Esc') {
+          await rig.sheetIn();
+          await rig.key(LogicalKeyboardKey.escape);
+          await rig.sheetOut();
+        } else {
+          await rig.pressFailure(end);
+        }
+        await rig.focusWindow();
+        expect(rig.failure, findsNothing);
+        expect(rig.actions.settings, isEmpty, reason: 'Settings is not brought to the front');
+        expect(rig.actions.configFiles, hasLength(1), reason: 'the file opened once');
+      });
+    }
 
     testWidgets('a clone, also one that is cancelled, leaves the repair: saving the file still opens the project', (
       tester,
@@ -1311,6 +1393,7 @@ void main() {
 
         await rig.pressFailure(open);
         expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
+        await rig.backFromSettings();
         expect(naming(rig, userFile), hasLength(1), reason: "the second save's failure follows");
         rig.repos.openFailures.clear();
         await save(rig, userFile);
@@ -2007,8 +2090,8 @@ void main() {
       expect((rig.opened.length, askedBefore), (1, 0), reason: 'the open brings the project window to the front');
     });
 
-    testWidgets('Open config file in an earlier dialog: the last one brings Settings to the front after the open is '
-        'reported', (tester) async {
+    testWidgets('Open config file in an earlier dialog: the last one shows once the user is back, and its OK reports '
+        'the open without bringing Settings to the front', (tester) async {
       final rig = _Rig(tester);
       var askedBefore = -1;
       rig.whenOpened = (_) => askedBefore = rig.actions.settings.length;
@@ -2025,8 +2108,10 @@ void main() {
       await rig.settle(() => rig.failure.evaluate().isNotEmpty);
 
       await rig.pressFailure('Open config file');
+      expect(rig.opened, isEmpty, reason: 'a failure waits');
+      await rig.backFromSettings();
       await rig.pressFailure('OK');
-      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile, null]);
+      expect(rig.actions.settings, <SettingsTarget?>[SettingsTarget.userConfigFile]);
       expect((rig.opened.length, askedBefore), (1, 1), reason: 'the open brings the project window to the front');
     });
 
@@ -6396,6 +6481,24 @@ class _Rig {
     await sheetOut();
   }
 
+  /// The engine's event for this window becoming the key window.
+  Future<void> focusWindow() => _focusView(tester.view.viewId);
+
+  /// The engine's event for another window (Settings, the project window) becoming the key window.
+  Future<void> focusOther() => _focusView(tester.view.viewId + 1);
+
+  /// The engine's event for this window resigning key with no other window of the app taking it (another app came in
+  /// front, or the window that was to come in front never did).
+  Future<void> unfocusWindow() => _focusView(tester.view.viewId, state: ViewFocusState.unfocused);
+
+  /// What follows Open config file: this window is key as the dialog's window closes, then Settings, then the user
+  /// comes back to this window.
+  Future<void> backFromSettings() async {
+    await focusWindow();
+    await focusOther();
+    await focusWindow();
+  }
+
   /// Opens the question about removing the project in the list's [row], which stays open.
   Future<void> askRemove(int row) async {
     await tester.tap(id('projects-row-$row-more'));
@@ -6494,6 +6597,13 @@ class _Rig {
     await tester.pump();
     return remotes;
   }
+
+  Future<void> _focusView(int viewId, {ViewFocusState state = ViewFocusState.focused}) async {
+    tester.binding.handleViewFocusChanged(
+      ViewFocusEvent(viewId: viewId, state: state, direction: ViewFocusDirection.undefined),
+    );
+    await tester.pump();
+  }
 }
 
 FocusNode _focusOf(WidgetTester tester, String label) =>
@@ -6505,8 +6615,14 @@ class _Windows extends AppWindows {
 
   final closed = <String>[];
 
+  /// The windows asked to the front.
+  final activated = <String>[];
+
   /// The handler the red button and ⌘W run.
   CloseHandler? redButton;
+
+  @override
+  void activate(String key) => activated.add(key);
 
   @override
   void close(String key) => closed.add(key);

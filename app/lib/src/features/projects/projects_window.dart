@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/services.dart';
@@ -243,9 +244,6 @@ class _Failure {
 
   /// Whether the user chose to open the [broken] file, which happens once the dialog is gone.
   var opensFile = false;
-
-  /// Whether the user closed the dialog with OK, Cancel or Esc.
-  var dismissed = false;
 }
 
 typedef _FailureTest = bool Function(_Failure failure);
@@ -293,7 +291,11 @@ class ProjectsWindowState extends State<ProjectsWindow> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    controller._dependenciesChanged(inactive: ZsAppearance.of(context).inactive, strings: context.l10n);
+    controller._dependenciesChanged(
+      inactive: ZsAppearance.of(context).inactive,
+      strings: context.l10n,
+      view: View.of(context).viewId,
+    );
   }
 
   @override
@@ -325,7 +327,7 @@ class ProjectsWindowState extends State<ProjectsWindow> {
 /// handed in, reports each open through [_opens], answers its tree as its [ProjectsTreeHost], and notifies where the
 /// content used to rebuild. [focusSearch], [search], [addDirectory], [openCloneForm], [submitClone], [previewDrop],
 /// [requestClose] and [renameGroup] are how Edit › Find and the catalogue reach the content.
-class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHost {
+class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserver implements ProjectsTreeHost {
   ProjectsWindowController._({
     required this._session,
     required this._registry,
@@ -371,9 +373,15 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// The failure whose dialog is open.
   _Failure? _shownFailure;
 
-  /// Whether Settings opened for a broken config file while more failures waited: their dialogs need this window in
-  /// front of it.
-  var _settingsCovered = false;
+  /// The Flutter view of the window, whose focus events say whether it is the key window.
+  late int _view;
+
+  /// Whether the window is the key window; before the first focus event every window counts as key.
+  var _key = true;
+
+  /// Whether Open config file left failures waiting: their dialogs wait until another window took the keyboard, as this
+  /// window is key for a moment when the dialog's window closes, before Settings comes in front.
+  var _awayForFile = false;
 
   /// The last open, which [ProjectsWindow.onOpened] hears once no failure and no offer is left: the window closes there,
   /// and they with it. Null again when the project closes meanwhile, or when the user keeps the window open after a
@@ -628,6 +636,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   @override
   void dispose() {
     _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _work.removeListener(_showNextFailure);
     _unlisten(_session);
     // The window is gone: a later save must not open a project unasked.
@@ -651,12 +660,32 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     super.dispose();
   }
 
-  /// Follows the session, the leave sheet, failed opens and config writes, registers the search and the window's close
-  /// handler, starts the minute tick and the reads, and shows the failed opens made before the content existed.
+  /// A focused view is the key window; another view's unfocus says nothing about this one. A waiting failure's dialog
+  /// shows once this window is key. Leaving it — for another window or another app — ends the wait of Open config file.
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    if (event.state == ViewFocusState.focused && event.viewId != _view) {
+      _key = false;
+      _awayForFile = false;
+    } else if (event.viewId == _view) {
+      _key = event.state == ViewFocusState.focused;
+      if (!_key) {
+        _awayForFile = false;
+      }
+    }
+    if (_key) {
+      _showNextFailure();
+    }
+  }
+
+  /// Follows the session, the leave sheet, failed opens, config writes and the window's focus, registers the search and
+  /// the window's close handler, starts the minute tick and the reads, and shows the failed opens made before the
+  /// content existed.
   void _attach() {
     final String? open = _session.current?.path;
     _selected = open == null ? null : 'project:$open';
     _listen(_session);
+    final WidgetsBinding binding = WidgetsBinding.instance..addObserver(this);
     // A failure waits for the leave sheet.
     _work.addListener(_showNextFailure);
     _environment.configWrites.addListener(_configWritten);
@@ -669,16 +698,18 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     unawaited(_readVersions());
     unawaited(_readIdentity(open));
     // After this frame: the failures are state of this window, set once it is built.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    binding.addPostFrameCallback((_) {
       if (!_disposed) {
         _takeFailedOpens();
       }
     });
   }
 
-  /// Keeps the window's [strings], and reads the identity again when the window turns active after being inactive.
-  void _dependenciesChanged({required bool inactive, required AppLocalizations strings}) {
+  /// Keeps the window's [strings] and [view], and reads the identity again when the window turns active after being
+  /// inactive.
+  void _dependenciesChanged({required bool inactive, required AppLocalizations strings, required int view}) {
     _strings = strings;
+    _view = view;
     final bool? wasInactive = _inactive;
     _inactive = inactive;
     if (wasInactive == true && !inactive) {
@@ -800,7 +831,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       _session.dropRepair();
     }
     if (_failures.isEmpty) {
-      _settingsCovered = false;
+      _awayForFile = false;
     }
     _failures.add(
       _Failure(
@@ -815,11 +846,13 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _showNextFailure();
   }
 
-  /// Shows the next failure's dialog, unless another dialog stands on this window or the leave sheet still answers for
-  /// that failure. A failure the user knows from the leave sheet has no dialog, except for the config file it leads to,
-  /// and that only while they have not answered it there; it counts as left while that sheet asks about it. With no
-  /// failure and no offer left, a waiting open ends the window, unless another clone or creation runs by then, or the
-  /// user chose Keep Open after such a failure.
+  /// Shows the next failure's dialog, unless another dialog stands on this window, the leave sheet still answers for
+  /// that failure, or the window is not key: a dialog locks the app, and over a window behind Settings or the project
+  /// window it would pull this window in front. After Open config file it also waits until another window took the
+  /// keyboard, so it shows when the user comes back. A failure the user knows from the leave sheet has no dialog, except
+  /// for the config file it leads to, and that only while they have not answered it there; it counts as left while that
+  /// sheet asks about it. With no failure and no offer left, a waiting open ends the window, unless another clone or
+  /// creation runs by then, or the user chose Keep Open after such a failure.
   void _showNextFailure() {
     if (_failures.any(_keptOpen)) {
       _waitingOpen = null;
@@ -839,7 +872,9 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       return;
     }
     final ProjectsOperation? operation = _failures.first.operation;
-    if (_shownFailure != null ||
+    if (!_key ||
+        _awayForFile ||
+        _shownFailure != null ||
         _offer != null ||
         _question != null ||
         _picking ||
@@ -883,9 +918,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// OK, Cancel and Esc: the dialog goes, and a save repairs nothing any more.
   void _dismissFailure(_Failure failure) {
     _dropRepairOf(failure.project);
-    failure
-      ..dismissed = true
-      ..closing = true;
+    failure.closing = true;
     notifyListeners();
   }
 
@@ -896,22 +929,22 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     notifyListeners();
   }
 
-  /// The dialog is gone: Settings opens only now, as the focus returns to this window while the dialog leaves. When it
-  /// opened for an earlier failure, the last dialog's OK or Cancel brings it back to the front.
+  /// The dialog is gone: Settings opens only now, as the focus returns to this window while the dialog leaves. The
+  /// failures that wait behind Open config file show when the user comes back to this window; no dialog's close
+  /// brings Settings to the front.
   void _failureClosed(_Failure failure, AppWindowActions? windows) {
     _failures.remove(failure);
     if (identical(_shownFailure, failure)) {
       _shownFailure = null;
     }
     notifyListeners();
-    _showNextFailure();
-    // Last: a waiting open, reported above, brings the project window to the front, and Settings must cover it.
     if (failure.broken case final _BrokenFile broken when failure.opensFile && windows != null) {
-      _settingsCovered = _failures.isNotEmpty;
+      _awayForFile = _failures.isNotEmpty;
+      _showNextFailure();
+      // After it: a waiting open, reported there, brings the project window to the front, and Settings must cover it.
       _openBrokenFile(broken, windows);
-    } else if (_settingsCovered && failure.dismissed && _failures.isEmpty) {
-      _settingsCovered = false;
-      unawaited(windows?.openSettings());
+    } else {
+      _showNextFailure();
     }
   }
 
@@ -990,6 +1023,11 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         _failures.every((failure) => identical(failure, _shownFailure)) &&
         _offers.every((offer) => identical(offer, seen))) {
       _windows.close(projectsWindowKey);
+    } else if (!_disposed && _shownFailure == null && _failures.isNotEmpty) {
+      // The refused close shows why: the waiting failure, once this window is key.
+      _awayForFile = false;
+      _windows.activate(projectsWindowKey);
+      _showNextFailure();
     }
   }
 

@@ -368,9 +368,11 @@ Color bookmarkStateColor(ZsColors colors, BookmarkRowState state) => switch (sta
   _ => colors.textDim,
 };
 
-/// ↩ and Space run [activate]; other keys pass on.
+/// ↩ and Space run [activate]; other keys, and both while ⌃ is held, pass on.
 KeyEventResult rowActivateKey(KeyEvent event, VoidCallback activate) {
+  // AppKit turns an unhandled ⌃↩ into its context-menu command, which reaches the row as the context-menu key.
   if (event is KeyDownEvent &&
+      !HardwareKeyboard.instance.isControlPressed &&
       (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
     activate();
     return KeyEventResult.handled;

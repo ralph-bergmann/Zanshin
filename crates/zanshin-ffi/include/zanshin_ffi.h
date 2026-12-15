@@ -2243,15 +2243,15 @@ ZanshinBuf *zanshin_ignore_matches(uint64_t handle, const uint8_t *data, uintptr
  *   unknown, or its `kind` is not `Ignore`, i.e. the buffer was built for a different wrapper.
  * - `jj.invalid_input` — `path`, `rule` and `place` as for `zanshin_ignore_matches`, an entry of
  *   `untrack` is the empty string or escapes the workspace, the ignore file is not checked out
- *   because of the sparse patterns, it could not be read or written, or `untrack` is empty and the
- *   file is a `.gitignore` that is a symbolic link, which jj does not read (the file and the cause
- *   in `context`).
+ *   because of the sparse patterns, it could not be read or written, or the file is a `.gitignore`
+ *   that is a symbolic link, which jj does not read, with or without paths in `untrack` (the file
+ *   and the cause in `context`).
  * - `jj.config_error` — as for `zanshin_file_untrack`.
  * - `jj.no_working_copy` — the workspace has no `@` in the head view; no `context`.
  * - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
  * - `jj.concurrent_working_copy` — as for `zanshin_file_untrack`; no `context`.
  * - `jj.path_not_ignored` — the rule does not ignore every path in `untrack` (another rule takes
- *   it back, or jj does not read the file because it is a link); every offending path in
+ *   it back); every offending path in
  *   `context`, joined by `\n`.
  * - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
  *

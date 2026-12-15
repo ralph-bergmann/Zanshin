@@ -3047,8 +3047,8 @@ final class RepoHandle {
   /// if [path], [rule] or a path to untrack contains an interior NUL (U+0000); throws
   /// [ZanshinFfiException] on FFI errors (those of [ignoreMatches] and [fileUntrack], and
   /// `jj.invalid_input` when the ignore file cannot be read or written, is not checked out because
-  /// of the sparse patterns, or, with an empty [untrack], is a `.gitignore` that is a symbolic link,
-  /// which jj does not read).
+  /// of the sparse patterns, or is a `.gitignore` that is a symbolic link, which jj does not read,
+  /// with or without paths in [untrack]).
   Future<UntrackResult> ignore(String path, IgnorePlace place, String rule, {List<String> untrack = const []}) {
     if (_closed) {
       throw RepoHandleClosedError();

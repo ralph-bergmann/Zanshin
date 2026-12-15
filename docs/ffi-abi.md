@@ -2077,8 +2077,9 @@ The three calls behind the "Ignore…" dialog. The two reads take no snapshot an
   (another program changed the file in the meantime, or it could not be restored), the last of the
   error's `hints` says so. After a refused untrack `@` can hold the rule until the next snapshot. A
   `.gitignore` outside the workspace's sparse patterns is `jj.invalid_input`. A `.gitignore` that
-  is a symbolic link is `jj.invalid_input` with an empty `untrack`. With paths in `untrack` the
-  untrack refuses it as `jj.path_not_ignored`, unless the paths stay untracked without the rule.
+  is a symbolic link is `jj.invalid_input` too, with or without paths in `untrack`, before the
+  snapshot: another ignore file may keep the paths untracked, and the rule would land where jj
+  never reads it.
 
 ---
 

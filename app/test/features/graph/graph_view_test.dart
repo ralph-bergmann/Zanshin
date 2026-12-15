@@ -711,6 +711,25 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('⌃↩ on the focus card is left unhandled, for AppKit to turn into its context-menu key', (tester) async {
+      await pump(tester);
+      final GraphCardController cards = cardsOf(tester);
+      graphFocus(tester).requestFocus();
+      await tester.pump();
+      expect(cards.focused.value, 'r100');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(handled, isFalse);
+      expect(model.selected, isNull, reason: 'the card is not selected');
+
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isTrue);
+      expect(model.selected, 'r100', reason: 'plain ↩ still selects');
+      await tester.pumpAndSettle();
+      await finish(tester);
+    });
+
     testWidgets('the context-menu key and ⇧F10 open the focused card\'s menu at the card; plain F10 does not', (
       tester,
     ) async {

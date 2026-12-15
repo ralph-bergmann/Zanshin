@@ -367,6 +367,10 @@ class _GraphViewController extends ChangeNotifier {
     if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter && key != LogicalKeyboardKey.space) {
       return null;
     }
+    // AppKit turns an unhandled ⌃↩ into its context-menu command, which reaches the graph as the context-menu key.
+    if (HardwareKeyboard.instance.isControlPressed) {
+      return null;
+    }
     _endPointerFocus();
     final String? focused = cards.focused.value;
     final GraphLayout? layout = _model.layout;
