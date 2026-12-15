@@ -103,7 +103,7 @@ class PushRequest {
     this.trackTags = const <String>[],
   });
 
-  /// `--remote` each; null for the default remotes.
+  /// `--remote` names, each sent as an exact pattern; null for the default remotes.
   final List<String>? remotes;
 
   /// The mode; [bookmarks], [tags], [changes] and [named] belong to [PushMode.custom].
@@ -140,6 +140,9 @@ class PushRequest {
   /// No jj flag: the `NAME@REMOTE` tag symbols a dry run tracks before it plans, as [trackBookmarks].
   final List<String> trackTags;
 
+  /// The patterns `--remote` passes; null for the default remotes.
+  List<String>? get remotePatterns => remotes?.map(exactNamePattern).toList();
+
   /// The patterns `--bookmark` passes.
   List<String> get bookmarkPatterns => bookmarks.map(exactNamePattern).toList();
 
@@ -155,7 +158,10 @@ class PushRequest {
   /// The command, shell-quoted, without `--dry-run`.
   String get command => jjCommand(<String>[
     'git', 'push', // l10n-ignore: jj command
-    for (final String remote in remotes ?? const <String>[]) ...<String>['--remote', remote], // l10n-ignore: jj flag
+    for (final String pattern in remotePatterns ?? const <String>[]) ...<String>[
+      '--remote', // l10n-ignore: jj flag
+      pattern,
+    ],
     ?switch (mode) {
       PushMode.tracked => '--tracked', // l10n-ignore: jj flag
       PushMode.all => '--all', // l10n-ignore: jj flag
@@ -263,7 +269,7 @@ class RepoRemoteSync implements RemoteSync {
 
   @override
   NetworkOperation<GitPushResult> push(PushRequest request) => _handle.gitPush(
-    remotes: request.remotes,
+    remotes: request.remotePatterns,
     bookmarks: request.bookmarkPatterns,
     tags: request.tagPatterns,
     all: request.mode == PushMode.all,

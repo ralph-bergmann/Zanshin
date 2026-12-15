@@ -672,6 +672,19 @@ void main() {
     });
   }
 
+  testWidgets('the chip of a remote named c++ shows the flag that the command holds once it is chosen', (tester) async {
+    final _Rig rig = await open(tester, configure: (sync) => sync.names = <String>['c++', 'origin']);
+    final ZsTooltip tip = tester.widget<ZsTooltip>(
+      find.ancestor(of: _id('push-remote-c++'), matching: find.byType(ZsTooltip)).first,
+    );
+    expect(tip.cmd, '''--remote '"c++"\'''');
+    await tester.tap(_id('push-remote-c++'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(_command(tester), '''jj git push --remote '"c++"' --remote origin''');
+    rig.dispose();
+  });
+
   testWidgets('a partial push with nothing exported shows no Undo sentence and names the remote that stopped it', (
     tester,
   ) async {

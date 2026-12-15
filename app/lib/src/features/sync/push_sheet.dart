@@ -10,7 +10,8 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
-import '../graph/graph_actions.dart' show GraphBookmarkRename, jjCommand, remoteBookmarkSymbol;
+import '../graph/graph_actions.dart'
+    show GraphBookmarkRename, exactNamePattern, jjCommand, remoteBookmarkSymbol, shellQuote;
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
 import '../graph/graph_layout.dart' show shownRefName;
 import '../graph/graph_name_sheet.dart';
@@ -362,7 +363,7 @@ class _RemoteChip extends StatelessWidget {
     final bool isDefault = model.defaultRemotes.contains(remote);
     return ZsTooltip(
       message: isDefault ? strings.tipPushRemoteDefault(remote) : strings.tipPushRemoteExtra(remote),
-      cmd: isDefault ? null : '--remote $remote', // l10n-ignore: jj flag
+      cmd: isDefault ? null : '--remote ${shellQuote(exactNamePattern(remote))}', // l10n-ignore: jj flag
       child: ZsChip(
         label: remote,
         mono: true,

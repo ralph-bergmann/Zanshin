@@ -409,6 +409,28 @@ void main() {
     expect(pushed(plan), <String>['bookmark f*']);
   });
 
+  for (final (String remote, String flag) in <(String, String)>[
+    ('c++', ''''"c++"\''''),
+    // As a pattern it matches the two others.
+    ('fork|origin', ''''"fork|origin"\''''),
+    ('{fork}', ''''exact:"{fork}"\''''),
+  ]) {
+    test('a push to the remote $remote goes there and to no other remote', () async {
+      final (_, RepoHandle handle, RemoteSync sync) = await repo(remotes: <String>['fork', 'origin', remote]);
+      final request = PushRequest(remotes: <String>[remote], mode: PushMode.custom, bookmarks: const <String>['main']);
+      final GitPushResult result = await sync.push(request).result;
+      expect(result.failure, isNull);
+      expect(
+        <String>[
+          for (final Bookmark bookmark in await handle.bookmarks(allRemotes: true))
+            if (bookmark.kind case RemoteBookmark(:final remoteName) when remoteName != 'git') remoteName,
+        ],
+        <String>[remote],
+      );
+      expect(request.command, 'jj git push --remote $flag --bookmark main');
+    });
+  }
+
   test('the track lists reach gitPush: outside a dry run the bridge refuses them', () async {
     final (_, _, RemoteSync sync) = await repo();
     Matcher refused(String field) => throwsA(
