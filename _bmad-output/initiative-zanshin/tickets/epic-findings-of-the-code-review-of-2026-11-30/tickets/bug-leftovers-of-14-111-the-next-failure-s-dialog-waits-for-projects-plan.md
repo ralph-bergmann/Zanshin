@@ -26,6 +26,8 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/graph/graph_view.dart (_onActivate), app/lib/src/features/bookmarks/bookmark_row_tile.dart (rowActivateKey), app/macos/Runner
     severity: medium (unverified)
+    resolved: >-
+      2026-12-15 — record: checked in the running app (isolated copy, Zanshin in front, real key presses). ⌃↩ opens the menu of a focused card and of the inspector's file row a.txt, also after typing in the Bookmarks search. A click on a bookmark row or an inspector chip moves the focus to the card, and there ⌃↩ and ⇧F10 both open the card's menu; the row and the chip with keyboard focus were not reached. Two new findings, for Ralph: ⌃↩ in the single-line Bookmarks search inserts a line break ("No bookmark matches "b⏎""); ⌃↩ on the search's focused clear button opens the About window (⇧F10 there does nothing).
   - summary: >-
       The order of the engine's view-focus events that the Projects window's wait relies on (Projects key as the dialog's window closes, then Settings, then Projects again) is derived from the code, not observed in the running app.
     evidence: |-
@@ -33,6 +35,8 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/projects/projects_window.dart (didChangeViewFocus, _showNextFailure)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-15 — record: checked in the running app. Open config file in the dialog of broken2 with a failure of demo waiting: Settings came to the front with the file, no dialog over it for 5 s; a click into Projects brought it to the front and showed "Could not open demo" there.
   - summary: >-
       Every chain of failures, not only the one after Open config file, now needs the Projects view's focused event as a failure dialog's window closes; the tests never give the dialog's own view the keyboard.
     evidence: |-
@@ -40,6 +44,8 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/projects/projects_window.dart (didChangeViewFocus, _failureClosed); app/test/features/projects/projects_window_test.dart (_Rig)
     severity: medium (unverified)
+    resolved: >-
+      2026-12-15 — record: checked in the running app. Two failures from File › Open Recent (demo, then broken2); OK in "Could not open demo" showed "Could not open broken2" within a second.
 ---
 
 <intent-contract>
