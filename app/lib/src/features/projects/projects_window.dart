@@ -349,6 +349,7 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   final _searchFocus = FocusNode(debugLabel: 'projects search');
   final _tree = GlobalKey<ProjectsTreeState>();
   final _cloneUrl = ZsTextEditingController();
+  final _cloneUrlFocus = FocusNode(debugLabel: 'projects clone url');
   final _cloneDestination = ZsTextEditingController();
   final _collapsed = <String>{};
 
@@ -496,9 +497,10 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// Runs Add directory's flow for [path], as if the folder picker had answered it.
   Future<void> addDirectory(String path) => _addFolders(<String>[path], (group: _targetGroup, index: null));
 
-  /// Opens the clone form, its URL [url] when given.
+  /// Opens the clone form with the cursor in its URL field, its URL [url] when given.
   void openCloneForm({String? url}) {
     _cloneOpen = true;
+    _cloneUrlFocus.requestFocus();
     notifyListeners();
     if (url != null) {
       _cloneUrl.text = url;
@@ -670,6 +672,7 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
     _search.dispose();
     _searchFocus.dispose();
     _cloneUrl.dispose();
+    _cloneUrlFocus.dispose();
     _cloneDestination.dispose();
     super.dispose();
   }
@@ -2016,6 +2019,7 @@ class _CloneForm extends StatelessWidget {
             children: <Widget>[
               ZsTextField(
                 controller: controller._cloneUrl,
+                focusNode: controller._cloneUrlFocus,
                 placeholder: strings.cloneUrl,
                 label: strings.cloneUrl,
                 enabled: !busy,

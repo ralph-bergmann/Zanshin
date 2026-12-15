@@ -3937,6 +3937,24 @@ void main() {
   });
 
   group('Clone', () {
+    testWidgets('Clone… puts the cursor into the URL field, each time the form opens', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText));
+      for (final typed in <String>['https://example.com/one.git', 'https://example.com/two.git']) {
+        await tester.tap(rig.id('projects-clone'));
+        await tester.pump();
+        await tester.pump();
+        expect(tester.widget<EditableText>(url).focusNode.hasPrimaryFocus, isTrue);
+        tester.testTextInput.enterText(typed);
+        await tester.pump();
+        expect(tester.widget<EditableText>(url).controller.text, typed);
+        await tester.tap(rig.id('projects-clone'));
+        await tester.pump();
+        expect(url, findsNothing, reason: 'the second press closes the form');
+      }
+    });
+
     testWidgets('the form pre-fills the destination; Clone is busy until the clone opens; its tooltip is the command', (
       tester,
     ) async {
