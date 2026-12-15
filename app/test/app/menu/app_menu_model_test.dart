@@ -72,8 +72,8 @@ class _Session extends ProjectSession {
   void refresh() => refreshes++;
 
   @override
-  Future<ProjectOpenOutcome> open(String path, {String? group, int? index}) async {
-    opens.add(path);
+  Future<ProjectOpenOutcome> open(String path, {String? group, int? index, ValueGetter<bool>? opens}) async {
+    this.opens.add(path);
     return const ProjectOpened();
   }
 }

@@ -243,6 +243,41 @@ void main() {
       expect(repos.log, isEmpty);
     });
 
+    test('an open asks whether it may in its turn, after the opens before it: false opens nothing', () async {
+      await register(<String>['/r/a', '/r/b', '/r/c']);
+      await session.open('/r/a');
+      final currentAtAsk = <String?>[];
+      ValueGetter<bool> answers(bool answer) => () {
+        currentAtAsk.add(session.current?.path);
+        return answer;
+      };
+
+      final Future<ProjectOpenOutcome> before = session.open('/r/b');
+      var left = 0;
+      session.leaving.addListener(() => left++);
+      final ProjectOpenOutcome refused = await session.open('/r/c', opens: answers(false));
+      expect(left, 0, reason: 'nothing is left');
+      expect(await before, isA<ProjectOpened>());
+      expect(refused, isA<ProjectSwitchCancelled>());
+      expect(session.current?.path, '/r/b');
+      expect(repos.log, isNot(contains('detect /r/c')));
+
+      expect(await session.open('/r/c', opens: answers(true)), isA<ProjectOpened>());
+      expect(left, 1);
+      expect(session.current?.path, '/r/c');
+      expect(currentAtAsk, <String>['/r/b', '/r/b', '/r/b'], reason: 'refused, then before and after the leave');
+    });
+
+    test('an open that asks whether it may does not come before a close that waits its turn', () async {
+      await register(<String>['/r/a', '/r/b']);
+      await session.open('/r/a');
+
+      final Future<ProjectOpenOutcome> opening = session.open('/r/b', opens: () => true);
+      await session.closeProject();
+      expect(await opening, isA<ProjectSwitchCancelled>());
+      expect(session.current, isNull);
+    });
+
     test('a path the registry does not hold is added when it opens', () async {
       await session.open('/r/new');
 

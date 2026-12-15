@@ -226,12 +226,28 @@ class ProjectSession extends ChangeNotifier {
   String projectKey(String path) => _registry.registered(path)?.path ?? canonicalPath(path);
 
   /// Opens the project at [path], switching from the open one; a path the registry does not hold yet is added at
-  /// [index] in [group] (see [ProjectRegistry.add]).
-  Future<ProjectOpenOutcome> open(String path, {String? group, int? index}) {
-    if (projectKey(path) != _path) {
-      _leave();
+  /// [index] in [group] (see [ProjectRegistry.add]). [opens] is asked in this call's turn, and again after the user
+  /// agreed to leave the open project: when it answers false, or a [closeProject] waits its turn then, nothing opens
+  /// ([ProjectSwitchCancelled]).
+  Future<ProjectOpenOutcome> open(String path, {String? group, int? index, ValueGetter<bool>? opens}) {
+    if (opens == null) {
+      if (projectKey(path) != _path) {
+        _leave();
+      }
+      return _serial(() => _open(path, group: group, index: index));
     }
-    return _serial(() => _open(path, group: group, index: index));
+    // A close whose question just ended hears its answer after this call, so it gets a turn of the event loop to ask
+    // for its own turn.
+    Future<bool> mayOpen() => Future<bool>(() => _closesWaiting == 0 && opens());
+    return _serial(() async {
+      if (!await mayOpen()) {
+        return const ProjectSwitchCancelled();
+      }
+      if (projectKey(path) != _path) {
+        _leave();
+      }
+      return _open(path, group: group, index: index, mayOpen: mayOpen);
+    });
   }
 
   /// How [open] would end for [path], without opening anything: null when it would open, else the outcome. As [open]
@@ -385,7 +401,12 @@ class ProjectSession extends ChangeNotifier {
     return _repo == null || (target != null && target == _path) || ask == null || await ask();
   }
 
-  Future<ProjectOpenOutcome> _open(String path, {String? group, int? index}) async {
+  Future<ProjectOpenOutcome> _open(
+    String path, {
+    String? group,
+    int? index,
+    AsyncValueGetter<bool>? mayOpen,
+  }) async {
     final String target = projectKey(path);
     if (_path == target && _repo != null) {
       return const ProjectOpened();
@@ -396,7 +417,8 @@ class ProjectSession extends ChangeNotifier {
       return notOpened;
     }
     // Asked only for a workspace that opens: a Discard is not spent on a path that is no repository.
-    if (!await _mayLeaveFor(target)) {
+    // The question can wait for long, for a push say: what holds the open back may have come meanwhile.
+    if (!await _mayLeaveFor(target) || !(await mayOpen?.call() ?? true)) {
       return const ProjectSwitchCancelled();
     }
     final ProjectRepo repo;

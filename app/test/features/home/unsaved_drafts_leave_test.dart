@@ -10,6 +10,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/foundation.dart' show AsyncValueGetter;
 import 'package:flutter/services.dart';
@@ -33,12 +34,14 @@ import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/sheet_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart'
     show Change, ConfigScope, ConfigScopeTarget, Operation, RepoDetectResult, RepoHandle, ShowEntry, WorkspaceAddResult;
+import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart' show ZanshinShellPlatform;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_windows.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/recording_shell.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/test_component.dart';
 
@@ -57,6 +60,7 @@ void main() {
   setUp(() {
     windowingWasEnabled = isWindowingEnabled;
     isWindowingEnabled = true;
+    ZanshinShellPlatform.instance = RecordingShell();
   });
 
   tearDown(() => isWindowingEnabled = windowingWasEnabled);
@@ -827,6 +831,45 @@ void main() {
     await project.close();
   });
 
+  testWidgets(
+    'a clone that ends while the project window is key leaves the typed description alone; the question comes '
+    'once the Projects window is key, and Discard opens the clone',
+    (tester) async {
+      final _Project project = await _Project.open(tester, projectsWindow: true);
+      final String url = (await tester.runAsync(_newGitRepository))!;
+      final path = '${_newFolder()}/cloned';
+      project.repos.hold = Completer<void>();
+      await tester.tap(_control('projects-clone').first);
+      await tester.pump();
+      await tester.enterText(_field('projects-clone-url'), url);
+      await tester.enterText(_field('projects-clone-destination'), path);
+      await tester.pump();
+      await tester.tap(_control('projects-clone-submit').first);
+      await _settle(tester, () => project.repos.holding);
+      await project.focus(project.windows.viewIdOf(mainWindowKey)!);
+      await project.describe(project.first, 'typed, not saved');
+
+      project.repos.hold!.complete();
+      await _settle(
+        tester,
+        () => project.session.registry.entry(path) != null || find.text(_one).evaluate().isNotEmpty,
+      );
+      await project.sheetIn();
+      expect(find.text(_one), findsNothing);
+      expect(project.session.registry.entry(path), isNotNull);
+      expect(project.session.current?.path, project.path);
+      expect((project.summary, project.edited), ('typed, not saved', true));
+
+      await project.focus(tester.view.viewId);
+      await _settle(tester, () => find.text(_one).evaluate().isNotEmpty);
+      expect(project.session.current?.path, project.path, reason: 'nothing is switched before the answer');
+      await project.sheetIn();
+      await project.press('Discard description');
+      await _settle(tester, () => project.session.current?.path == path);
+      await project.close();
+    },
+  );
+
   testWidgets('a creation that fails asks nothing about a typed description and keeps it', (tester) async {
     final _Project project = await _Project.open(tester);
     await project.describe(project.first, 'typed, not saved');
@@ -1520,12 +1563,13 @@ class _Project {
 
   /// Opens it; a quit finds the app's windows stacked as [front], front first. With [sheetWindows] a confirmation opens
   /// in a window of its own, as under the app's window root; with [projectsSheet] the view also shows the leave sheet
-  /// the Projects window would show.
+  /// the Projects window would show, with [projectsWindow] the Projects window's content itself.
   static Future<_Project> open(
     WidgetTester tester, {
     List<String> front = const <String>[mainWindowKey],
     bool sheetWindows = false,
     bool projectsSheet = false,
+    bool projectsWindow = false,
   }) async {
     useShellWindow(tester);
     // The test font is too wide for the buttons side by side.
@@ -1560,7 +1604,7 @@ class _Project {
     );
 
     final _Project project = (await tester.runAsync(() => _create(tester, component, repos, remotes)))!;
-    await project.mount(sheetWindows: sheetWindows, projectsSheet: projectsSheet);
+    await project.mount(sheetWindows: sheetWindows, projectsSheet: projectsSheet, projectsWindow: projectsWindow);
     return project;
   }
 
@@ -1593,6 +1637,7 @@ class _Project {
   final FakeRemoteSync remotes;
   final String first;
   final String second;
+  late final Widget _projects = _component.projectsWindowFactory.create();
   ProjectGraphSlots? _slots;
   ProjectScope? _opened;
 
@@ -1616,7 +1661,11 @@ class _Project {
   String get composed => tester.widget<EditableText>(_field('inspector-composer-summary')).controller.text;
 
   /// Opens the project and mounts its window, both changes shown.
-  Future<void> mount({required bool sheetWindows, required bool projectsSheet}) async {
+  Future<void> mount({
+    required bool sheetWindows,
+    required bool projectsSheet,
+    required bool projectsWindow,
+  }) async {
     var opened = false;
     unawaited(_component.session.open(path).then((_) => opened = true));
     await _settle(tester, () => opened);
@@ -1631,6 +1680,11 @@ class _Project {
               alignment: Alignment.topRight,
               child: SizedBox(width: 460, height: 840, child: slots.inspector),
             ),
+            if (projectsWindow)
+              Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: 900, height: 640, child: _projects),
+              ),
           ],
         );
       },
@@ -1855,6 +1909,14 @@ class _Project {
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
+  }
+
+  /// The engine's event for the window of the view [viewId] becoming key.
+  Future<void> focus(int viewId) async {
+    tester.binding.handleViewFocusChanged(
+      ViewFocusEvent(viewId: viewId, state: ViewFocusState.focused, direction: ViewFocusDirection.undefined),
+    );
+    await tester.pump();
   }
 
   /// Presses the sheet's button [label]: the form under it has a Cancel of its own.

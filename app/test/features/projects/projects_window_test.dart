@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
 
+// The windowing API is experimental and only reachable through implementation
+// imports; see https://github.com/flutter/flutter/issues/30701.
+// ignore_for_file: invalid_use_of_internal_member
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse, ViewFocusDirection, ViewFocusEvent, ViewFocusState;
@@ -8,6 +12,7 @@ import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -4822,7 +4827,9 @@ void main() {
       await rig.sheetOut();
 
       rig.repos.cloneGate!.complete();
-      await rig.settle(() => rig.session.current != null);
+      await rig.settle(() => !rig.leave.working);
+      expect(rig.registry.entry(rig.made(_Work.clone)), isNotNull);
+      expect(rig.session.current, isNull, reason: 'nobody comes back to the closed window');
       final ValueGetter<AppExitResponse?> second = rig.quit();
       await tester.pump();
       expect(second(), AppExitResponse.exit);
@@ -4843,7 +4850,9 @@ void main() {
       expect(first(), AppExitResponse.cancel);
 
       rig.repos.creationGate!.complete();
-      await rig.settle(() => rig.session.current != null);
+      await rig.settle(() => !rig.leave.working);
+      expect(rig.registry.entry(rig.made(_Work.creation)), isNotNull);
+      expect(rig.session.current, isNull, reason: 'nobody comes back to the closed window');
       final ValueGetter<AppExitResponse?> second = rig.quit();
       await tester.pump();
       expect(second(), AppExitResponse.exit);
@@ -5143,7 +5152,9 @@ void main() {
         expect(rig.repos.log, isNot(contains('open $path')));
 
         rig.repos.cloneGate!.complete();
-        await rig.settle(() => rig.session.current != null);
+        await rig.settle(() => !rig.leave.working);
+        expect(rig.registry.entry(rig.made(_Work.clone)), isNotNull);
+        expect(rig.session.current, isNull, reason: 'nobody comes back to the closed window');
       });
     }
 
@@ -5989,6 +6000,618 @@ void main() {
         });
       }
     }
+
+    group('what ends while the window is not key', () {
+      /// Has [work] through, which ends as a listing, or (what must not happen) with its project open.
+      Future<void> ends(_Rig rig, _Work work) async {
+        final String? open = rig.session.current?.path;
+        final String made = rig.made(work);
+        rig.through(work);
+        await rig.settle(() => rig.repos.opened.any((repo) => repo.path == made));
+        await rig.settle(() => rig.repos.repoAt(made).closed || rig.session.current?.path != open);
+        await rig.sheetOut();
+      }
+
+      /// The rig of [opened] after [work] ended while another window was key.
+      Future<(_Rig, String, List<LeaveKind>)> endedAway(WidgetTester tester, _Work work) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        await rig.start(work);
+        await rig.focusOther();
+        await ends(rig, work);
+        expect(rig.session.current?.path, open);
+        return (rig, open, asked);
+      }
+
+      void offerPlainFolder(_Rig rig, String name) =>
+          rig.repos.detections['${rig.home}/$name'] = const RepoDetectResult(kind: RepoKind.neither);
+
+      for (final _Work work in _Work.values) {
+        for (final background in <bool>[false, true]) {
+          testWidgets(
+            'a ${work.name} that is through ${background ? 'behind another app' : 'behind another window'} only joins '
+            'the list; its project opens when the user comes back',
+            (tester) async {
+              final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+              await rig.start(work);
+              await (background ? rig.unfocusWindow() : rig.focusOther());
+
+              await ends(rig, work);
+              expect(rig.session.current?.path, open);
+              expect(rig.registry.entry(rig.made(work)), isNotNull);
+              expect(rig.row(work.folder), findsOneWidget, reason: 'the list shows it at once');
+              expect(<Object>[...asked, ...rig.opened, ...rig.windows.activated, ...rig.windows.closed], isEmpty);
+
+              await rig.focusWindow();
+              await rig.settle(() => rig.opened.isNotEmpty);
+              expect(rig.session.current?.path, rig.made(work));
+              await rig.focusOther();
+              await rig.focusWindow();
+              await rig.idle();
+              expect(asked, <LeaveKind>[LeaveKind.switchProject], reason: 'asked once');
+              expect(rig.opened, hasLength(1));
+            },
+          );
+        }
+
+        testWidgets(
+          'a ${work.name} that is through while the window is key opens, also when its question brings another '
+          'window to the front',
+          (tester) async {
+            final (_Rig rig, String open, _) = await opened(tester);
+            final question = Completer<bool>();
+            var asks = 0;
+            rig.windows.addCloseGuard(() {
+              asks++;
+              return question.future;
+            });
+            await rig.start(work);
+            rig.through(work);
+            await rig.settle(() => asks == 1);
+            await rig.focusOther();
+
+            question.complete(true);
+            await rig.settle(() => rig.repos.repoAt(rig.made(work)).closed || rig.session.current?.path != open);
+            expect(rig.session.current?.path, rig.made(work));
+            await rig.sheetOut();
+            await rig.settle(() => rig.opened.isNotEmpty);
+          },
+        );
+      }
+
+      for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
+        testWidgets("a ${work.name} from the leave sheet's Retry that is through behind another window only joins the "
+            'list; its project opens when the user comes back', (tester) async {
+          final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+          await rig.startCreationWithoutOffer(work: work);
+          await rig.focusOther();
+          await ends(rig, work);
+          expect(rig.session.current?.path, open);
+          expect(rig.row(work.folder), findsOneWidget);
+          expect(<Object>[...asked, ...rig.opened, ...rig.windows.closed], isEmpty);
+
+          await rig.focusWindow();
+          await rig.settle(() => rig.opened.isNotEmpty);
+          expect(rig.session.current?.path, rig.made(work));
+          expect(asked, <LeaveKind>[LeaveKind.switchProject]);
+        });
+
+        for (final away in <bool>[false, true]) {
+          testWidgets(
+            "a ${work.name} that is through ${away ? 'behind another app' : "while its offer's window is key"} "
+            "${away ? "after its offer's window was key only joins the list" : 'opens'}",
+            (tester) async {
+              final bool windowingWasEnabled = isWindowingEnabled;
+              isWindowingEnabled = true;
+              addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+              final (_Rig rig, String open, _) = await opened(tester);
+              await rig.windows.create(
+                key: 'confirm-1',
+                title: 'Create?',
+                builder: (_) => const SizedBox.shrink(),
+                dialog: confirmWindowSpec,
+                over: projectsWindowKey,
+              );
+              final int confirmation = rig.windows.viewIdOf('confirm-1')!;
+              expect(confirmation, isNot(tester.view.viewId));
+              await rig.start(work, first: () => rig.focusView(confirmation));
+              if (away) {
+                await rig.focusView(confirmation, state: ViewFocusState.unfocused);
+              }
+              await ends(rig, work);
+              expect(rig.session.current?.path, away ? open : rig.made(work));
+            },
+          );
+        }
+      }
+
+      for (final work in const <_Work>[_Work.creation, _Work.conversion]) {
+        testWidgets('a ${work.name}, then a clone through behind another window: only the clone opens when the user '
+            'comes back', (tester) async {
+          final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+          await rig.startCreationWithoutOffer(work: work);
+          await rig.startClone();
+          await rig.focusOther();
+          await ends(rig, work);
+          await ends(rig, _Work.clone);
+          expect(rig.session.current?.path, open);
+
+          await rig.focusWindow();
+          await rig.settle(() => rig.opened.isNotEmpty);
+          await rig.idle();
+          expect(rig.session.current?.path, rig.made(_Work.clone));
+          expect(rig.repos.log, isNot(contains('open ${rig.made(work)}')));
+          expect(rig.row(work.folder), findsOneWidget);
+          expect(asked, <LeaveKind>[LeaveKind.switchProject]);
+        });
+      }
+
+      testWidgets('a refused question is not asked again: the clone stays listed', (tester) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.startClone();
+        await rig.focusOther();
+        await ends(rig, _Work.clone);
+        expect(rig.sheets(), isEmpty, reason: 'the push is not asked about while another window is key');
+        expect(rig.session.current?.path, open);
+
+        await rig.focusWindow();
+        await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+        await rig.choose('Cancel');
+        await rig.focusOther();
+        await rig.focusWindow();
+        await rig.idle();
+        await rig.sheetIn();
+        expect(rig.sheets(), isEmpty);
+        expect(rig.session.current?.path, open);
+        expect(rig.row('repo'), findsOneWidget);
+        remotes.pushGate!.complete();
+        await rig.settle(() => find.byType(ZsSpinner).evaluate().isEmpty);
+      });
+
+      testWidgets('a running push is asked about when the user comes back; after Wait and Switch the clone opens', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.startClone();
+        await rig.focusOther();
+        await ends(rig, _Work.clone);
+        expect(rig.sheets(), isEmpty);
+        expect(rig.session.current?.path, open);
+        expect(rig.row('repo'), findsOneWidget);
+
+        await rig.focusWindow();
+        await rig.settle(() => find.text('Switch while the push runs?').evaluate().isNotEmpty);
+        await rig.choose('Wait and Switch');
+        remotes.pushGate!.complete();
+        await rig.settle(() => rig.opened.isNotEmpty);
+        expect(rig.session.current?.path, rig.made(_Work.clone));
+        await rig.sheetOut();
+      });
+
+      testWidgets('an open that fails when the user comes back shows its dialog', (tester) async {
+        final (_Rig rig, String open, _) = await endedAway(tester, _Work.clone);
+        rig.repos.openFailures[rig.made(_Work.clone)] = const ZanshinFfiException('jj.io_error', 'Permission denied');
+        await rig.focusWindow();
+        await rig.settle(() => rig.failure.evaluate().isNotEmpty);
+        expect(rig.failureText(), <String>['Could not open repo', 'Permission denied']);
+        await rig.pressFailure('OK');
+        await rig.idle();
+        expect(rig.failure, findsNothing);
+        expect(rig.session.current?.path, open);
+      });
+
+      for (final underWay in <bool>[false, true]) {
+        testWidgets(
+          'another project ${underWay ? 'on its way' : 'opened'} when the user comes back stays: the clone is '
+          'only listed',
+          (tester) async {
+            final (_Rig rig, _, List<LeaveKind> asked) = await endedAway(tester, _Work.clone);
+            final Completer<void> gate = rig.repos.openGate = Completer<void>();
+            unawaited(openRecentProject(rig.session, rig.actions, rig.top));
+            await rig.settle(() => rig.repos.log.contains('open ${rig.top}'));
+            if (underWay) {
+              await rig.focusWindow();
+            }
+            gate.complete();
+            await rig.settle(() => rig.session.current?.path == rig.top);
+            await rig.focusWindow();
+            await rig.idle(unopened: rig.made(_Work.clone));
+            expect(rig.session.current?.path, rig.top);
+            expect(rig.registry.entry(rig.made(_Work.clone)), isNotNull);
+            expect(asked, <LeaveKind>[LeaveKind.switchProject], reason: 'asked for top alone');
+          },
+        );
+      }
+
+      testWidgets('a repaired project that a save opened stays when the user comes back; the clone is only listed', (
+        tester,
+      ) async {
+        const file = '/c/repos/top/config.toml';
+        final rig = _Rig(tester);
+        await rig.pump();
+        rig.session.startRepair((path: rig.top, file: file, group: null, index: null, opens: true));
+        await rig.startClone();
+        await rig.focusOther();
+        await ends(rig, _Work.clone);
+        expect(rig.session.current, isNull);
+
+        unawaited(rig.session.configFileSaved(file));
+        await rig.settle(() => rig.opened.isNotEmpty);
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, rig.top);
+        expect(rig.row('repo'), findsOneWidget);
+      });
+
+      testWidgets('a clone removed from the list before the user comes back does not open', (tester) async {
+        final (_Rig rig, String open, _) = await endedAway(tester, _Work.clone);
+        unawaited(rig.registry.remove(rig.made(_Work.clone)));
+        await rig.settle(() => rig.registry.entry(rig.made(_Work.clone)) == null);
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, open);
+        expect(rig.registry.entry(rig.made(_Work.clone)), isNull);
+      });
+
+      testWidgets('a failure that waits when the user comes back shows; the clone is only listed, also after OK', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await endedAway(tester, _Work.clone);
+        rig.session.reportFailedOpen(rig.top, const ProjectOpenFailed('jj.jj_lib_error', 'the store is broken'));
+        await rig.sheetIn();
+        expect(rig.failure, findsNothing);
+
+        await rig.focusWindow();
+        await rig.sheetIn();
+        expect(rig.failureText(), <String>['Could not open top', 'the store is broken']);
+        await rig.pressFailure('OK');
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.failure, findsNothing);
+        expect(rig.session.current?.path, open);
+        expect(rig.row('repo'), findsOneWidget);
+        expect(asked, isEmpty);
+      });
+
+      testWidgets('behind an offer the clone waits; it opens once the offer is cancelled', (tester) async {
+        final (_Rig rig, String open, _) = await endedAway(tester, _Work.clone);
+        offerPlainFolder(rig, 'other');
+        unawaited(openRecentProject(rig.session, rig.actions, '${rig.home}/other'));
+        await rig.settle(() => find.byType(ZsConfirmDialog).evaluate().isNotEmpty);
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, open);
+
+        await rig.sheetIn();
+        await rig.pressOffer('Cancel');
+        await rig.sheetOut();
+        await rig.settle(() => rig.opened.isNotEmpty);
+        expect(rig.session.current?.path, rig.made(_Work.clone));
+      });
+
+      testWidgets('behind the question about a list edit the clone waits; it opens once that is cancelled', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        await rig.startClone();
+        await rig.askRemove(5);
+        await rig.focusOther();
+        await ends(rig, _Work.clone);
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, open);
+
+        await rig.answer('Cancel');
+        await rig.settle(() => rig.opened.isNotEmpty);
+        expect(rig.session.current?.path, rig.made(_Work.clone));
+      });
+
+      testWidgets('while an added folder is checked the creation waits; it opens once the offer about that folder is '
+          'cancelled', (tester) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        await rig.startCreationWithoutOffer();
+        // A running clone has the folder checked before it opens.
+        await rig.startClone();
+        await rig.focusOther();
+        await ends(rig, _Work.creation);
+        offerPlainFolder(rig, 'other');
+        final Completer<void> check = rig.repos.detectGate = Completer<void>();
+        // A drop from the Finder leaves the window behind it.
+        await rig.add('${rig.home}/other', drop: true);
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.creation));
+        // The fake's gate holds every detect, so it is the first trace of the open here.
+        expect(rig.repos.log.last, 'detect ${rig.home}/other');
+
+        check.complete();
+        await rig.settle(() => find.byType(ZsConfirmDialog).evaluate().isNotEmpty);
+        await rig.sheetIn();
+        await rig.pressOffer('Cancel');
+        await rig.sheetOut();
+        await rig.settle(() => rig.session.current?.path != open);
+        expect(rig.session.current?.path, rig.made(_Work.creation));
+      });
+
+      testWidgets('under the leave sheet on the window the creation waits; it opens once the sheet is gone', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, _) = await opened(tester);
+        await rig.startCreationWithoutOffer();
+        await rig.startClone();
+        await rig.focusOther();
+        await ends(rig, _Work.creation);
+        rig.redButton();
+        await rig.sheetIn();
+        expect(rig.sheets(), <String>['leave-sheet']);
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.creation));
+        expect(rig.session.current?.path, open);
+
+        await rig.choose('Cancel');
+        await rig.settle(() => rig.session.current?.path != open);
+        expect(rig.session.current?.path, rig.made(_Work.creation));
+      });
+
+      testWidgets('while the close of the open project waits the clone waits; it opens once that project is closed', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.startClone();
+        await rig.focusOther();
+        await ends(rig, _Work.clone);
+        expect(rig.session.current?.path, open);
+        // The project window's red button.
+        unawaited(
+          rig.windows.mayClose().then((closes) async {
+            if (closes) {
+              await rig.session.closeProject();
+            }
+          }),
+        );
+        await rig.sheetIn();
+        await rig.choose('Wait and Close');
+        await rig.focusWindow();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, open);
+
+        remotes.pushGate!.complete();
+        await rig.settle(() => rig.opened.isNotEmpty);
+        expect(rig.session.current?.path, rig.made(_Work.clone));
+        expect(asked, <LeaveKind>[LeaveKind.close], reason: 'the close asked already');
+        await rig.sheetOut();
+      });
+
+      testWidgets('a window that is key only for a moment opens nothing; the clone waits for the next return', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, _) = await endedAway(tester, _Work.clone);
+        // A reading of the open project holds the turn of the clone's open until the user is away again.
+        final Completer<void> reading = rig.repos.readGate = Completer<void>();
+        rig.session.refresh();
+        await rig.focusWindow();
+        await rig.focusOther();
+        reading.complete();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, open);
+
+        await rig.focusWindow();
+        await rig.settle(() => rig.opened.isNotEmpty);
+        expect(rig.session.current?.path, rig.made(_Work.clone));
+      });
+
+      testWidgets('closing the window while the open of the clone waits its turn opens nothing', (tester) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await endedAway(tester, _Work.clone);
+        final Completer<void> reading = rig.repos.readGate = Completer<void>();
+        rig.session.refresh();
+        await rig.focusWindow();
+        await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.leave, child: const SizedBox.expand())));
+        reading.complete();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, open);
+        expect(rig.registry.entry(rig.made(_Work.clone)), isNotNull);
+        expect(asked, isEmpty);
+      });
+
+      testWidgets('a clone stays listed when the folder picker opens while the question about the switch waits', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, _) = await opened(tester, mainHost: false);
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.startClone();
+        await rig.focusOther();
+        await ends(rig, _Work.clone);
+        await rig.focusWindow();
+        await rig.settle(() => rig.leave.shown);
+        expect((rig.leave.kind, rig.leave.window), (LeaveKind.switchProject, mainWindowKey));
+        rig.leave.wait();
+
+        final Completer<void> picker = rig.env.pickerGate = Completer<void>();
+        await tester.tap(rig.id('projects-add-directory'));
+        await tester.pump();
+        remotes.pushGate!.complete();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        picker.complete();
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current?.path, open);
+        expect(rig.row('repo'), findsOneWidget);
+        expect(<Object>[...rig.opened, ...rig.windows.closed], isEmpty);
+      });
+
+      testWidgets('a close of the open project that shares the question about the switch closes it; the clone stays '
+          'listed', (tester) async {
+        final (_Rig rig, _, _) = await endedAway(tester, _Work.clone);
+        final question = Completer<bool>();
+        var asks = 0;
+        rig.windows.addCloseGuard(() {
+          asks++;
+          return question.future;
+        });
+        await rig.focusWindow();
+        await rig.settle(() => asks == 1);
+        unawaited(
+          rig.windows.mayClose().then((closes) async {
+            if (closes) {
+              await rig.session.closeProject();
+            }
+          }),
+        );
+        await rig.settle(() => asks == 2);
+
+        question.complete(true);
+        await rig.idle(unopened: rig.made(_Work.clone));
+        expect(rig.session.current, isNull);
+        expect(rig.registry.entry(rig.made(_Work.clone)), isNotNull);
+        expect(rig.opened, isEmpty);
+      });
+
+      for (final older in <bool>[false, true]) {
+        testWidgets(
+          'a clone that is through behind an offer stays listed after the offer is cancelled'
+          '${older ? ', and so does the creation through before it' : ''}',
+          (tester) async {
+            final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+            if (older) {
+              await rig.startCreationWithoutOffer();
+            }
+            await rig.startClone();
+            await rig.focusOther();
+            if (older) {
+              await ends(rig, _Work.creation);
+            }
+            offerPlainFolder(rig, 'other');
+            unawaited(openRecentProject(rig.session, rig.actions, '${rig.home}/other'));
+            await rig.settle(() => find.byType(ZsConfirmDialog).evaluate().isNotEmpty);
+            await ends(rig, _Work.clone);
+
+            await rig.focusWindow();
+            await rig.sheetIn();
+            await rig.pressOffer('Cancel');
+            await rig.sheetOut();
+            await rig.idle(unopened: rig.made(_Work.clone));
+            expect(rig.repos.log, isNot(contains('open ${rig.made(_Work.creation)}')));
+            expect(rig.session.current?.path, open);
+            expect(rig.row('repo'), findsOneWidget);
+            expect(asked, isEmpty);
+          },
+        );
+      }
+
+      testWidgets('a clone that is through while a dialog of the project window is key only joins the list', (
+        tester,
+      ) async {
+        final bool windowingWasEnabled = isWindowingEnabled;
+        isWindowingEnabled = true;
+        addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        for (final (String key, String owner) in const <(String, String)>[
+          ('confirm-1', projectsWindowKey),
+          ('confirm-2', mainWindowKey),
+        ]) {
+          await rig.windows.create(
+            key: key,
+            title: key,
+            builder: (_) => const SizedBox.shrink(),
+            dialog: confirmWindowSpec,
+            over: owner,
+          );
+        }
+        await rig.startClone();
+        await rig.focusView(rig.windows.viewIdOf('confirm-1')!);
+        await rig.focusView(rig.windows.viewIdOf('confirm-2')!);
+        await ends(rig, _Work.clone);
+        expect(rig.session.current?.path, open);
+        expect(rig.row('repo'), findsOneWidget);
+        expect(asked, isEmpty);
+      });
+
+      testWidgets('a clone that is still being listed when the user comes back opens once it is listed', (
+        tester,
+      ) async {
+        final (_Rig rig, String open, List<LeaveKind> asked) = await opened(tester);
+        await rig.startClone();
+        await rig.focusOther();
+        var back = false;
+        void comeBack() {
+          if (!back && rig.registry.entry(rig.made(_Work.clone)) != null) {
+            back = true;
+            expect(rig.session.current?.path, open);
+            expect(asked, isEmpty);
+            tester.binding.handleViewFocusChanged(
+              ViewFocusEvent(
+                viewId: tester.view.viewId,
+                state: ViewFocusState.focused,
+                direction: ViewFocusDirection.undefined,
+              ),
+            );
+          }
+        }
+
+        rig.registry.addListener(comeBack);
+        addTearDown(() => rig.registry.removeListener(comeBack));
+        rig.through(_Work.clone);
+        await rig.settle(() => rig.opened.isNotEmpty);
+        expect(back, isTrue);
+        expect(rig.session.current?.path, rig.made(_Work.clone));
+        expect(asked, <LeaveKind>[LeaveKind.switchProject]);
+      });
+
+      testWidgets('a clone that fails shows its dialog once the user comes back', (tester) async {
+        final (_Rig rig, _, _) = await opened(tester);
+        rig.repos.creationFailures[rig.made(_Work.clone)] = const ZanshinFfiException('jj.network_error', 'no route');
+        await rig.startClone();
+        await rig.focusOther();
+        rig.through(_Work.clone);
+        await rig.settle(() => !rig.leave.working);
+        await rig.sheetIn();
+        expect(rig.failure, findsNothing);
+
+        await rig.focusWindow();
+        await rig.sheetIn();
+        expect(rig.failureText(), <String>['Clone failed', 'no route']);
+      });
+
+      testWidgets('a failure that the leave sheet releases shows its dialog once the user comes back', (tester) async {
+        final (_Rig rig, _, _) = await opened(tester);
+        rig.repos.creationFailures[rig.made(_Work.clone)] = const ZanshinFfiException('jj.network_error', 'no route');
+        final FakeRemoteSync remotes = await rig.holdPush();
+        await rig.startClone();
+        final ValueGetter<AppExitResponse?> answer = rig.quit();
+        await rig.choose('Wait and Quit');
+        await rig.focusOther();
+        rig.through(_Work.clone);
+        await rig.settle(() => !rig.leave.working);
+        await rig.choose('Cancel');
+        expect(answer(), AppExitResponse.cancel);
+        await rig.sheetIn();
+        expect(rig.failure, findsNothing);
+
+        await rig.focusWindow();
+        await rig.sheetIn();
+        expect(rig.failureText(), <String>['Clone failed', 'no route']);
+        remotes.pushGate!.complete();
+        await rig.settle(() => !rig.leave.shown);
+        await rig.pressFailure('OK');
+      });
+
+      testWidgets('a project that still does not open after a save in Settings shows its dialog once the user comes '
+          'back', (tester) async {
+        const file = '/c/repos/top/config.toml';
+        final rig = _Rig(tester);
+        await rig.pump();
+        rig.repos.openFailures[rig.top] = _brokenFile(file);
+        rig.session.startRepair((path: rig.top, file: file, group: null, index: null, opens: true));
+        await rig.focusOther();
+        await tester.runAsync(() => rig.session.configFileSaved(file));
+        await rig.sheetIn();
+        expect(rig.failure, findsNothing);
+
+        await rig.focusWindow();
+        await rig.sheetIn();
+        expect(rig.failureText().first, 'Could not open top');
+      });
+    });
   });
 
   testWidgets('a minute later an idle window shows the new "last opened" times', (tester) async {
@@ -6322,6 +6945,18 @@ class _Rig {
     await tester.pump();
   }
 
+  /// Gives what should not come the time to come; the project at [unopened] has not begun to open then.
+  Future<void> idle({String? unopened}) async {
+    for (var turn = 0; turn < 10; turn++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(Duration.zero);
+    }
+    if (unopened != null) {
+      // The log, not the session: the settings writes of an open can outlast the turns above.
+      expect(repos.log, isNot(contains('open $unopened')));
+    }
+  }
+
   /// The sheet's entrance and exit.
   Future<void> sheetIn() async {
     await tester.pump();
@@ -6522,17 +7157,17 @@ class _Rig {
   }
 
   /// The engine's event for this window becoming the key window.
-  Future<void> focusWindow() => _focusView(tester.view.viewId);
+  Future<void> focusWindow() => focusView(tester.view.viewId);
 
   /// The engine's event for another window (Settings, the project window) becoming the key window.
-  Future<void> focusOther() => _focusView(tester.view.viewId + 1);
+  Future<void> focusOther() => focusView(tester.view.viewId + 1);
 
   /// The engine's event for this window resigning key with no other window of the app taking it (another app came in
   /// front, or the window that was to come in front never did).
-  Future<void> unfocusWindow() => _focusView(tester.view.viewId, state: ViewFocusState.unfocused);
+  Future<void> unfocusWindow() => focusView(tester.view.viewId, state: ViewFocusState.unfocused);
 
   /// The engine's event for another window resigning key.
-  Future<void> unfocusOther() => _focusView(tester.view.viewId + 1, state: ViewFocusState.unfocused);
+  Future<void> unfocusOther() => focusView(tester.view.viewId + 1, state: ViewFocusState.unfocused);
 
   /// What follows Open config file: this window is key as the dialog's window closes, then Settings, then the user
   /// comes back to this window.
@@ -6641,7 +7276,8 @@ class _Rig {
     return remotes;
   }
 
-  Future<void> _focusView(int viewId, {ViewFocusState state = ViewFocusState.focused}) async {
+  /// The engine's event for the window of the view [viewId] becoming key, or resigning it.
+  Future<void> focusView(int viewId, {ViewFocusState state = ViewFocusState.focused}) async {
     tester.binding.handleViewFocusChanged(
       ViewFocusEvent(viewId: viewId, state: state, direction: ViewFocusDirection.undefined),
     );

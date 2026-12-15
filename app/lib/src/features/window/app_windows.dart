@@ -239,7 +239,7 @@ class AppWindows {
       constraints: zoomed,
       specConstraints: spec,
       dialog: dialog,
-      over: over == null ? null : controllerOf(over),
+      over: over,
     );
     _creating[key] = (future: creating, keepsAppAlive: dialog?.keepsAppAlive ?? true);
     try {
@@ -316,6 +316,9 @@ class AppWindows {
     }
     return null;
   }
+
+  /// The key of the window that the open dialog window [key] was created over, or null.
+  String? ownerOf(String key) => _open[key]?.owner;
 
   /// Destroys the window [key] (it unregisters itself); nothing when it is not open.
   void close(String key) => controllerOf(key)?.destroy();
@@ -464,7 +467,7 @@ class AppWindows {
     required BoxConstraints constraints,
     required BoxConstraints specConstraints,
     required DialogWindowSpec? dialog,
-    required BaseWindowController? over,
+    required String? over,
   }) async {
     final lifecycle = AppWindowLifecycle._(this, key);
     final BaseWindowController controller = await createController(
@@ -476,7 +479,7 @@ class AppWindows {
         size: size,
         dialog: dialog,
         zoom: _zoom,
-        over: over,
+        over: over == null ? null : controllerOf(over),
       ),
     );
     final entry = WindowEntry(controller: controller, builder: builder);
@@ -486,6 +489,7 @@ class AppWindows {
       keepsAppAlive: dialog?.keepsAppAlive ?? true,
       constraints: specConstraints,
       contentSized: size == null,
+      owner: over,
     );
     return entry;
   }
@@ -855,8 +859,15 @@ int? _handleOf(BaseWindowController? controller) => switch (controller) {
 };
 
 /// A window this instance keys: its `entry`, whether it keeps the process running, its spec `constraints` at Actual
-/// Size and whether it is sized to its content (which scales its own minimum, Story 11.20).
-typedef _OpenWindow = ({WindowEntry entry, bool keepsAppAlive, BoxConstraints constraints, bool contentSized});
+/// Size, whether it is sized to its content (which scales its own minimum), and the key of its `owner`, the window a
+/// dialog was created over.
+typedef _OpenWindow = ({
+  WindowEntry entry,
+  bool keepsAppAlive,
+  BoxConstraints constraints,
+  bool contentSized,
+  String? owner,
+});
 
 /// A window's lifecycle for [AppWindows]: a close request goes to the key's close handler (none: the window is
 /// destroyed), and a destroyed window unregisters, once.

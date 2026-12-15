@@ -930,6 +930,10 @@ void main() {
       'over': 1,
     });
     expect(factory.requests.first.over, isNull, reason: 'a window over nothing names none');
+    expect(windows.ownerOf('confirm-1'), mainWindowKey);
+    expect(windows.ownerOf(mainWindowKey), isNull, reason: 'it has no owner');
+    windows.close('confirm-1');
+    expect(windows.ownerOf('confirm-1'), isNull, reason: 'it is not open');
   });
 
   testWidgets('raise brings a minimised window back and to the front; a window that is not open is left alone', (

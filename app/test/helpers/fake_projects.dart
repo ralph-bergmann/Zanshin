@@ -170,6 +170,8 @@ class FakeProjectRepos implements ProjectRepos {
     if (failure != null) {
       throw failure;
     }
+    // The folder holds a jj workspace now, whatever it was before.
+    detections.remove(path);
     final repo = FakeProjectRepo._(this, path);
     opened.add(repo);
     return ProjectCreation(

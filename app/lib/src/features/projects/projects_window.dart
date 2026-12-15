@@ -100,10 +100,13 @@ final _log = Logger('zanshin.projects');
 /// offer's confirm asks. A clone or creation that ends during the check, behind another folder's offer, the folder
 /// picker or a failure is only listed too, as is one that ends while a quit or the close of the open project waits. Any
 /// other that succeeds switches to its project, and only then, once, the questions about leaving the open project come;
-/// when one is refused, or one of those cases came up while they showed, the new project is only listed. The clone form
-/// closes after every clone that succeeded, opened or only listed, and stays filled after any other. A question about
-/// leaving the open project while a push or fetch runs takes the place of a close sheet that waits, which comes back
-/// after the answer.
+/// when one is refused, or one of those cases came up while they showed, the new project is only listed. One that ends
+/// while neither this window nor one of its own dialogs is key waits in the list, as those questions would interrupt the
+/// user elsewhere: the last such project opens once this window is key again and nothing stands on it. It stays only
+/// listed when another project opened by then, when a failure waits, or when this window closed. The clone form closes
+/// after every clone that succeeded, opened or only listed, and stays filled after any other. A question about leaving
+/// the open project while a push or fetch runs takes the place of a close sheet that waits, which comes back after the
+/// answer.
 ///
 /// An open reaches [onOpened] after the last failure's dialog and the last offer, unless its project is closed again by
 /// then (the app's window coordinator closes the `projects` dialog window there). An open does not reach it when another
@@ -379,6 +382,14 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// Whether the window is the key window; before the first focus event every window counts as key.
   var _key = true;
 
+  /// The view of this window's own confirmation while that is the key window: in the app each one is a window of its
+  /// own, over this one.
+  int? _confirmationView;
+
+  /// The clone or creation that ended last while the user was away from this window, which only joined the list, and its
+  /// project's path once that is listed. It opens when the user comes back ([_openMadeAway]).
+  ({ProjectsOperation operation, String? path})? _madeAway;
+
   /// Whether Open config file left failures waiting: their dialogs wait until another window took the keyboard, as this
   /// window is key for a moment when the dialog's window closes, before Settings comes in front.
   var _awayForFile = false;
@@ -636,6 +647,9 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   @override
   void dispose() {
     _disposed = true;
+    // A clone or creation that ends from now on is only listed: the user closed its window.
+    _key = false;
+    _confirmationView = null;
     WidgetsBinding.instance.removeObserver(this);
     _work.removeListener(_showNextFailure);
     _unlisten(_session);
@@ -661,9 +675,16 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   }
 
   /// A focused view is the key window; another view's unfocus says nothing about this one. A waiting failure's dialog
-  /// shows once this window is key. Leaving it — for another window or another app — ends the wait of Open config file.
+  /// shows once this window is key, or else the project made while the user was away opens. Leaving it — for another
+  /// window or another app — ends the wait of Open config file.
   @override
   void didChangeViewFocus(ViewFocusEvent event) {
+    if (event.state == ViewFocusState.focused) {
+      final String? key = _windows.keyOfView(event.viewId);
+      _confirmationView = key != null && _windows.ownerOf(key) == projectsWindowKey ? event.viewId : null;
+    } else if (event.viewId == _confirmationView) {
+      _confirmationView = null;
+    }
     if (event.state == ViewFocusState.focused && event.viewId != _view) {
       _key = false;
       _awayForFile = false;
@@ -799,7 +820,9 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
 
   /// The open project changed: the identity is read for it, and it is selected while nothing is (the initial selection
   /// is the open project, also when it opens after the content showed; Claude's proposal). With none open any more, an
-  /// open that waits is not reported: the app would bring up a project window without a project.
+  /// open that waits is not reported: the app would bring up a project window without a project. Another project that
+  /// opened was the user's choice, so the one made while they were away stays listed; a close that held that one back is
+  /// through once none is open.
   void _sessionChanged() {
     if (_session.repo == null) {
       _waitingOpen = null;
@@ -808,10 +831,16 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
     if (root != _identityRoot) {
       unawaited(_readIdentity(root));
       _dropFailedOpens(root);
+      if (root != null) {
+        _madeAway = null;
+      }
     }
     if (root != null && _selected == null) {
       _selected = 'project:$root';
       notifyListeners();
+    }
+    if (_session.repo == null) {
+      _openMadeAway();
     }
   }
 
@@ -852,7 +881,8 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// keyboard, so it shows when the user comes back. A failure the user knows from the leave sheet has no dialog, except
   /// for the config file it leads to, and that only while they have not answered it there; it counts as left while that
   /// sheet asks about it. With no failure and no offer left, a waiting open ends the window, unless another clone or
-  /// creation runs by then, or the user chose Keep Open after such a failure.
+  /// creation runs by then, or the user chose Keep Open after such a failure; with none of those, the project made while
+  /// the user was away opens ([_openMadeAway]). A failure that waits when they are back keeps that project listed.
   void _showNextFailure() {
     if (_failures.any(_keptOpen)) {
       _waitingOpen = null;
@@ -867,9 +897,14 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
         if (!_work.workingBesides(operation)) {
           // Last: the window may close here.
           _opens.report(opened);
+          return;
         }
       }
+      _openMadeAway();
       return;
+    }
+    if (_key) {
+      _madeAway = null;
     }
     final ProjectsOperation? operation = _failures.first.operation;
     if (!_key ||
@@ -1147,6 +1182,11 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
           _dropFailuresOfMade(added);
         }
         notifyListeners();
+        if (operation != null && identical(_madeAway?.operation, operation)) {
+          _madeAway = (operation: operation, path: added);
+          // The user may be back already.
+          _openMadeAway();
+        }
         return true;
       case ProjectNotARepo(kind: RepoKind.pathNotFound):
         _note(_strings.projectsPathMissing(path), const <String?>[], path: path, made: made, operation: operation);
@@ -1331,7 +1371,7 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
     String path,
     ProjectsPlacement placement,
   ) {
-    bool opens() => _mayOpenMade(creation);
+    final ValueGetter<bool> opens = _opensMade(creation);
     return kind == _OfferKind.convert
         ? _session.convert(path, group: placement.group, index: placement.index, opens: opens)
         : _session.initRepo(path, group: placement.group, index: placement.index, opens: opens);
@@ -1346,6 +1386,69 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
     final bool closing = _work.closesProject && _session.current != null;
     // Behind a failure the user has not answered yet, the project would switch unnoticed.
     return !_work.opening && !adding && !closing && _failures.isEmpty;
+  }
+
+  /// What the session asks before the project that [operation] makes opens: [_mayOpenMade], and at first whether the
+  /// user is in this window. Else they work elsewhere, where its questions would interrupt them: it is only listed and
+  /// opens when they come back. The session asks again after its questions, whose own windows took the key from this one.
+  ValueGetter<bool> _opensMade(ProjectsOperation operation) {
+    var asked = false;
+    return () {
+      if (!asked) {
+        // Only the last one to end opens on the return, also when that one is only listed.
+        _madeAway = null;
+      }
+      if (!_mayOpenMade(operation)) {
+        return false;
+      }
+      if (!asked && !_key && _confirmationView == null) {
+        _madeAway = (operation: operation, path: null);
+        return false;
+      }
+      return asked = true;
+    };
+  }
+
+  /// Opens the project made while the user was away ([_madeAway]), once they are back and nothing else stands on this
+  /// window. The open asks again in its turn, as the user may have chosen another project, or left the window, until
+  /// then; and after its questions, as [_opensMade] does.
+  void _openMadeAway() {
+    final ({ProjectsOperation operation, String? path})? made = _madeAway;
+    if (made == null) {
+      return;
+    }
+    final (:ProjectsOperation operation, :String? path) = made;
+    bool mayOpen() =>
+        _key &&
+        identical(_madeAway?.operation, operation) &&
+        _question == null &&
+        !_work.onProjectsWindow &&
+        _mayOpenMade(operation);
+    if (path == null || !mayOpen()) {
+      return;
+    }
+    final ProjectEntry? entry = _registry.entry(path);
+    if (entry == null) {
+      _madeAway = null;
+      return;
+    }
+    var asked = false;
+    unawaited(
+      _openListed(
+        entry,
+        opens: () {
+          if (asked) {
+            // The questions about leaving the open project took the key from this window.
+            return _mayOpenMade(operation);
+          }
+          if (!mayOpen()) {
+            return false;
+          }
+          _madeAway = null;
+          return asked = true;
+        },
+      ),
+    );
   }
 
   /// The leave sheet's operation for the creation [kind] of [path] at [placement]: no Stop; its Retry creates again.
@@ -1416,10 +1519,14 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   }
 
   Future<void> _openEntry(ProjectEntry entry) async {
-    if (!await _work.askProjectsOpen()) {
-      return;
+    if (await _work.askProjectsOpen()) {
+      await _openListed(entry);
     }
-    final ProjectOpenOutcome outcome = await _session.open(entry.path);
+  }
+
+  /// Opens the listed project [entry], unless [opens] answers false in its turn.
+  Future<void> _openListed(ProjectEntry entry, {ValueGetter<bool>? opens}) async {
+    final ProjectOpenOutcome outcome = await _session.open(entry.path, opens: opens);
     if (!_disposed) {
       await _handle(outcome, entry.path, (group: entry.group, index: null));
     }
@@ -1583,7 +1690,7 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
       destination: destination,
       group: group,
       ticket: ticket,
-      opens: () => _mayOpenMade(operation),
+      opens: _opensMade(operation),
     );
     if (_disposed) {
       _endWork(operation, outcome, _OfferKind.clone);
