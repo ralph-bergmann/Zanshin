@@ -438,3 +438,7 @@ Ralph asked what a user sees when the graph cannot be loaded, whether it helps a
 - **Another failure** shows the same card with the title "The graph could not be loaded", jj's message and "Retry" alone.
 - **The old graph** stays behind the card, dimmed, and takes no input.
 → Design system: waits for Story 14.52 — the card as a pattern of existing parts, and the readme's words on failures.
+
+### #46 · 2026-12-15 · The name in Settings' scope line is semibold
+Ralph read "For gitonly only" twice before he saw that `gitonly` is a project. The name now stands out: "For **Zanshin** on this Mac", "For **myapp** only", and the same in the Config file page's sentence, 600 in `--text` (`windows.jsx`, `settings.jsx`, `config-file.jsx`, `settings.css` `.gset-scope b`).
+→ Design system: nothing to do, it had the change first (readme, Sync entry of 2026-12-15).

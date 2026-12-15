@@ -35,6 +35,7 @@
 .gset-mark{display:grid;border-radius:4px;overflow:hidden}
 .gset-x{position:absolute;right:14px;top:16px;width:28px;height:28px;border-radius:8px}
 .gset-scope{padding:10px 28px 14px;text-align:center;font-size:12px;line-height:1.5;color:var(--text-dim);text-wrap:pretty}
+.gset-scope b,.gimp-intro p b{font-weight:600;color:var(--text)}
 .gset-scope code{font:11.5px var(--font-mono);color:var(--text-muted)}
 .gset-bd{overflow-x:hidden;display:flex;flex-direction:column;gap:18px;min-height:0;overflow:auto;padding:2px 24px 18px}
 .gset-grp h3{padding:0 4px 7px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim)}

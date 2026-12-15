@@ -142,7 +142,7 @@ function ConfigFilePage({ scope, project, path, back, onBack, guard }) {
         <h2>Config file</h2>
         <p>{scope === "user"
           ? <>jj’s settings for every repository on this Mac, as TOML. The rows in General write here too.</>
-          : <>jj’s settings for {project ? project.name : "this project"} only. They win over your user file.</>}</p>
+          : <>jj’s settings for <b>{project ? project.name : "this project"}</b> only. They win over your user file.</>}</p>
       </div>
       <div className={"gcfg" + (errNow ? " has-err" : "")}>
         <div className="gcfg-bar">

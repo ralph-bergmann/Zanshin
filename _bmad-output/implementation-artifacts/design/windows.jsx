@@ -123,8 +123,8 @@ function SettingsWin({ tab, setTab, page, setPage, project, t, setTweak, active,
       header={tabs} geo={geo} setGeo={setGeo} z={z} resizable minW={620} minH={420} maxH={geo.h ? undefined : Math.min(740, vh() - geo.y - EDGE)} onActivate={onActivate} className="zsw">
       <div className="gset-scope">
         {shown === "general"
-          ? <>For Zanshin on this Mac · jj settings go to <code>{path}</code>{edit}</>
-          : <>For {project.name} only · <code>{path}</code>{edit}</>}
+          ? <>For <b>Zanshin</b> on this Mac · jj settings go to <code>{path}</code>{edit}</>
+          : <>For <b>{project.name}</b> only · <code>{path}</code>{edit}</>}
       </div>
       <div className={"gset-bd" + (sub === "config" ? " is-fill" : "")}>{sub === "config"
         ? <window.ConfigFilePage key={shown} scope={shown === "general" ? "user" : "repo"} project={project} path={path} back={shown === "general" ? "General" : project.name} onBack={leave(() => setPage(null))} guard={guard}/>

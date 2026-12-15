@@ -157,8 +157,8 @@ function SettingsWindow({ tab, setTab, onClose, t, setTweak, project }) {
         </header>
         <div className="gset-scope">
           {tab === "general"
-            ? <>For Zanshin on this Mac · jj settings go to <code>~/.config/jj/config.toml</code></>
-            : <>For {name} only{project && project.path ? <> · <code>{project.path}/.jj/repo/config.toml</code></> : null}</>}
+            ? <>For <b>Zanshin</b> on this Mac · jj settings go to <code>~/.config/jj/config.toml</code></>
+            : <>For <b>{name}</b> only{project && project.path ? <> · <code>{project.path}/.jj/repo/config.toml</code></> : null}</>}
         </div>
         <div className="gset-bd">{tab === "general" ? <GeneralPane t={t} setTweak={setTweak}/> : <ProjectPane project={project}/>}</div>
         <footer className="gset-ft">How the graph looks lives with the graph: <b>View options</b> in the toolbar.</footer>
