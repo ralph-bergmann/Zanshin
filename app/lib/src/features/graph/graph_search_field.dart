@@ -172,6 +172,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
 /// last handed in, for its listeners and the shortcut, and notifies where the field used to rebuild.
 class _SearchFieldController extends ChangeNotifier {
   final _text = ZsTextEditingController();
+  final _undo = UndoHistoryController();
   final _focus = FocusNode(debugLabel: 'Graph search');
   final _list = ZsFieldListController();
   final _portal = OverlayPortalController();
@@ -318,6 +319,7 @@ class _SearchFieldController extends ChangeNotifier {
     _hold?.release();
     _focus.dispose();
     _text.dispose();
+    _undo.dispose();
     _list.dispose();
     _scroll.dispose();
     editRequests.dispose();
@@ -786,6 +788,9 @@ class _SearchFieldController extends ChangeNotifier {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (zsTextMenuKey(event) case final KeyEventResult result) {
+      return result;
+    }
     // An input method's composition owns its keys (Enter commits the candidate).
     final TextEditingValue value = _text.value;
     if (event is KeyUpEvent || (value.isComposingRangeValid && !value.composing.isCollapsed)) {
@@ -1029,23 +1034,36 @@ class _SearchInput extends StatelessWidget {
                     ? inputMedium
                     : inputStyle.copyWith(color: ZsTextRung.of(colors, hovered: field._hovered && !inactive).dim),
               ),
-            Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: field._text,
-                focusNode: field._focus,
-                groupId: field._tapGroup,
-                decoration: null,
-                style: valueStyle,
-                cursorColor: inactive ? const Color(0x00000000) : colors.accentLine,
-                onChanged: field._onChanged,
-              ),
-            ),
+            _InputText(field: field, style: valueStyle),
           ],
         ),
       ),
     );
   }
+}
+
+/// The input's editable text in [style].
+class _InputText extends StatelessWidget {
+  const _InputText({required this.field, required this.style});
+
+  final _SearchFieldController field;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: TextField(
+      controller: field._text,
+      focusNode: field._focus,
+      undoController: field._undo,
+      groupId: field._tapGroup,
+      decoration: null,
+      style: style,
+      cursorColor: ZsAppearance.of(context).inactive ? const Color(0x00000000) : ZsColors.of(context).accentLine,
+      onChanged: field._onChanged,
+      contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, field._undo),
+    ),
+  );
 }
 
 /// The input's placeholder [text] in [style], on one line; VoiceOver reads the field's label instead.

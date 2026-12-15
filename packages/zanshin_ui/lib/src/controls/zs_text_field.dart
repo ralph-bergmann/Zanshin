@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:ui' show PathMetric;
 
+import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Material, MaterialType, TextField;
@@ -116,7 +117,7 @@ class ZsTextField extends StatefulWidget implements ZsControl {
   /// The field-attached list its keys drive while attached.
   final ZsFieldListController? fieldList;
 
-  /// Whether a secondary click opens the Zs text menu.
+  /// Whether a secondary click, ⌃↩, the context-menu key and ⇧F10 open the Zs text menu.
   final bool contextMenu;
 
   /// Called on every edit.
@@ -197,8 +198,13 @@ enum ZsTextFieldSize {
 /// The fill, border and halo a field's well paints in one state.
 typedef ZsWellLook = ({Color fill, Color border, Color halo});
 
-/// Routes ↑ ↓ Home End ↩ to an attached field list and Esc to [onEscape]; true from [onEscape] handles the key.
+/// Opens the text menu on its keys ([zsTextMenuKey]), else routes ↑ ↓ Home End ↩ to an attached field list and Esc to
+/// [onEscape]; true from [onEscape] handles the key.
 KeyEventResult zsFieldKeys(KeyEvent event, ZsFieldListController? list, ValueGetter<bool> onEscape) {
+  // Before the list, which would take the ↩ of ⌃↩.
+  if (zsTextMenuKey(event) case final KeyEventResult result) {
+    return result;
+  }
   if (event is KeyUpEvent) {
     return KeyEventResult.ignored;
   }
@@ -261,31 +267,93 @@ class ZsWellPainter extends CustomPainter {
       oldDelegate.dashed != dashed;
 }
 
-/// The text context menu (DS components/forms/TextField.prompt.md:11): a Zs menu at the pointer with Undo · Redo —
-/// Cut · Copy · Paste — Select all, the shortcuts in the right column, no icons, each enabled per the field's state.
-/// Focus stays in the field; the menu takes the pointer only.
+/// The keys that open a text field's menu: ⌃↩ (the Mac's key for a context menu; AppKit binds ⌃ with the keypad's Enter
+/// to the same line break), the context-menu key and ⇧F10.
+const _textMenuKeys = <SingleActivator>[
+  SingleActivator(LogicalKeyboardKey.enter, control: true),
+  SingleActivator(LogicalKeyboardKey.numpadEnter, control: true),
+  SingleActivator(LogicalKeyboardKey.contextMenu),
+  SingleActivator(LogicalKeyboardKey.f10, shift: true),
+];
+
+/// Where a field's menu was last opened by key: the caret's bottom in the window, and the field's last right-click at
+/// that moment. Flutter rebuilds the menu without saying what opened it; a later right-click leaves another place.
+final _openedByKey = Expando<({Offset caret, Offset? click})>('text menu opened by key');
+
+/// Opens the focused text field's menu at its caret on ⌃↩, the context-menu key and ⇧F10; a field without a menu does
+/// nothing. Null for another key, or when no text field has the focus.
 ///
-/// Claude's proposal (Story 11.11): the text menu is built with the control library rather than left to later. Public
-/// for a field built on another text widget (the config file editor); [undo] must be that field's undo controller.
+/// A field built on another text widget than the Zs fields calls it first in its key handler. Left to AppKit's text
+/// input, ⌃↩ inserts a line separator, also into a single-line field.
+KeyEventResult? zsTextMenuKey(KeyEvent event) {
+  if (!_textMenuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
+    return null;
+  }
+  // The focused widget decides, not the handler's field: a search field's clear button lies inside the same handler.
+  final EditableTextState? state = FocusManager.instance.primaryFocus?.context
+      ?.findAncestorStateOfType<EditableTextState>();
+  if (state == null) {
+    return null;
+  }
+  final TextEditingValue(:bool isComposingRangeValid, :TextRange composing, :TextSelection selection) =
+      state.textEditingValue;
+  // An input method's composition owns the keys that an open menu would take (Enter commits the candidate).
+  final bool isComposing = isComposingRangeValid && !composing.isCollapsed;
+  if (event is KeyDownEvent && !isComposing && state.widget.contextMenuBuilder != null) {
+    final TextPosition caret = selection.extent;
+    // Flutter hides the menu of a caret out of view, which would still take the keys.
+    state.bringIntoView(caret);
+    final RenderEditable editable = state.renderEditable;
+    _openedByKey[state] = (
+      caret: editable.localToGlobal(editable.getLocalRectForCaret(caret).bottomLeft),
+      click: editable.lastSecondaryTapDownPosition,
+    );
+    // `showToolbar` shows nothing in a field that had no selection overlay yet; `toggleToolbar` creates it.
+    state
+      ..hideToolbar()
+      ..toggleToolbar();
+  }
+  // A repeat too: AppKit would insert the line break for it.
+  return KeyEventResult.handled;
+}
+
+/// The text context menu (DS components/forms/TextField.prompt.md:11): a Zs menu with Undo · Redo — Cut · Copy ·
+/// Paste — Select all, the shortcuts in the right column, no icons, each enabled per the field's state. Focus stays in
+/// the field. By right-click the menu opens at the pointer and takes the pointer only; by key ([zsTextMenuKey]) it
+/// opens at the caret and takes the keys.
+///
+/// Public for a field built on another text widget (the config file editor); [undo] must be that field's undo
+/// controller.
 // WHY: public API of the control, the builder that a field's `contextMenuBuilder` calls.
 // ignore: extra_lints/avoid_returning_widgets
-Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHistoryController undo) =>
-    // The selection overlay lays the menu out in global coordinates (the toolbar's follower undoes the field's
-    // offset), as material's desktop toolbar relies on.
-    CustomSingleChildLayout(
-      delegate: _AtPointLayout(state.contextMenuAnchors.primaryAnchor),
-      child: ZsOverlayTapRegion(
-        from: state.context,
-        child: TextFieldTapRegion(
+Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHistoryController undo) {
+  final ({Offset caret, Offset? click})? opened = _openedByKey[state];
+  final bool byKey = opened != null && identical(opened.click, state.renderEditable.lastSecondaryTapDownPosition);
+  // The selection overlay lays the menu out in global coordinates (the toolbar's follower undoes the field's
+  // offset), as material's desktop toolbar relies on.
+  return CustomSingleChildLayout(
+    delegate: _AtPointLayout(byKey ? opened.caret : state.contextMenuAnchors.primaryAnchor),
+    child: ZsOverlayTapRegion(
+      from: state.context,
+      child: TextFieldTapRegion(
+        // The field's own group, or a click on a row is a click outside a field that has another one.
+        groupId: state.widget.groupId,
+        child: TapRegion(
+          // A press on another part of the field (a pill, a clear button) keeps the focus, and with it this menu, which
+          // would go on taking the keys.
+          onTapOutside: byKey ? (_) => state.hideToolbar() : null,
           child: ZsMenuPanel(
             entries: _textMenuEntries(state, undo, zsStrings(context)),
             takeFocus: false,
+            takeKeys: byKey,
             onActivated: (item) => item.onSelected?.call(),
             onDismiss: state.hideToolbar,
           ),
         ),
       ),
-    );
+    ),
+  );
+}
 
 /// The states the catalogue forces through [states]; none without one.
 Set<WidgetState> zsForcedStatesOf(WidgetStatesController? states) => states?.value ?? const <WidgetState>{};

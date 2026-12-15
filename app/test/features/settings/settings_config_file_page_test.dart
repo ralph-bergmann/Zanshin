@@ -377,6 +377,36 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
+    testWidgets('⌃↩ opens the text menu and leaves the text as it is; ↩ in it runs a row', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfig();
+      await tester.showKeyboard(rig.editor);
+      await tester.pump();
+      final FocusNode focus = tester.widget<EditableText>(rig.editor).focusNode;
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      // AppKit's text input inserts a line separator for a key that Flutter leaves to it.
+      expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.enter), isTrue);
+      expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter), isTrue);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Select all'), findsOneWidget);
+      expect(rig.editorText, _userText);
+      expect(focus.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+      expect(find.text('Select all'), findsNothing);
+      expect(
+        tester.widget<EditableText>(rig.editor).controller.selection,
+        const TextSelection(baseOffset: 0, extentOffset: _userText.length),
+      );
+      expect(rig.editorText, _userText);
+      expect(focus.hasPrimaryFocus, isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
     testWidgets('⌘S saves', (tester) async {
       final rig = SettingsRig(tester);
       await rig.openConfig();

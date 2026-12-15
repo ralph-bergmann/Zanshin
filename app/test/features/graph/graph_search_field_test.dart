@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -313,6 +313,74 @@ void main() {
       expect(find.byType(ZsFieldListRow), findsNothing);
       expect(rig.shell.calm.held, isFalse);
     });
+  });
+
+  group('the text menu', () {
+    final TestVariant<Object?> macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+    _testWidgets('⌃↩ opens it over the suggestions; ↓ and ↩ run a row, and no suggestion', (tester) async {
+      final _Rig rig = await _startTyped(tester);
+      final int requests = rig.source.requests.length;
+      await _controlReturn(tester);
+      expect(find.text('⌘A'), findsOneWidget, reason: 'the Zs menu with its shortcuts');
+      expect(_fieldText(tester), 'lena');
+      // Without a history, a selection or a clipboard, Select all is the one enabled row.
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.enter);
+      await _afterBlink(tester);
+      expect(_selection(tester), const TextSelection(baseOffset: 0, extentOffset: 4));
+      expect(find.text('⌘A'), findsNothing);
+      expect(rig.source.requests, hasLength(requests));
+      expect(_rows(tester), isNotEmpty, reason: 'the suggestions stay');
+      expect(_hasFocus(tester), isTrue);
+    }, variant: macOS);
+
+    _testWidgets('a click on a row runs it and keeps the field focused and its suggestions open', (tester) async {
+      await _startTyped(tester);
+      await _controlReturn(tester);
+      await tester.tap(find.text('Select all'), kind: PointerDeviceKind.mouse);
+      await _afterBlink(tester);
+      expect(_hasFocus(tester), isTrue);
+      expect(_selection(tester), const TextSelection(baseOffset: 0, extentOffset: 4));
+      expect(_rows(tester), isNotEmpty);
+    }, variant: macOS);
+
+    _testWidgets('Esc closes it only; the next Esc closes the suggestions', (tester) async {
+      await _startTyped(tester);
+      await _controlReturn(tester);
+      await _key(tester, LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Select all'), findsNothing);
+      expect(_rows(tester), isNotEmpty);
+      expect(_fieldText(tester), 'lena');
+      expect(_hasFocus(tester), isTrue);
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(_rows(tester), isEmpty);
+    }, variant: macOS);
+
+    _testWidgets('a press on the scope pill closes it: the keys are the scope menu’s', (tester) async {
+      await _startTyped(tester);
+      await _controlReturn(tester);
+      await tester.tap(_pill(), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(find.text('⌘A'), findsNothing);
+      expect(_hasFocus(tester), isTrue);
+    }, variant: macOS);
+
+    _testWidgets('a right-click opens it too; its Undo brings back the query before the last edit', (tester) async {
+      await _start(tester);
+      await tester.tap(_field());
+      // The history takes a new entry after a pause.
+      await _type(tester, 'le');
+      await tester.pump(const Duration(seconds: 1));
+      await _type(tester, 'lena');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(_field(), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Undo'), kind: PointerDeviceKind.mouse);
+      await _afterBlink(tester);
+      expect(_fieldText(tester), 'le');
+    }, variant: macOS);
   });
 
   group('filters, go-to, Recent', () {
@@ -1699,7 +1767,11 @@ Future<_Rig> _start(
   return rig;
 }
 
-void _testWidgets(String description, WidgetTesterCallback body) => testWidgets(description, (tester) async {
+void _testWidgets(
+  String description,
+  WidgetTesterCallback body, {
+  TestVariant<Object?> variant = const DefaultTestVariant(),
+}) => testWidgets(description, variant: variant, (tester) async {
   await body(tester);
   await tester.pumpWidget(const SizedBox());
   for (final _Rig rig in _rigs) {
@@ -1707,6 +1779,34 @@ void _testWidgets(String description, WidgetTesterCallback body) => testWidgets(
   }
   _rigs.clear();
 });
+
+/// The field with "lena" typed and its suggestions open.
+Future<_Rig> _startTyped(WidgetTester tester) async {
+  final _Rig rig = await _start(tester);
+  await tester.tap(_field());
+  await _type(tester, 'lena');
+  expect(_rows(tester), isNotEmpty);
+  return rig;
+}
+
+/// Presses ⌃↩. Flutter must report it handled: AppKit's text input inserts a line separator for a key left to it.
+Future<void> _controlReturn(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.enter), isTrue);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pumpAndSettle();
+}
+
+/// Lets a picked menu row blink and run.
+Future<void> _afterBlink(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pumpAndSettle();
+}
+
+TextSelection _selection(WidgetTester tester) => tester.widget<TextField>(_field()).controller!.selection;
+
+bool _hasFocus(WidgetTester tester) => tester.widget<TextField>(_field()).focusNode!.hasPrimaryFocus;
 
 /// The sentences of a ref row's New change here and Track tooltips, above their commands.
 const _newHereTip = 'Starts an empty change on top of the commit this points at.';

@@ -39,24 +39,23 @@ extension FlutterViewController {
   /// AppKit turns the Mac's combination for the context menu (⌃↩ unless the
   /// user changed it) into this command, which the engine does not know. Flutter
   /// gets it as the context-menu key of other keyboards, which opens the
-  /// app's menus.
+  /// app's menus, a text field's too.
   @available(macOS 15.0, *)
   open override func contextMenuKeyDown(_ event: NSEvent) {
-    // Flutter's text input is a text view too: there the command stays AppKit's.
-    if view.window?.firstResponder is NSTextView {
-      super.contextMenuKeyDown(event)
-      return
-    }
     // A held key must not open the menu again after Esc.
     if event.isARepeat {
       return
     }
     // Without modifiers: the framework takes the context-menu key only so, and
     // the engine then releases the ⌃ that is still held.
+    // With the character such a key has (NSMenuFunctionKey): where Flutter has
+    // no use for the key, AppKit looks for it in the main menu, and no
+    // character at all matches an item without a shortcut, About.
+    let characters = "\u{F735}"
     func key(_ type: NSEvent.EventType) -> NSEvent? {
       NSEvent.keyEvent(
         with: type, location: .zero, modifierFlags: [], timestamp: event.timestamp, windowNumber: event.windowNumber,
-        context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 0x6E)
+        context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0x6E)
     }
     if let down = key(.keyDown), let up = key(.keyUp) {
       keyDown(with: down)

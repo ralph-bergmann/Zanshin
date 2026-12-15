@@ -38,6 +38,7 @@ class ZsMenuPanel extends StatefulWidget {
     this.closing = false,
     this.onClosed,
     this.takeFocus = true,
+    this.takeKeys = false,
     this.highlight,
     this.submenu = false,
     this.minWidth = defaultMinWidth,
@@ -97,6 +98,10 @@ class ZsMenuPanel extends StatefulWidget {
 
   /// Whether focus moves into the panel (a command menu); false keeps it where it is (the text menu).
   final bool takeFocus;
+
+  /// Whether the panel takes the keys while the focus stays elsewhere (the text menu opened by key). A panel may give
+  /// the keys up while it is open, but takes them only from its start.
+  final bool takeKeys;
 
   /// The entry highlighted at first (a select's chosen row, a keyboard-opened submenu's first row).
   final int? highlight;
@@ -172,6 +177,9 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
 
   /// The row keys and scroll controller when the owner gives none: a key move must still reach a hidden row.
   final _ownKeys = <GlobalKey>[];
+
+  /// The handler of a panel that takes the keys without the focus; one object, to add and remove.
+  late final OnKeyEventCallback _earlyKey;
   ScrollController? _ownScroll;
 
   /// Whether the window was inactive at the last look, or null before the first.
@@ -209,6 +217,11 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
           });
         }
       });
+    _earlyKey = (event) => _earlyPanelKey(event, widget, controller, ZsMotion.of(context));
+    if (widget.takeKeys) {
+      // Before the focused field and its shortcuts, whatever keys they use.
+      FocusManager.instance.addEarlyKeyEventHandler(_earlyKey);
+    }
   }
 
   @override
@@ -236,6 +249,7 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_earlyKey);
     controller.dispose();
     _ownScroll?.dispose();
     super.dispose();
@@ -246,6 +260,27 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     listenable: controller,
     builder: (context, _) => _Panel(panel: widget, controller: controller, rowKeys: _rowKeys, scroll: _scroll),
   );
+}
+
+/// The keys of [panel], which [controller] handles.
+KeyEventResult _panelKey(KeyEvent event, ZsMenuPanel panel, ZsMenuPanelController controller, ZsMotion motion) =>
+    controller._handleKey(
+      event,
+      submenu: panel.submenu,
+      onDismiss: panel.onDismiss,
+      blink: panel.blink,
+      onActivated: panel.onActivated,
+      motion: motion,
+    );
+
+/// The keys of a [panel] without the focus. One it has no use for ends here too, or the field under the menu would
+/// change its text (with ⌥ too, which types characters); a key held with ⌘ is the app's shortcut.
+KeyEventResult _earlyPanelKey(KeyEvent event, ZsMenuPanel panel, ZsMenuPanelController controller, ZsMotion motion) {
+  if (!panel.takeKeys || event is KeyUpEvent || HardwareKeyboard.instance.isMetaPressed) {
+    return KeyEventResult.ignored;
+  }
+  _panelKey(event, panel, controller, motion);
+  return KeyEventResult.handled;
 }
 
 /// Scrolls [scroll] just enough to show the row of [keys] at [index] whole; a row in view stays where it is. A list that
@@ -771,14 +806,7 @@ class _Panel extends StatelessWidget {
         origin: widget.origin,
         child: Focus(
           focusNode: controller._focus,
-          onKeyEvent: (node, event) => controller._handleKey(
-            event,
-            submenu: widget.submenu,
-            onDismiss: widget.onDismiss,
-            blink: widget.blink,
-            onActivated: widget.onActivated,
-            motion: ZsMotion.of(context),
-          ),
+          onKeyEvent: (node, event) => _panelKey(event, widget, controller, ZsMotion.of(context)),
           skipTraversal: true,
           includeSemantics: false,
           child: MouseRegion(

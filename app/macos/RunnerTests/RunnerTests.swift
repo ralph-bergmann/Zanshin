@@ -1660,7 +1660,34 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(window.commands, 0, "Flutter shows the menu, AppKit none")
   }
 
-  func testTheContextMenuKeyInATextFieldGoesOnToAppKit() throws {
+  func testAContextMenuKeyThatFlutterLeavesRunsNoMenuCommand() throws {
+    guard #available(macOS 15.0, *) else { throw XCTSkip("AppKit has no context-menu key before macOS 15") }
+    guard FlutterViewController.instancesRespond(to: NSSelectorFromString("isDispatchingKeyEvent:")) else {
+      // Without it the stand-in's key goes round between the window and the view until the test app crashes.
+      return XCTFail("the engine has another way to mark a key it hands on: KeyLeavingController must follow it")
+    }
+    let about = MenuCommand()
+    let app = NSMenu()
+    app.addItem(about.item)
+    let bar = NSMenu()
+    bar.addItem(withTitle: "Zanshin", action: nil, keyEquivalent: "").submenu = app
+    let before = NSApp.mainMenu
+    defer { NSApp.mainMenu = before }
+    NSApp.mainMenu = bar
+    let window = ContextMenuWindow()
+    window.isReleasedWhenClosed = false
+    let controller = KeyLeavingController()
+    window.contentViewController = controller
+    XCTAssertTrue(window.makeFirstResponder(try XCTUnwrap(controller.view.subviews.first)))
+
+    window.firstResponder?.contextMenuKeyDown(try controlReturn())
+
+    XCTAssertEqual(controller.left, 1, "Flutter had no use for the key")
+    XCTAssertEqual(about.runs, 0, "the key is no shortcut of an item that has none")
+    XCTAssertEqual(window.commands, 0, "AppKit does not turn the key into the command again")
+  }
+
+  func testTheContextMenuKeyInATextFieldReachesFlutterToo() throws {
     guard #available(macOS 15.0, *) else { throw XCTSkip("AppKit has no context-menu key before macOS 15") }
     let window = ContextMenuWindow()
     window.isReleasedWhenClosed = false
@@ -1672,9 +1699,42 @@ class RunnerTests: XCTestCase {
 
     window.firstResponder?.contextMenuKeyDown(try controlReturn())
 
-    XCTAssertEqual(controller.keys, [])
-    XCTAssertEqual(window.commands, 1)
+    XCTAssertEqual(controller.keys, ["down 6e 0", "up 6e 0"], "the field opens its menu on this key")
+    XCTAssertEqual(window.commands, 0)
   }
+}
+
+/// A Flutter view controller whose app has no use for any key: as the engine does, it hands them to the next responder.
+private final class KeyLeavingController: FlutterViewController {
+  var left = 0
+  private var dispatched: NSEvent?
+
+  override func keyDown(with event: NSEvent) {
+    left += 1
+    dispatched = event
+    nextResponder?.keyDown(with: event)
+    dispatched = nil
+  }
+
+  override func keyUp(with event: NSEvent) { nextResponder?.keyUp(with: event) }
+
+  /// Overrides the engine's own method, which Flutter's view asks so that it does not take the event a second time when
+  /// the window offers it as a shortcut.
+  @objc(isDispatchingKeyEvent:) private func isDispatchingKeyEvent(_ event: NSEvent) -> Bool { event === dispatched }
+}
+
+/// A menu item without a shortcut that counts its runs.
+private final class MenuCommand: NSObject {
+  var runs = 0
+  private(set) lazy var item: NSMenuItem = {
+    let item = NSMenuItem(title: "About", action: #selector(run), keyEquivalent: "")
+    // As About has it from MainMenu.xib; an item made in code asks for ⌘ even without a key.
+    item.keyEquivalentModifierMask = []
+    item.target = self
+    return item
+  }()
+
+  @objc private func run() { runs += 1 }
 }
 
 /// A Flutter view controller that notes its keys (type, key code in hex, modifiers) and hands the engine none.
