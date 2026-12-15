@@ -275,7 +275,7 @@ Stories und in den Notes des Epics.
 
 ## Als Letztes an einem Tag, vor dem Push: Ralph ruft sie selbst auf
 
-- [ ] **14.101** Live messen, was das Push-Fenster beim Öffnen aufhält: Zanshin im Profile-Modus starten, mit
+- [x] **14.101** Live messen, was das Push-Fenster beim Öffnen aufhält: Zanshin im Profile-Modus starten, mit
   Computer Use steuern, Ablauf aufzeichnen, dann das Zanshin-Repo pushen. Braucht die noch nicht gepushten
   Commits des Tages und Ralph am Mac, also nicht im `/story-loop`.
 

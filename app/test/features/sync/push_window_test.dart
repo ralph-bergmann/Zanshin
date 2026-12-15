@@ -13,6 +13,7 @@ import 'package:flutter/src/foundation/_features.dart' show isWindowingEnabled;
 import 'package:flutter/src/widgets/_window.dart' show DialogWindowController, WindowEntry, WindowRegistry;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -341,6 +342,34 @@ void main() {
     await tester.tap(_id('push-cancel'));
     await rig.settle(tester);
     expect(rig.windows.closed, <String>[pushWindowKey]);
+  }, bound: true);
+
+  _testWindow('a size call that blocks for 500 ms or longer leaves one record: its time and the heights, no name', (
+    tester,
+    rig,
+  ) async {
+    final DialogWindowController window = rig.window!;
+    await rig.settle(tester);
+    final records = <LogRecord>[];
+    final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen(records.add);
+    addTearDown(logs.cancel);
+    await rig.replan(tester, 4);
+    expect(records.where((record) => record.loggerName == 'zanshin.window'), isEmpty, reason: 'a quick call');
+
+    // As the engine does while it waits for a frame of the new size.
+    var blocks = true;
+    window.addListener(() {
+      if (blocks) {
+        blocks = false;
+        sleep(const Duration(milliseconds: 500));
+      }
+    });
+    final double before = window.contentSize.height;
+    await rig.replan(tester, 30);
+    final double after = window.contentSize.height;
+    final LogRecord record = records.singleWhere((record) => record.loggerName == 'zanshin.window');
+    expect(record.level, Level.INFO);
+    expect(record.message, matches('^a size call blocked for \\d+ ms: ${before.round()} to ${after.round()} high\$'));
   }, bound: true);
 
   _testWindow(

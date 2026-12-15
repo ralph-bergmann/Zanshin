@@ -386,6 +386,39 @@ void main() {
       expect(done, <String>['fetch', 'close'], reason: 'the handle closed once the calls before it ended');
     });
 
+    test('a call a poll holds back for 500 ms or longer leaves one record: its kind and the time, no name', () async {
+      final String logDir = ZanshinDiagnosticsModule().zanshinDiagnostics()().logPath;
+      final marker = 'upstream-${DateTime.now().microsecondsSinceEpoch}';
+      final RepoHandle repo = await worker.initRepo(
+        '${tempDir.resolveSymbolicLinksSync()}/a',
+        backend: 1,
+        noColocate: true,
+      );
+      await repo.gitRemoteAdd(name: marker, url: 'https://example.invalid/$marker.git');
+      await slowGit('a', 'sleep 30');
+
+      Future<List<String>> recordsAfter(Duration wait) async {
+        final Map<String, int> logged = _logSizes(logDir);
+        final NetworkOperation<Object?> poll = repo.remoteChanges(marker);
+        final NetworkOperation<GitPushResult> push = repo.gitPush(
+          remotes: [marker],
+          bookmarks: ['$marker-bookmark'],
+          dryRun: true,
+        );
+        final Future<Object?> pushed = push.result.then<Object?>((value) => value, onError: (Object e) => e);
+        await Future<void>.delayed(wait);
+        await poll.cancel();
+        await expectLater(poll.result, ffiError('jj.cancelled'));
+        await pushed;
+        return _logTail(logDir, logged).split('\n').where((line) => line.contains('behind a remote check')).toList();
+      }
+
+      expect(await recordsAfter(Duration.zero), isEmpty, reason: 'a short wait');
+      final String record = (await recordsAfter(const Duration(milliseconds: 700))).single;
+      expect(record, matches(r'INFO.*GitPushCommand waited \d{3,} ms behind a remote check'));
+      expect(record, isNot(contains(marker)), reason: 'no remote, URL or bookmark');
+    });
+
     test('a close during a poll waits for it: the handle closes once the poll ended', () async {
       final RepoHandle repo = await repoWithOrigin('a');
       final marker = File('${tempDir.path}/listed');

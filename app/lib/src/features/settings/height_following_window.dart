@@ -11,17 +11,32 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/src/widgets/_window.dart' show DialogWindowController;
 import 'package:flutter/src/widgets/_window_macos.dart' show BaseWindowControllerMacOS;
 import 'package:flutter/widgets.dart';
+import 'package:logging/logging.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 
 import '../window/app_windows.dart' show AppWindows, settingsWindowMinimum;
 import '../window/window_zoom_box.dart' show zoomScaleOf;
 import 'settings_height_follower.dart';
 
+final _log = Logger('zanshin.window');
+
 /// Drives a dialog window's [SettingsHeightFollower] for a content controller: binds the window, passes the follower
 /// the window's sizes and the zoom, and keeps the window calls out of a frame. Notifies when the following or the limit
 /// changes.
 mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   static double _zoom(SettingsStore settings) => zoomScaleOf(settings.value.appearance.zoom);
+
+  /// Gives [window] the size [size]. The engine blocks this call for up to 1 s while no frame of that size arrives, and
+  /// its own "Resize timed out" never reaches Zanshin's log file, so a long call leaves a record here.
+  static void _setSize(DialogWindowController window, Size size) {
+    final double before = window.contentSize.height;
+    final watch = Stopwatch()..start();
+    window.setSize(size);
+    final int blocked = watch.elapsedMilliseconds;
+    if (blocked >= 500) {
+      _log.info('a size call blocked for $blocked ms: ${before.round()} to ${size.height.round()} high');
+    }
+  }
 
   /// The window calls waiting for a frame to end, in order: a native resize runs the engine's next frame
   /// synchronously, which asserts inside a frame (the first-frame binding and the content's height arrive in
@@ -68,7 +83,7 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
     _boundSize = window.contentSize;
     _settings = settings..addListener(_zoomChanged);
     _follower = SettingsHeightFollower(
-      setSize: window.setSize,
+      setSize: (size) => _setSize(window, size),
       setConstraints: window.setConstraints,
       run: (calls) => _outsideFrame(window, calls),
       minimum: minimum,

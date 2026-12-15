@@ -5609,6 +5609,10 @@ final class _NetworkScheduler {
   /// entry when its call starts, [_drain] drops one whose call answered
   /// without starting.
   final Set<int> _cancelledWhileQueued = {};
+
+  /// How long each command queued during a poll has waited, by command id: the user did not start the poll, so a long
+  /// wait leaves a record.
+  final Map<int, Stopwatch> _heldByPoll = {};
   var _inFlight = 0;
   var _shuttingDown = false;
 
@@ -5622,6 +5626,9 @@ final class _NetworkScheduler {
     if (command case HandleScopedCommand(:final int handleId)
         when _waits(command) || (_waiting[handleId]?.isNotEmpty ?? false)) {
       _waiting.putIfAbsent(handleId, Queue.new).add(command);
+      if (_polling.contains(handleId)) {
+        _heldByPoll[command.commandId] = Stopwatch()..start();
+      }
     } else {
       _dispatch(command);
     }
@@ -5730,6 +5737,10 @@ final class _NetworkScheduler {
     final Queue<WorkerCommand>? queue = _waiting[handleId];
     while (queue != null && queue.isNotEmpty && !_waits(queue.first)) {
       final WorkerCommand command = queue.removeFirst();
+      final int held = _heldByPoll.remove(command.commandId)?.elapsedMilliseconds ?? 0;
+      if (held >= 500) {
+        _log.info('Worker: ${command.runtimeType} waited $held ms behind a remote check');
+      }
       _dispatch(command);
       // A call that started took its cancel in [run]; one answered without
       // starting (its handle or root refused) must not leave it behind.
