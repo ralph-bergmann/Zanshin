@@ -12,7 +12,7 @@ review: 'thorough' # none | quick | thorough — set by step-04
 review_source: 'pinned' # pinned | auto — set with review by step-04
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment] # ids of the lenses launched, set by step-04
 review_loop_iteration: 0 # incremented by step-04 before each review loopback
-followup_review_recommended: true # set by step-04 at Finalize — true if the LLM decided another review pass is worthwhile
+followup_review_recommended: false # set by step-04 at Finalize — true if the LLM decided another review pass is worthwhile
 context:
   - _bmad-output/project-context.md
   - _bmad-output/implementation-artifacts/design_system/components/controls/ConfirmDialog.prompt.md
@@ -32,6 +32,13 @@ deferred: # append-only machine-readable deferred review findings; each item car
       The tests inject ViewFocusEvents in that order (backFromSettings). If the engine sends no focus event for Projects as the dialog's window closes, the wait still holds; if Settings never takes the keyboard, this window's own unfocus or a close now ends the wait. Settled by Ralph's app check of reproduction 1: two failing projects, Open config file in the first dialog; the second dialog must not come up over Settings and must show when he clicks back into Projects.
     location: >-
       app/lib/src/features/projects/projects_window.dart (didChangeViewFocus, _showNextFailure)
+    severity: medium (unverified)
+  - summary: >-
+      Every chain of failures, not only the one after Open config file, now needs the Projects view's focused event as a failure dialog's window closes; the tests never give the dialog's own view the keyboard.
+    evidence: |-
+      In the app each failure dialog is a ZsSheet window of its own, so while it is open another view is key and _key is false; after OK the next dialog shows only when the engine reports Projects focused again. The test rig has no ZsSheetWindowScope and sends no focus event for the dialog's view, so _key stays true through every close and back-to-back dialogs show at once in the tests. If the engine sends no focused event for Projects as the dialog's window closes, the second dialog waits until the user switches windows. Settled by Ralph's app check: two failing projects, OK in the first dialog; the second must show at once.
+    location: >-
+      app/lib/src/features/projects/projects_window.dart (didChangeViewFocus, _failureClosed); app/test/features/projects/projects_window_test.dart (_Rig)
     severity: medium (unverified)
 ---
 
@@ -159,6 +166,40 @@ Paths relative to the project root; `projects/` = `app/lib/src/features/projects
   - `[low]` `[reject]` (intent) ⌃Space also stops activating — same as the edge finding.
   - `[low]` `[reject]` (intent) the Dart dialog's display of the new refusal with files checked is not tested — it is the same `jj.invalid_input` path the existing link test pins (`ignore_dialog_test.dart:268`, the error text in the dialog).
 
+### 2026-12-15 — Review pass (follow-up: witnesses against their tests)
+- verdicts: 30 findings — high 0, medium 0, low 24, false 3, maybe-false 3
+- findings:
+  - `[low]` `[reject]` (blind) a second key-window state machine beside `ActiveWindowTracker` — carried: same claim as the first pass's row; `inactive` lags a frame.
+  - `[low]` `[reject]` (blind) `_key` starts true, so a window created behind another can show a dialog at once — carried: the Projects window is created by an open that makes it key.
+  - `[low]` `[reject]` (blind) offers are not gated on key, and an offer can now show before an older failure that waits for key — the order inversion needs a failure waiting for key and a clone ending at the same moment; the fix adds a gate to the offers, more than a direct correction; offers pulling Projects in front predate this change.
+  - `[maybe-false]` `[defer]` (blind) the tests never give the dialog's own view the keyboard, so back-to-back dialogs run with `_key` true, a state the app does not have — deferred (medium, unverified), with the intent lens's wider dependency: every chain needs Projects' focused event as the dialog's window closes; settled by Ralph's app check (two failures, OK in the first).
+  - `[low]` `[patch]` (blind) `Window.prompt.md` and the readme sync log say the wait of Open config file ends "after another window had the keyboard"; the code also ends it when Zanshin goes to the background — both now say "after the keyboard left Projects, for another window of the app or another app".
+  - `[false]` `[reject]` (blind) the red button can bring Projects in front with nothing to show (failure behind an offer, question, picker or leave sheet) — in each of those cases the offer, question, picker or leave sheet stands on the Projects window and is what the user sees; kept-open failures without a file are dropped on the work's notification before any close.
+  - `[low]` `[reject]` (blind) the wait of Open config file has no way out if Settings never becomes key while Projects stays key — this window's unfocus, any other window's focus and the red button end it (tests at 1281, 1262, the new red-button test); a branch on the open's future is more than a direct correction for an open that does not fail in practice.
+  - `[low]` `[reject]` (blind) the ⌃ opt-out is copied per call site; `graph_gap_legend` still takes ⌃↩ — carried: those rows have no keyboard menu.
+  - `[low]` `[reject]` (blind) `_menuFromKeyboardAndVoiceOver` now also checks ⌃↩ — a red check names its own line; it is the chips' only ⌃↩ check, so moving it gives no new witness.
+  - `[low]` `[reject]` (blind) the renamed Rust link test does not check `op_count` — the no-operation claim is pinned by `…_refused_while_another_file_ignores_the_checked_ones` on the same refusal path; a copy adds no witness.
+  - `[false]` `[reject]` (blind) no test of a waiting failure that stops being true while the window is not key — `_dropWaiting` runs before the key gate in `_showNextFailure`, unchanged by this change, and the new test "a first failure after the waiting ones went …" drops one while it waits.
+  - `[false]` `[reject]` (blind) the name `_key` is ambiguous — no harm named; its doc comment says what it means.
+  - `[low]` `[reject]` (edge) `_key` true at attach — carried, same as the blind row.
+  - `[low]` `[reject]` (edge) Settings never takes key while the user stays in Projects — same as the blind row on the wait of Open config file.
+  - `[low]` `[reject]` (edge) an offer arriving while a failure waits for key — same as the blind row on offers.
+  - `[low]` `[reject]` (edge) on macOS 12 to 14 (no `contextMenuKeyDown:`; deployment target 12.0) ⌃↩ now does nothing where it used to act as ↩ — ⌃↩ was never an activation key; the fix would add an OS-version branch.
+  - `[low]` `[reject]` (edge) claim R3 broken by `_key` true at attach — carried, same as the blind row.
+  - `[low]` `[patch]` (verification-gap) no test sends another view's unfocus, so the `event.viewId == _view` guard has no witness — added `_Rig.unfocusOther()` and the test "another window resigning key leaves this one key: one reported then shows at once"; red with the guard taken out (line 921, actual `[]`).
+  - `[low]` `[reject]` (verification-gap) ⌃Space and ⌃ keypad Enter stop activating — carried: same as the first pass's row.
+  - `[low]` `[reject]` (intent) ⌃ with other keys has no witness — carried: same as the first pass's ⌃Space row.
+  - `[low]` `[patch]` (intent) `_closeRequested`'s `_awayForFile = false` has no witness: the red-button test starts from `focusOther()` — added "a red button after Open config file, before another window took the keyboard, shows the next dialog"; red with the line taken out (line 1317, actual `[]`).
+  - `[low]` `[reject]` (intent) `activate` also runs when the close is refused behind an offer, question, picker or leave sheet, untested — it fronts the window whose close the user pressed, where that dialog stands; one witness pins the call.
+  - `[low]` `[patch]` (intent) `_note`'s reset of `_awayForFile` with an empty queue has no witness — added "a first failure after the waiting ones went shows at once, also right after Open config file"; red with the reset taken out (line 1331, actual `[]`).
+  - `[low]` `[reject]` (intent) two tests listed as "not seen failing, already right" would fail at the baseline (no key gate there) — plan record only, no code defect; they are witnesses of the gate against the baseline, guards against the first pass's intermediate code.
+  - `[low]` `[reject]` (intent) the R3-5 test sits under the "seen failing" heading but passes at the baseline — plan record only; it is a guard of unchanged behaviour, as the entry's own wording ("and every existing test …") says.
+  - `[low]` `[reject]` (intent) the `Folder` half of R19-2 was never seen red (the `Project` half fails first) — plan record only; the half can fail on the change (same `write_rule` refusal).
+  - `[low]` `[reject]` (intent) stale line numbers in the Witnesses list — plan record only; after this pass's tests the R3-1 assertion is at line 1280 (was 1238), R3-3's at 1377 (was 1275), the "another app" one at 1303 (was 1291).
+  - `[maybe-false]` `[defer]` (intent) R3 tests inject synthetic events with no windowed dialogs; every chain of failures depends on the engine's focus event — grouped with the blind row on the dialog's own view; one deferred item.
+  - `[low]` `[reject]` (intent) the app-level real-worker test covers only the unchecked link case — carried: same `jj.invalid_input` path as the first pass's row.
+  - `[maybe-false]` `[defer]` (intent) the ⌃↩ witness shows only the Flutter half — carried: already deferred (the whole ⌃↩ path).
+
 ## Design Notes
 
 **Item 1 — why "another window took the keyboard":** at `_failureClosed` the dialog's window is still key (it closes by `Timer.run` after `onClosed`). When it closes, AppKit makes its owner, Projects, key; a new Settings window becomes key only on its first frame, later. So the Projects view gets one focus event between the two. Waiting only for "Projects is key" would open the next dialog then, and the original bug comes back. The controller therefore follows the focus events itself:
@@ -224,6 +265,11 @@ Checks run:
 - `cargo make --allow-private test-runner` -- the existing XCTests pass; the two planned ⌃↩ tests failed as described in Implementation Notes and were taken out (`RunnerTests.swift` unchanged).
 - `flutter test test/design` in `packages/zanshin_ui` -- 83 passed.
 - Re-run by the orchestrator after the review fixes: `cargo make test-app` on `projects_window_test.dart`, `graph_view_test.dart`, `list_rail_item_test.dart`, `graph_inspector_test.dart`, `ignore_dialog_test.dart` -- 867 passed; `cargo make --allow-private test-dart-analyze` -- 0 findings; `dart format --set-exit-if-changed` on `app/lib/src/features` and `app/test/features` -- clean; `cargo test -p zanshin-jj --test it ignore::` -- 36 passed; `cargo test -p zanshin-ffi --test it ignore_ffi::` -- 5 passed; clippy (`-D warnings`) and `cargo fmt --all --check` -- clean.
+- Follow-up pass (witnesses against their tests), each new test seen red with its line taken out for one run, then put back:
+  - `failed opens made outside Projects … another window resigning key leaves this one key: one reported then shows at once` -- with `else if (event.viewId == _view)` turned into `else`: line 921, `expect(rig.failureText(), ['Could not open top', 'the store is broken'])`, actual `[]`.
+  - `a broken config file a red button after Open config file, before another window took the keyboard, shows the next dialog` -- without `_awayForFile = false` in `_closeRequested`: line 1317, actual `[]`.
+  - `a broken config file a first failure after the waiting ones went shows at once, also right after Open config file` -- without `_note`'s reset of `_awayForFile`: line 1331, actual `[]`.
+  - Checks: `cargo make test-app test/features/projects/projects_window_test.dart` -- 321 passed; `cargo make --allow-private test-dart-analyze` -- 0 findings; `dart format --set-exit-if-changed` on the test file -- clean; `flutter test test/design` in `packages/zanshin_ui` -- 83 passed; `cargo make test-app test/widgetbook/ds_manifest_parity_test.dart` -- passed. No Rust or library code changed in this pass.
 - After the review fixes: `cargo make test-app test/features/projects/projects_window_test.dart` -- 318 passed; `cargo test -p zanshin-jj --test it ignore::a_gitignore` -- 4 passed; `cargo fmt --all --check`, `cargo make --allow-private test-dart-analyze` (0 findings), `dart format` on the two touched Dart files -- clean; `flutter test test/design` (83) and `ds_manifest_parity_test.dart` -- passed.
 
 ## Auto Run Result
@@ -247,10 +293,13 @@ Status: built
 
 **Review findings:** 29 findings (high 0, medium 6, low 16, false 3, maybe-false 4). Patched: 3 medium entries (the stuck Open-config-file wait; no test of this window's own unfocus; the silently refused close) and the low entries (the Note's scenario test, the design-system wording, the Rust test name and doc, `_failureClosed` without `!`). Deferred: 2 (the whole ⌃↩ path in the running app; the engine's focus-event order), both medium, unverified. Rejected: the separate key tracker beside `ActiveWindowTracker` (refactor, the tracker's value lags a frame), `_key` starting true (the window is created key), the ⌃ opt-out copied in two handlers (no other row has a keyboard menu), ⌃Space no longer activating (macOS's input-source shortcut), the `ignore_dialog_test` name (still true), the Dart display of the new refusal (same path, pinned), and three `false` ones (the inspector tests are BUG-09 proofs; the latch is not a departure from BUG-02; waiting in the background is what BUG-01 asks). Each one has its reason in the Review Triage Log.
 
-**Follow-up review recommended: true.** Patched at entry verdict: high 0, medium 3, low 7. Named unverified risk: the close path (`activate` plus the focus event) and the rule that this window's own unfocus ends the wait were added in the review pass. They rest on the engine's focus-event order, which no test observes in the running app.
+**Follow-up review pass (2026-12-15, witnesses against their tests):** 30 findings (high 0, medium 0, low 24, false 3, maybe-false 3). Patched (all low): three lines of new behaviour had no witness, so three tests were added, each seen red with its line taken out: another view's unfocus leaves this window key (`_Rig.unfocusOther()`), the red button ends the wait of Open config file, and `_note`'s reset of that wait. The design-system text now says the wait ends when the keyboard leaves Projects, for another window or another app. Deferred: 1, medium unverified: every chain of failures, not only the one after Open config file, depends on the Projects view's focused event as a dialog's window closes, and the tests never give the dialog's view the keyboard. Rejected, each with its reason in the Review Triage Log: the Witnesses list's own slips (two guards that would fail at the baseline, R3-5 under the "seen failing" heading, the unobserved `Folder` half, stale line numbers; corrected in the triage rows), offers not gated on key, Settings never taking key, ⌃↩ on macOS 12 to 14, the shared ⌃↩ helper check, the Rust test's `op_count`, `activate` behind other dialogs, and the carried rows of the first pass. Files changed in this pass: `app/test/features/projects/projects_window_test.dart` (three tests, one rig helper), `Window.prompt.md` and the design-system `readme.md` (one clause each).
+
+**Follow-up review recommended: false.** This follow-up pass patched no `high` entry (patched at entry verdict: high 0, medium 0, low 4).
 
 **Verification:** see "Checks run" above; all targeted checks pass, re-run by the orchestrator after the review fixes. The full gate was not run (gate rule of the story loop).
 
 **Residual risks:**
 - Nothing automated covers ⌃↩ from the key press to the open menu. The runner XCTests could not work in the never-shown test window. Ralph's app check: ⌃↩ on a focused card, a bookmark row, an inspector chip and a file row, once after typing in a text field.
 - Ralph's app check of reproduction 1: two failing projects, Open config file in the first dialog. The second dialog must not show over Settings and must show when he comes back to Projects.
+- Ralph's app check of a plain chain: two failing projects, OK in the first dialog. The second must show at once, without leaving Projects.
