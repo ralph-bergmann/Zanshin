@@ -229,6 +229,8 @@ Stories und in den Notes des Epics.
   About-Fenster (Befunde des App-Checks von 14.113). Braucht 14.113.
 - [x] **14.117** Nur noch eine Funktion schreibt einen Namen für jj-Befehle und Revsets, und eine `name@remote`
   (`remoteBookmarkSymbol` und `trunkChoice` zusammengelegt). Nicht eilig. Braucht 14.114.
+- [ ] **14.118** Das Push-Fenster öffnet ohne Pause, zeigt die Bookmarks sofort und kann pushen, bevor der Trockenlauf
+  antwortet. Braucht 14.101 und Ralph am Mac für die Messung, also nicht im `/story-loop`.
 
 ### Block 4: Tests nachziehen
 

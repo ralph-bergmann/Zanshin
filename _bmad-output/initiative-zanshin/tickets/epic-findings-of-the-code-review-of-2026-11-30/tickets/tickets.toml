@@ -2833,3 +2833,32 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-15): make this a story.", "Checked on 2026-12-15 with jj 0.48.0 in a throwaway repository: `jj bookmark list` and `jj log` print `ümlaut` and `foo--bar` without quotes and `\"fix/#123\"` with them; `jj log -r 'ümlaut@origin'` works.", "After 14.114, because both stories change the same functions and callers."]
 refine = true
+
+[[entry]]
+id = 118
+type = "story"
+title = "The Push window opens without a pause, shows the bookmarks at once and can push before the dry run answers [UI]"
+description = '''
+*(Added 2026-12-16, Ralph — from the result of Story 14.101 and the design round after it.)*
+
+**Motivation.** After a click on Push, the window stood still for 0.6 to 1.5 s in 25 of the 35 openings that Story 14.101 measured. Two causes are proven: the main thread blocks for about 1 s in the window's first size call (279 → 360), and the dry runs wait for the automatic remote check. While the window loads, it shows nothing but "Checking…" in its footer, and Push is off. On the console, `jj git push` needs no dry run first.
+
+**Scope.**
+1. **The window does not hang.** It opens at the height it keeps while it loads, and changes its size at most once on its own until the rows are complete.
+2. **No dry run waits for the automatic remote check.** A dry run asks no remote, so it runs beside the check.
+3. **The bookmarks and tags show at once** (variant C of the design round). The window reads them from the local repository, without waiting for a dry run. A row shows the name and "from → to": where the ref is here, and where it was last seen on the remote. Only the checkbox and the kind (new, forward, refused, …) wait for the dry run. Until 300 ms after the window opened these two places are empty; from then on they show the Skeleton. Rows are in alphabetical order, before and after the dry run, so that none jumps. When the dry run answers, its rows count: a row it does not have goes, one that was missing comes.
+4. **Push works before the dry run answers.** Push and ↩ are on as soon as the remotes and the push config are read. The footer shows the command from the start, and Push runs exactly that command: `jj git push`, as on the console. After a change of the choice, Push does not wait for the check of the new command either. The push waits neither for the automatic remote check nor for dry runs still out. When jj refuses, nothing is sent and the window shows jj's text, as it does today for a push that fails.
+
+**Unchanged.** A refusal the dry run has already reported still turns Push off, with its reason. A running fetch still holds Push. What the window shows once the dry run has answered, apart from the order of the rows.
+
+**Non-goals.** Faster signing. Choosing another mode or ticking a row before the first dry run answers. The pause that Flutter itself causes when a window grows (why no frame arrives is not known). A change of when the automatic check runs.
+
+**Related:** 14.67, 14.77, 14.101, 14.110.
+'''
+verify = "With the copy and the triggers of Story 14.101 (30 s of rest, after the start, after a switch from another app), five openings each: no opening has 500 ms or more between the window's first frame and its rows, and the log has no record of a blocked size call or of a wait behind a remote check. Widget tests, each seen failing first: with a dry run that does not answer, the names and \"from → to\" show, Push is on and ↩ sends `jj git push`; a dry run with other rows replaces the early ones; a refused push shows jj's text. A test against a real worker: a dry run and a push sent while a remote check runs answer before that check ends."
+covers = ["R18"]
+after = [101]
+hitl = true
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-16): variant C, the real names with a Skeleton only where the dry run is needed; not a \"Checking…\" line in the list (it stands in the footer already) and not whole rows as a Skeleton.", "Decided (Ralph, 2026-12-16): pushing must be possible before the dry run has answered, because `jj git push` on the console needs none either.", "Consequence of that decision: who pushes before the dry run answers has not seen that a bookmark moves backwards or sideways or is deleted, nor how many commits the push signs. jj sends it as on the console.", "Risk medium: a push can go out without its preview.", "Assumption: bookmarks come first, then tags, each in alphabetical order.", "Assumption: the row \"Push @ as a new bookmark\" keeps its place while the window loads, with its checkbox off, because its name comes from a dry run.", "To settle in the refinement: how the push gets past the automatic check — it cancels the check, whose answers the push makes out of date anyway, or it runs beside it. Today a push waits in the worker's queue (`_NetworkScheduler` in `packages/zanshin_core/lib/src/worker/zanshin_worker.dart`).", "To settle in the refinement: whether the one size call that is left can hang as well. If the measurement shows it, the window opens at its last height and does not grow on its own.", "The early rows are the first thing in the Push window the app works out itself; until now every row came from a dry run. The rule to write down: the early rows are a preview, the dry run's rows count.", "Not measured: the time to read the bookmarks and tags. Similar reads took about 20 ms each in Story 14.101.", "Design: the loading state goes into the design system first (`PushDialog.prompt.md`, and the 300 ms as an exception to the 150 ms in `Skeleton.prompt.md`).", "Source: the section Proposal in the plan of Story 14.101 (`story-a-live-measurement-during-a-real-push-names-what-holds-up-th-plan.md`).", "hitl: Ralph at the Mac for the openings in the isolated copy (computer use, 1Password)."]
+refine = true
