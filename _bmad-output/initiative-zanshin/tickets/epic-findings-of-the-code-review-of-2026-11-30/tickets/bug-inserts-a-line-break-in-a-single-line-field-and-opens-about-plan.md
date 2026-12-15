@@ -3,7 +3,7 @@ title: "⌃↩ opens a text field's menu instead of inserting a line break, and 
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '116' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-15'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: '0321e5b3bad4afa045fb69f4d956f7356a98f414' # the commit the work starts from, set before any code change
 route: 'full' # oneshot | full — set by step-02
 route_source: 'auto' # pinned | auto — set with route by step-02

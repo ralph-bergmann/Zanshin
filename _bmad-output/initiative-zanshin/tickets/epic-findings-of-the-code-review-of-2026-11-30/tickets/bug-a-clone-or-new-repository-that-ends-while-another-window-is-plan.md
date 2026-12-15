@@ -3,7 +3,7 @@ title: 'A clone or new repository that ends while another window is key only joi
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '115' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-15'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: '4e1a47c2cdd3f857a940848a55592b2861ee4643' # the commit the work starts from, set before any code change
 route: 'full' # oneshot | full — set by step-02
 route_source: 'auto' # pinned | auto — set with route by step-02

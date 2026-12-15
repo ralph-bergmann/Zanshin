@@ -3,7 +3,7 @@ title: 'One function spells a name for a jj command or revset, and one a name@re
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '117' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-15'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: '49252ab025e40c95d91df6fe4a10aaf42618fc39' # the commit the work starts from, set before any code change
 route: 'oneshot' # oneshot | full — set by step-02
 route_source: 'auto' # pinned | auto — set with route by step-02

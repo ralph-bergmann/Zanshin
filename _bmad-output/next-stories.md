@@ -221,13 +221,13 @@ Stories und in den Notes des Epics.
 - [x] **14.113** Reste aus 14.111: Der nächste Fehlerdialog wartet, bis Projects wieder vorn ist, statt Settings zu
   verdecken; eine verlinkte `.gitignore` wird abgelehnt, egal was angehakt ist; ⌃↩ öffnet das Menü auch in der
   echten App. Als Nächstes. Braucht 14.111.
-- [ ] **14.114** Bookmarks und Tags stehen in der Oberfläche überall ohne Anführungszeichen (`fix/#123@origin`); ein
+- [x] **14.114** Bookmarks und Tags stehen in der Oberfläche überall ohne Anführungszeichen (`fix/#123@origin`); ein
   kopierter Name kommt so in die Zwischenablage, dass er in einem jj-Befehl gilt. Nicht eilig. Braucht 14.111.
-- [ ] **14.115** Ein Klon oder neues Repository, das fertig wird, während ein anderes Fenster aktiv ist, wechselt dort
+- [x] **14.115** Ein Klon oder neues Repository, das fertig wird, während ein anderes Fenster aktiv ist, wechselt dort
   nicht das Projekt und holt keine Fragen nach vorn (Regel „Ein Dialog gehört zu seinem Fenster“). Braucht 14.113.
-- [ ] **14.116** ⌃↩ fügt im einzeiligen Suchfeld keinen Zeilenumbruch mehr ein und öffnet auf dem ✕-Knopf nicht das
+- [x] **14.116** ⌃↩ fügt im einzeiligen Suchfeld keinen Zeilenumbruch mehr ein und öffnet auf dem ✕-Knopf nicht das
   About-Fenster (Befunde des App-Checks von 14.113). Braucht 14.113.
-- [ ] **14.117** Nur noch eine Funktion schreibt einen Namen für jj-Befehle und Revsets, und eine `name@remote`
+- [x] **14.117** Nur noch eine Funktion schreibt einen Namen für jj-Befehle und Revsets, und eine `name@remote`
   (`remoteBookmarkSymbol` und `trunkChoice` zusammengelegt). Nicht eilig. Braucht 14.114.
 
 ### Block 4: Tests nachziehen
