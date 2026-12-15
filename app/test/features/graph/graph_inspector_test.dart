@@ -10029,11 +10029,13 @@ void main() {
         GraphRef('fix/#123'),
         GraphRef('fix/#123', remote: 'origin'),
         GraphRef('foo--bar', remote: 'origin'),
+        GraphRef('ümlaut'),
       ];
       recordClipboard(tester);
       await pump(tester, select: _at);
       await settle(tester);
       for (final (String shown, String text) in const <(String, String)>[
+        ('ümlaut', "'ümlaut'"),
         ('fix/#123', ''''"fix/#123"\''''),
         ('fix/#123@origin', ''''"fix/#123"@origin\''''),
         ('foo--bar@origin', 'foo--bar@origin'),

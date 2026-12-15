@@ -11,8 +11,10 @@ jj bookmark delete b-mark
 jj bookmark track b-mark@origin
 jj bookmark untrack b-mark@origin
 jj bookmark rename b-mark feature/x
+jj bookmark rename b-mark '"fix/#123"'
+jj bookmark rename b-mark 'ü'
 jj bookmark move b-mark --to @
-jj bookmark create '"ü"' -r kmnvxoqp
+jj bookmark create 'ü' -r kmnvxoqp
 jj bookmark move b-mark --to kmnvxoqp
-jj tag set '"ü"' -r kmnvxoqp
+jj tag set 'ü' -r kmnvxoqp
 jj tag set v1 -r kmnvxoqp --allow-move

@@ -11,8 +11,8 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId, ZsMenuController;
 
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
-import '../graph/graph_actions.dart' show jjCommand;
-import '../graph/graph_layout.dart' show jjRefSymbol, jjRevsetSymbol;
+import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
+import '../graph/graph_layout.dart' show jjRefSymbol;
 import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
 import '../graph/project_files.dart' show DetectEditors;
@@ -141,7 +141,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// The remotes a push without `--remote` uses; empty while jj refuses to read only them.
   var pushDefault = const <String>[];
 
-  /// The trunk choices: the default fetch remote's bookmarks as `<name>@<remote>` ([trunkChoice]).
+  /// The trunk choices: the default fetch remote's bookmarks as `<name>@<remote>` ([remoteBookmarkSymbol]).
   var trunkChoices = const <String>[];
 
   /// The local bookmarks (the Immutable commits page's chips).
@@ -664,7 +664,7 @@ class SettingsViewModel extends ChangeNotifier {
           ? const <String>[]
           : <String>[
               for (final String name in await _namesOrNone(() => reads.remoteBookmarks(remote)))
-                trunkChoice(name, remote),
+                remoteBookmarkSymbol(name, remote),
             ];
       if (generation != _generation) {
         return;
@@ -906,9 +906,6 @@ class RepoSettingsReads implements SettingsRepoReads {
     ];
   }
 }
-
-/// The trunk choice for [remote]'s bookmark [name], as jj's `format_remote_symbol` spells `name@remote`.
-String trunkChoice(String name, String remote) => '${jjRevsetSymbol(name)}@${jjRevsetSymbol(remote)}';
 
 /// The text of an [error] for a row.
 String settingsErrorText(ZanshinFfiException error) => error.context ?? error.code;

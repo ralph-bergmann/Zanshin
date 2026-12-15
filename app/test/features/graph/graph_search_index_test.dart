@@ -262,6 +262,13 @@ void main() {
       final GraphBookmarkRow tag = row(GraphSearchScope.tag, 'v1.5.0@');
       expect(tag.newAction!.command, 'jj new v1.5.0@origin');
       expect(tag.trackAction!.command, 'jj tag track v1.5.0@origin');
+      for (final (String name, String command) in const <(String, String)>[
+        ('fix/#123', ''''"fix/#123"\''''),
+        ('ümlaut', "'ümlaut'"),
+      ]) {
+        final quoted = GraphBookmarkRow(name, 'k1', score: 0, ref: GraphSearchRef(name, 'k1'));
+        expect(quoted.newAction!.command, 'jj new $command');
+      }
       const gone = GraphBookmarkRow('old-name', 'k9', score: 0);
       expect(gone.newAction, isNull, reason: 'a Recent entry whose ref is gone');
       expect(gone.trackAction, isNull);

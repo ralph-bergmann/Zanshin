@@ -888,7 +888,7 @@ class _Blocked extends StatelessWidget {
     final String name = row.name;
     final String kind = row.kind.name;
     final String symbol = remoteBookmarkSymbol(name, block.remote);
-    final String renameCommand = jjCommand(<String>['bookmark', 'rename', name, _proposedRename(model, row)]);
+    final String renameCommand = GraphBookmarkRename(name, _proposedRename(model, row)).command;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

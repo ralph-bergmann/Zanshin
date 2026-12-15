@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart' show remoteBookmarkSymbol;
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart';
@@ -95,12 +96,17 @@ void main() {
     // Without the built-ins: they hold `trunk()` bare, and no remote bookmark `c++20@origin` exists here.
     const heads = ImmutableHeads(builtins: <String>{}, bookmarks: <String>['c++20', 'foo-', 'a@b']);
     expect(await vm.writeImmutable(heads), isTrue);
-    expect(await vm.setString(ConfigScope.repo, trunkKey, trunkChoice('c++20', 'origin')), isTrue);
-    expect(vm.errors, isEmpty);
+    for (final (String name, String trunk) in const <(String, String)>[
+      ('c++20', '"c++20"@origin'),
+      ('ümlaut', 'ümlaut@origin'),
+    ]) {
+      expect(await vm.setString(ConfigScope.repo, trunkKey, remoteBookmarkSymbol(name, 'origin')), isTrue);
+      expect(vm.errors, isEmpty);
 
-    expect(await vm.revsetError('::immutable_heads()'), isNull);
-    expect(await vm.revsetError('present(trunk())'), isNull);
-    expect(vm.stringValue(trunkKey, project: true), '"c++20"@origin');
+      expect(await vm.revsetError('::immutable_heads()'), isNull);
+      expect(await vm.revsetError('present(trunk())'), isNull);
+      expect(vm.stringValue(trunkKey, project: true), trunk);
+    }
     expect(vm.immutableHeads, heads, reason: 'the page reads its chips back');
   });
 

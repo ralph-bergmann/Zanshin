@@ -16,7 +16,8 @@ import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart' show graphCardMenuEntries;
 import 'package:zanshin/src/features/graph/graph_inspector.dart' show InspectorViewModel;
-import 'package:zanshin/src/features/graph/graph_layout.dart' show GraphCommitContent, GraphEdgeKind, GraphLayout;
+import 'package:zanshin/src/features/graph/graph_layout.dart'
+    show GraphCommitContent, GraphEdgeKind, GraphLayout, jjRevsetSymbol;
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -1594,7 +1595,7 @@ void main() {
         isA<GraphActionDone>(),
       );
       final GraphActionResult result = await model.run(
-        GraphNew(revsets: <String>[revsetSymbol('my topic')], revsetTarget: first),
+        GraphNew(revsets: <String>[jjRevsetSymbol('my topic')], revsetTarget: first),
       );
       final WorkingCopyStatus status = await repo.handle.status();
       expect(status.workingCopyChangeId, (result as GraphActionDone).outcome.born.single);
@@ -2412,9 +2413,9 @@ void main() {
         const GraphNew(insertAfter: <String>['aaa'], insertBefore: <String>['bbb', 'ccc']).command,
         'jj new -A aaa -B bbb -B ccc',
       );
-      expect(GraphNew(revsets: <String>[revsetSymbol('main')], revsetTarget: 'k').command, 'jj new main');
+      expect(GraphNew(revsets: <String>[jjRevsetSymbol('main')], revsetTarget: 'k').command, 'jj new main');
       expect(GraphNew(revsets: <String>[remoteBookmarkSymbol('main', 'origin')]).command, 'jj new main@origin');
-      expect(GraphNew(revsets: <String>[revsetSymbol('my topic')]).command, 'jj new \'"my topic"\'');
+      expect(GraphNew(revsets: <String>[jjRevsetSymbol('my topic')]).command, 'jj new \'"my topic"\'');
       expect(const GraphAbandon(<String>['aaa', 'bbb']).command, 'jj abandon aaa bbb');
       expect(const GraphRevert('rrr').command, 'jj revert -r rrr -B @');
       expect(const GraphSquash(revision: 'sss').command, 'jj squash -r sss');
@@ -2456,8 +2457,6 @@ void main() {
       expect(const GraphTagTrack('v1.5.0', 'origin').command, 'jj tag track v1.5.0@origin');
       expect(const GraphTagUntrack('v1.5.0-rc1', 'up stream').command, 'jj tag untrack \'v1.5.0-rc1@"up stream"\'');
       expect(const GraphTagUntrack('v1', 'origin').symbol, 'v1@origin');
-      expect(revsetSymbol('main'), 'main');
-      expect(revsetSymbol('my topic'), '"my topic"');
       expect(const GraphTagDelete(<String>['v1']).pendingKeys, isEmpty);
       // Story 10.45.
       expect(const GraphTagSet(<String>['v1.5.0']).command, 'jj tag set v1.5.0');
@@ -2484,6 +2483,43 @@ void main() {
       expect(const GraphLoggedOperation('ff', 'new empty commit', args: 'jj new main').command, 'jj new main');
       expect(const GraphLoggedOperation('ff', 'new empty commit').command, 'new empty commit');
       expect(const GraphUndo(GraphLoggedOperation('ff', 'x')).command, 'jj undo');
+    });
+
+    test("a name is spelled as jj's format_symbol prints it: outside ASCII without jj's quotes", () {
+      for (final (String name, String symbol) in const <(String, String)>[
+        ('main', 'main'),
+        ('foo--bar', 'foo--bar'),
+        ('c++20', '"c++20"'),
+        ('fix/#123', '"fix/#123"'),
+        ('a"b', r'"a\"b"'),
+        ('ümlaut', 'ümlaut'),
+        ('größe/柔術-2', 'größe/柔術-2'),
+        ('ü b', '"ü b"'),
+      ]) {
+        expect(GraphBookmarkTrack(name, 'origin').symbol, '$symbol@origin');
+        expect(GraphBookmarkUntrack('main', name).symbol, 'main@$symbol');
+        expect(GraphTagTrack(name, name).symbol, '$symbol@$symbol');
+        expect(GraphBookmarkDelete(<String>[name]).patterns, <String>[symbol]);
+        expect(GraphBookmarkForget(name).pattern, symbol);
+      }
+    });
+
+    test("a command holds a name outside ASCII in the shell's quotes alone", () {
+      expect(const GraphBookmarkTrack('ümlaut', 'origin').command, "jj bookmark track 'ümlaut@origin'");
+      expect(const GraphBookmarkUntrack('ümlaut', 'origin').command, "jj bookmark untrack 'ümlaut@origin'");
+      expect(const GraphBookmarkCreate(<String>['ümlaut']).command, "jj bookmark create 'ümlaut'");
+      expect(const GraphBookmarkRename('ümlaut', 'größe').command, "jj bookmark rename 'ümlaut' 'größe'");
+      expect(
+        const GraphBookmarkDelete(<String>['ümlaut', 'ü*']).command,
+        '''jj bookmark delete 'ümlaut' 'exact:"ü*"\'''',
+      );
+      expect(const GraphTagSet(<String>['ümlaut']).command, "jj tag set 'ümlaut'");
+      expect(copiedRefName('ümlaut', 'origin'), "'ümlaut@origin'");
+    });
+
+    test("a control character is escaped as jj's format_string does, in a name and in a path", () {
+      expect(const GraphBookmarkForget('a\u0000\u0001\u007f').pattern, r'"a\0\x01\x7f"');
+      expect(const GraphSquash(paths: <String>['a\u007f']).command, 'jj squash \'root-file:"a\\x7f"\'');
     });
 
     test('a bookmark name with glob characters is exact: in the command and in the patterns jj gets', () {

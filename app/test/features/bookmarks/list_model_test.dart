@@ -595,6 +595,7 @@ void main() {
         // The shown command is the one that runs: on the ref's name, as jj resolves it.
         expect(ListModel.newCommand(main), 'jj new main');
         expect(ListModel.newCommand(row(localRow('my topic', 'k1'))), 'jj new \'"my topic"\'');
+        expect(ListModel.newCommand(row(localRow('ümlaut', 'k1'))), "jj new 'ümlaut'");
         expect(ListModel.newCommand(row(remoteRow('main', 'origin', 'k2'))), 'jj new main@origin');
         expect(ListModel.newCommand(row(localRow('v1.0', 'k1'), kind: RefKind.tag)), 'jj new v1.0');
         final BookmarkRow remoteTag = row(remoteRow('v1', 'origin', 'k1'), kind: RefKind.tag);

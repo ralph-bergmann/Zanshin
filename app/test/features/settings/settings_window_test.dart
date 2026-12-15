@@ -12,6 +12,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphBookmarkTrack;
 import 'package:zanshin/src/features/graph/project_files.dart' show DetectEditors;
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_general_tab.dart';
@@ -969,18 +970,24 @@ void main() {
       expect(rig.model.configChanges, 1);
     });
 
-    testWidgets('a Trunk pick of a name that is no identifier quotes it as jj does: "c++20"@origin', (tester) async {
-      final rig = _Rig(tester);
-      await rig.pump(target: SettingsTarget.project);
+    for (final (String name, String symbol, String call) in const <(String, String, String)>[
+      ('c++20', '"c++20"@origin', 'set repo revset-aliases."trunk()" \'"c++20"@origin\''),
+      ('ümlaut', 'ümlaut@origin', 'set repo revset-aliases."trunk()" "ümlaut@origin"'),
+    ]) {
+      testWidgets('a Trunk pick of $name writes $symbol, as the Track command spells it', (tester) async {
+        final rig = _Rig(tester);
+        await rig.pump(target: SettingsTarget.project);
 
-      await rig.tap('settings-trunk');
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('"c++20"@origin'));
-      await tester.pump(const Duration(milliseconds: 500));
-      await rig.settle();
+        await rig.tap('settings-trunk');
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text(symbol));
+        await tester.pump(const Duration(milliseconds: 500));
+        await rig.settle();
 
-      expect(rig.calls, <String>['set repo revset-aliases."trunk()" \'"c++20"@origin\'']);
-    });
+        expect(rig.calls, <String>[call]);
+        expect(GraphBookmarkTrack(name, 'origin').symbol, symbol);
+      });
+    }
 
     testWidgets('Trunk › Custom sends its text as a TOML string; empty with only a user trunk removes nothing', (
       tester,

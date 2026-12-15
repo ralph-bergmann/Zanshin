@@ -431,7 +431,7 @@ final class GraphBookmarkRow extends GraphSearchRow {
       revsets: <String>[
         switch (ref.remote) {
           final String remote => remoteBookmarkSymbol(ref.name, remote),
-          null => revsetSymbol(ref.name),
+          null => jjRevsetSymbol(ref.name),
         },
       ],
       // jj reads a name a tag shares as the tag.

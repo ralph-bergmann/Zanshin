@@ -1203,12 +1203,18 @@ void main() {
       return null;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await withPanel(tester, <Bookmark>[..._rows(), ..._quotedRows()], (rig) async {
+    final rows = <Bookmark>[
+      ..._rows(),
+      ..._quotedRows(),
+      remoteRow('ümlaut', 'origin', 'k1', tracked: false, synced: false),
+    ];
+    await withPanel(tester, rows, (rig) async {
       for (final (String leaf, String text, Matcher rename) in <(String, String, Matcher)>[
         ('1.5.x@origin', 'release/1.5.x@origin', findsNothing),
         ('foo--bar@origin', 'foo--bar@origin', findsNothing),
         ('#123@origin', ''''"fix/#123"@origin\'''', findsNothing),
         ('#123', ''''"fix/#123"\'''', findsOneWidget),
+        ('ümlaut@origin', "'ümlaut@origin'", findsNothing),
       ]) {
         final TestGesture right = await tester.startGesture(
           tester.getCenter(_text(leaf)),

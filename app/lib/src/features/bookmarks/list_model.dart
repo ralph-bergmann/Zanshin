@@ -75,7 +75,7 @@ class ListModel extends ChangeNotifier {
       revsets: <String>[
         switch (row.remote) {
           final String remote => remoteBookmarkSymbol(name, remote),
-          null => revsetSymbol(name),
+          null => jjRevsetSymbol(name),
         },
       ],
       // The layout key: a divergent change's nodes are keyed by commit id, not by the change id. jj reads a name a tag

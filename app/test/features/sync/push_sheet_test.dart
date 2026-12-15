@@ -1688,6 +1688,30 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets("Rename mine… shows the command its popover shows, with jj's quotes only where a name needs them", (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            untracked('fix/#123', PushUntracked.diverged),
+            untracked('ümlaut', PushUntracked.diverged),
+          ],
+        }),
+      );
+      expect(tipOf(tester, _id('push-rename-ümlaut')).$2, "jj bookmark rename 'ümlaut' 'ümlaut-2'");
+      const command = '''jj bookmark rename '"fix/#123"' '"fix/#123-2"\'''';
+      expect(tipOf(tester, _id('push-rename-fix/#123')).$2, command);
+      await tester.tap(_id('push-rename-fix/#123'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data, command);
+      rig.dispose();
+      semantics.dispose();
+    });
+
     testWidgets('each bulk chip\'s tooltip says what it picks, then its command', (tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = plan);

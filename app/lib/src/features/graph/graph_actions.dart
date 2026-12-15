@@ -7,6 +7,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show JjMessage, ZsChangeId;
 
 import '../projects/project_repos.dart';
+import 'graph_layout.dart' show jjRevsetSymbol;
 
 /// Runs verbs on the graph's changes (Story 10.9). A refusal throws [ZanshinFfiException].
 abstract interface class GraphActions {
@@ -525,7 +526,7 @@ final class GraphBookmarkCreate extends GraphAction {
   @override
   String get command => _jj(<String>[
     'bookmark', 'create', // l10n-ignore: jj command
-    ...names.map(_revsetSymbol),
+    ...names.map(jjRevsetSymbol),
     if (revision case final String revision) ...<String>['-r', revision],
   ]);
 
@@ -593,7 +594,7 @@ final class GraphBookmarkRename extends GraphAction {
 
   @override
   String get command => _jj(<String>[
-    'bookmark', 'rename', _revsetSymbol(oldName), _revsetSymbol(newName), // l10n-ignore: jj command
+    'bookmark', 'rename', jjRevsetSymbol(oldName), jjRevsetSymbol(newName), // l10n-ignore: jj command
     if (overwriteExisting) '--overwrite-existing',
   ]);
 
@@ -696,7 +697,7 @@ final class GraphTagSet extends GraphAction {
   @override
   String get command => _jj(<String>[
     'tag', 'set', // l10n-ignore: jj command
-    ...names.map(_revsetSymbol),
+    ...names.map(jjRevsetSymbol),
     if (revision case final String revision) ...<String>['-r', revision],
     if (allowMove) '--allow-move',
   ]);
@@ -747,18 +748,15 @@ final class GraphTagUntrack extends GraphAction {
   Set<String> get pendingKeys => const <String>{};
 }
 
-/// [name]@[remote] as a remote bookmark (or tag) symbol: each part bare when it is an identifier, else a string literal.
-String remoteBookmarkSymbol(String name, String remote) => '${_revsetSymbol(name)}@${_revsetSymbol(remote)}';
-
-/// [name] as a revset symbol (a bookmark or tag name in `jj new <name>`): bare when it is an identifier, else a string
-/// literal.
-String revsetSymbol(String name) => _revsetSymbol(name);
+/// [name]@[remote] as a remote bookmark (or tag) symbol in a command or a revset, as `jj bookmark list` prints it
+/// (`format_remote_symbol`, dsl/src/revset_parser.rs @ v0.48.0): each part as [jjRevsetSymbol] spells it.
+String remoteBookmarkSymbol(String name, String remote) => '${jjRevsetSymbol(name)}@${jjRevsetSymbol(remote)}';
 
 /// The bookmark or tag [name], on [remote] when it is a remote one, as Copy name puts it on the clipboard: one shell
 /// word that a jj command reads as that ref. jj itself takes a tag before a bookmark of the same name, and where it
 /// takes a name pattern, `{a,b}` in a name is a glob.
 String copiedRefName(String name, String? remote) =>
-    shellQuote(remote == null ? revsetSymbol(name) : remoteBookmarkSymbol(name, remote));
+    shellQuote(remote == null ? jjRevsetSymbol(name) : remoteBookmarkSymbol(name, remote));
 
 /// `jj undo` of Zanshin's own latest operation, [of]'s.
 final class GraphUndo extends GraphAction {
@@ -880,35 +878,17 @@ final _shellSafe = RegExp(r'^[A-Za-z0-9@%+:,./_-][A-Za-z0-9@%+=:,./_-]*$');
 /// [text] as one POSIX shell word: bare when it holds only safe characters, else single-quoted.
 String _shellQuote(String text) => _shellSafe.hasMatch(text) ? text : "'${text.replaceAll("'", r"'\''")}'";
 
-// revset.pest's `identifier` @ v0.46.0, ASCII only (a non-ASCII name is quoted, which jj reads the same).
-final _revsetIdentifier = RegExp(r'^[A-Za-z0-9_*/]+(?:(?:\.|-+|\+)[A-Za-z0-9_*/]+)*$');
-
-/// [name] as a revset symbol: bare when it is an identifier, else a string literal.
-String _revsetSymbol(String name) => _revsetIdentifier.hasMatch(name) ? name : _stringLiteral(name);
-
 /// [name] as a name pattern matching only itself: a bare pattern is a glob, so a name with a glob character (jj-core
-/// `is_glob_char` @ v0.46.0: `?*[]{}\`) is `exact:`.
-String _exactPattern(String name) =>
-    name.contains(RegExp(r'[*?[\]{}\\]')) ? 'exact:${_stringLiteral(name)}' : _revsetSymbol(name); // l10n-ignore: jj
+/// `is_glob_char` @ v0.48.0: `?*[]{}\`) is `exact:`.
+String _exactPattern(String name) => name.contains(RegExp(r'[*?[\]{}\\]'))
+    ? 'exact:${revsetStringLiteral(name)}' // l10n-ignore: jj's pattern
+    : jjRevsetSymbol(name);
 
-// fileset.pest's `identifier` @ v0.46.0, without the glob characters.
+// fileset.pest's `identifier` @ v0.48.0, without the glob characters.
 final _filesetIdentifier = RegExp(r'^[A-Za-z0-9+\-.@_/]+$');
 
-String _filesetString(String path) => _filesetIdentifier.hasMatch(path) ? path : _stringLiteral(path);
-
-/// A jj string literal (revset and fileset share its escapes).
-String _stringLiteral(String text) => '"${text.replaceAllMapped(_escaped, (m) => _escape(m[0]!))}"';
-
-final _escaped = RegExp(r'[\\"\x00-\x1f]');
-
-String _escape(String char) => switch (char) {
-  r'\' => r'\\',
-  '"' => r'\"',
-  '\n' => r'\n',
-  '\t' => r'\t',
-  '\r' => r'\r',
-  _ => '\\x${char.codeUnitAt(0).toRadixString(16).padLeft(2, '0')}',
-};
+// A path takes a revset's string literal: fileset.pest and revset.pest define `string_literal` alike (@ v0.48.0).
+String _filesetString(String path) => _filesetIdentifier.hasMatch(path) ? path : revsetStringLiteral(path);
 
 /// How a [GraphAction] ended, as `GraphViewModel.run` reports it.
 sealed class GraphActionResult {

@@ -139,7 +139,7 @@ class FakeSettingsReads implements SettingsRepoReads {
     if (remoteBookmarksError case final error?) {
       throw error;
     }
-    return const <String>['main', 'dev', 'c++20'];
+    return const <String>['main', 'dev', 'c++20', 'ümlaut'];
   }
 
   @override

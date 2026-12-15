@@ -527,7 +527,8 @@ void main() {
       _row(local.submenu!, 'Delete').cmd!,
       _row(_row(untrackedPopover, 'b-mark@origin').submenu!, 'Track').cmd!,
       _row(_row(_popover(bookmarks: _rows(tracked: true)), 'b-mark@origin').submenu!, 'Untrack').cmd!,
-      _nameRequest('rename').action('feature/x', short).command,
+      for (final name in const <String>['feature/x', 'fix/#123', 'ü'])
+        _nameRequest('rename').action(name, short).command,
       _nameRequest('moveTo').action('@', short).command,
       _nameRequest('create').action('ü', short).command,
       // Story 10.46: the move picker's command, the same in every direction.

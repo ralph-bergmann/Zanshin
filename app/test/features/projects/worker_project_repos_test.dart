@@ -8,8 +8,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/graph/graph_actions.dart' show copiedRefName;
-import 'package:zanshin/src/features/graph/graph_layout.dart' show shownRefName;
+import 'package:zanshin/src/features/graph/graph_actions.dart'
+    show GraphBookmarkDelete, GraphBookmarkRename, GraphBookmarkTrack, RepoGraphActions, copiedRefName;
+import 'package:zanshin/src/features/graph/graph_layout.dart' show jjRevsetSymbol, shownRefName;
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -592,6 +593,53 @@ void main() {
             throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.revset_parse_error')),
           );
         }
+      },
+    );
+
+    test(
+      "a name outside ASCII goes to jj without jj's quotes: Track, Rename and Delete act on that bookmark",
+      () async {
+        final path = '${temp.resolveSymbolicLinksSync()}/umlaut';
+        await Directory(path).create();
+        await gitWithCommit(path);
+        final _Git git = gitAt(path);
+        await git(<String>['update-ref', 'refs/remotes/origin/ümlaut', 'HEAD']);
+        final String first = await git(<String>['rev-parse', 'HEAD']);
+        final ProjectCreation creation = await repos.convert(path);
+        addTearDown(creation.repo.close);
+        final RepoHandle handle = creation.repo.handle;
+        final actions = RepoGraphActions(creation.repo);
+        Future<List<String>> locals() async => <String>[
+          for (final Bookmark bookmark in await handle.bookmarks())
+            if (bookmark.kind is LocalBookmark && bookmark.target != null) bookmark.name,
+        ]..sort();
+        Future<bool> tracked() async => (await handle.bookmarks(allRemotes: true)).any(
+          (b) => switch (b.kind) {
+            RemoteBookmark(remoteName: 'origin', :final bool tracked) => b.name == 'ümlaut' && tracked,
+            _ => false,
+          },
+        );
+
+        const track = GraphBookmarkTrack('ümlaut', 'origin');
+        expect(track.symbol, 'ümlaut@origin');
+        expect(await tracked(), isFalse);
+        await actions.run(track);
+        expect(await tracked(), isTrue);
+        expect(await locals(), <String>['main', 'ümlaut']);
+        for (final revset in <String>[track.symbol, jjRevsetSymbol('ümlaut')]) {
+          expect((await handle.show(revset: revset)).single.change.commitId, first, reason: revset);
+        }
+
+        // The worker takes a rename's two names as they are; the parity oracle runs the command with its spelling.
+        await actions.run(const GraphBookmarkRename('ümlaut', 'straße'));
+        expect(await locals(), <String>['main', 'straße']);
+        await actions.run(const GraphBookmarkRename('straße', 'ümlaut'));
+        expect(await locals(), <String>['main', 'ümlaut']);
+
+        const delete = GraphBookmarkDelete(<String>['ümlaut']);
+        expect(delete.patterns, <String>['ümlaut']);
+        await actions.run(delete);
+        expect(await locals(), <String>['main']);
       },
     );
 

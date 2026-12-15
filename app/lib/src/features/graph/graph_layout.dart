@@ -245,11 +245,12 @@ enum GraphBucketKind {
   day,
 }
 
-// revset.pest:24-29 @ v0.46.0: `identifier_part ~ (("." | "-"+ | "+") ~ identifier_part)*`.
+// `identifier`, dsl/src/revset.pest:24-29 @ v0.48.0: `identifier_part ~ (("." | "-"+ | "+") ~ identifier_part)*`.
 final _identifier = RegExp(r'^[\p{XID_Continue}_*/]+(?:(?:\.|-+|\+)[\p{XID_Continue}_*/]+)*$', unicode: true);
 
-/// [name] as jj prints a revset symbol (`format_symbol`, revset_parser.rs:676-710 @ v0.46.0): plain when it is a
-/// revset `identifier`, otherwise quoted by [revsetStringLiteral].
+/// The bookmark, tag or other [name] as a symbol in a command or a revset, as `jj bookmark list` prints it
+/// (`format_symbol`, dsl/src/revset_parser.rs:727 @ v0.48.0): plain when it is a revset `identifier`, otherwise quoted
+/// by [revsetStringLiteral]. A remote ref takes `remoteBookmarkSymbol`.
 String jjRevsetSymbol(String name) => _identifier.hasMatch(name) ? name : revsetStringLiteral(name);
 
 // core/src/ref_name.rs `is_safe_identifier` @ v0.46.0: split on `.`, `-`, `+`; every part non-empty ASCII
@@ -267,7 +268,7 @@ String jjRefSymbol(String name) =>
 String jjRemoteRefSymbol(String name, String remote) => '${jjRefSymbol(name)}@${jjRefSymbol(remote)}';
 
 /// The bookmark or tag [name], on [remote] when it is a remote one, as the interface shows and speaks it: without the
-/// quotes jj's syntax needs. A command or a revset takes `remoteBookmarkSymbol` or `revsetSymbol`.
+/// quotes jj's syntax needs. A command or a revset takes `remoteBookmarkSymbol` or [jjRevsetSymbol].
 String shownRefName(String name, String? remote) => '$name${shownRefRemote(remote)}';
 
 /// The [remote] part of [shownRefName], for a place that styles it apart; empty for a local ref.
