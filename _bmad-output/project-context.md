@@ -562,6 +562,14 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - No topic dividers (`// ---- name ----`) inside a class that `inject_lints/member_ordering` sorts:
   the sort groups members by kind and strands them. Dividers between top-level declarations stay.
 
+**Dialogs and their window (Ralph, 2026-12-15):**
+- A dialog belongs to its window. One that answers what the user just did (in that window, or through a
+  menu, Quit, Close, the Dock or another window that asks this one) opens at once and may bring its window
+  to the front. One the app shows on its own (a failure or result that arrives later, the next one in a
+  queue, a question asked because background work finished) waits while its window is not key, and opens
+  when that window is key again. Why: on the Mac a dialog never takes the keyboard from the window the
+  user works in. Details: `ConfirmDialog.prompt.md` in the design system, "When a dialog may open".
+
 **Naming conventions:**
 - Rust: types `PascalCase`, functions/vars `snake_case`, consts `SCREAMING_SNAKE`,
   modules `snake_case`. `extern "C"` symbols `zanshin_<noun>_<verb>` (already in

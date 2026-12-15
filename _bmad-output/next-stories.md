@@ -223,6 +223,8 @@ Stories und in den Notes des Epics.
   echten App. Als Nächstes. Braucht 14.111.
 - [ ] **14.114** Remote-Bookmarks und -Tags heißen überall wie bei jj (`"foo--bar"@origin`): Kartenmenü, Peek, Suche,
   Bookmark-Liste und Chip im Inspector. Nicht eilig. Braucht 14.111.
+- [ ] **14.115** Ein Klon oder neues Repository, das fertig wird, während ein anderes Fenster aktiv ist, wechselt dort
+  nicht das Projekt und holt keine Fragen nach vorn (Regel „Ein Dialog gehört zu seinem Fenster“). Braucht 14.113.
 
 ### Block 4: Tests nachziehen
 
