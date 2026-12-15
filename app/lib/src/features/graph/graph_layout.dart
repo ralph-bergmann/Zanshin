@@ -266,6 +266,20 @@ String jjRefSymbol(String name) =>
 /// revset, which leaves more names plain.
 String jjRemoteRefSymbol(String name, String remote) => '${jjRefSymbol(name)}@${jjRefSymbol(remote)}';
 
+/// The bookmark or tag [name], on [remote] when it is a remote one, as the interface shows and speaks it: without the
+/// quotes jj's syntax needs. A command or a revset takes `remoteBookmarkSymbol` or `revsetSymbol`.
+String shownRefName(String name, String? remote) => '$name${shownRefRemote(remote)}';
+
+/// The [remote] part of [shownRefName], for a place that styles it apart; empty for a local ref.
+String shownRefRemote(String? remote) => remote == null ? '' : '@$remote'; // l10n-ignore: jj's symbol
+
+/// [shownRefName] of a remote ref known only as jj prints it ([jjRemoteRefSymbol]). Git allows no control character in a
+/// ref, so `\"` and `\\` are the only escapes.
+String shownRefSymbol(String symbol) => symbol.replaceAllMapped(
+  RegExp(r'"((?:[^"\\]|\\.)*)"'),
+  (quoted) => quoted[1]!.replaceAllMapped(RegExp(r'\\(.)'), (escaped) => escaped[1]!),
+);
+
 /// A bookmark ref on a commit, a view fact (Story 10.3): jj's `CommitRef` (commit_templater.rs @ v0.46.0).
 @immutable
 class GraphRef {
@@ -284,17 +298,15 @@ class GraphRef {
   /// Whether the ref's target is conflicted.
   final bool conflicted;
 
-  /// The ref as jj prints it: `name[@remote]`, each a revset symbol (`RefSymbolBuf`'s Display is `format_symbol`,
-  /// commit_templater.rs:1815-1831, :2132-2136 @ v0.46.0), then `??` when conflicted, else `*` for an unsynced local
-  /// ref (`impl Template for Rc<CommitRef>`).
+  /// The ref as the card names it: [shownRefName], then jj's mark: `??` when conflicted, else `*` for an unsynced local
+  /// ref (`impl Template for Rc<CommitRef>`, commit_templater.rs @ v0.46.0).
   String get display {
-    final String? remote = this.remote;
     final sigil = conflicted
         ? '??'
         : remote == null && !synced
         ? '*'
         : '';
-    return '${jjRevsetSymbol(name)}${remote == null ? '' : '@${jjRevsetSymbol(remote)}'}$sigil';
+    return '${shownRefName(name, remote)}$sigil';
   }
 
   @override

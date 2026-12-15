@@ -12,7 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show shellQuote;
-import '../graph/graph_layout.dart' show jjRefSymbol;
+import '../graph/graph_layout.dart' show shownRefName;
 import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import 'settings_group.dart';
 import 'settings_view_model.dart';
@@ -897,8 +897,8 @@ class _RenameField extends StatelessWidget {
       first: true,
       error: marks,
       hint: s.settingsRemoteRenameHint(
-        'main@${jjRefSymbol(remote!.name)}', // l10n-ignore: example bookmark
-        'main@${typedName.isEmpty ? '…' : jjRefSymbol(typedName)}', // l10n-ignore: example bookmark
+        shownRefName('main', remote!.name), // l10n-ignore: example bookmark
+        shownRefName('main', typedName.isEmpty ? '…' : typedName), // l10n-ignore: example bookmark
       ),
     );
   }

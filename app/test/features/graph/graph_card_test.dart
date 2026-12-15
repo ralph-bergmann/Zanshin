@@ -292,23 +292,42 @@ void main() {
         sigil: '',
         rest: '',
       ));
-      // Names that are no identifier print quoted, as jj's CommitRef (and GraphRef.display) print them.
+      // Names that jj quotes show without the quotes.
       expect(graphLegendParts(const GraphRef('my bm', remote: 'up stream')), (
         prefix: '',
-        main: '"my bm"',
-        remote: '@"up stream"',
+        main: 'my bm',
+        remote: '@up stream',
         sigil: '',
+        rest: '',
+      ));
+      expect(graphLegendParts(const GraphRef('fix/#123', synced: false)), (
+        prefix: 'fix/',
+        main: '#123',
+        remote: '',
+        sigil: '*',
         rest: '',
       ));
     });
 
-    test("GraphRef.display prints jj's CommitRef", () {
+    test("GraphRef.display: the bare name, then jj's marks", () {
       expect(const GraphRef('main', conflicted: true).display, 'main??');
       expect(const GraphRef('dev', synced: false).display, 'dev*');
       expect(const GraphRef('main', conflicted: true, synced: false).display, 'main??');
       expect(const GraphRef('release/1.5.x', remote: 'origin').display, 'release/1.5.x@origin');
-      expect(const GraphRef('my bm', remote: 'up stream', synced: false).display, '"my bm"@"up stream"');
-      expect(const GraphRef('my bm', synced: false).display, '"my bm"*');
+      expect(const GraphRef('my bm', remote: 'up stream', synced: false).display, 'my bm@up stream');
+      expect(const GraphRef('my bm', synced: false).display, 'my bm*');
+    });
+
+    test("shownRefSymbol takes jj's quotes away, whatever the name holds", () {
+      for (final (String name, String remote) in const <(String, String)>[
+        ('main', 'origin'),
+        ('a b', 'origin'),
+        ('fix/#123', 'up--stream'),
+        (r'a "b" \c', 'origin'),
+        ('a@b', 'c@d'),
+      ]) {
+        expect(shownRefSymbol(jjRemoteRefSymbol(name, remote)), '$name@$remote');
+      }
     });
 
     test("jjRefSymbol: ref_name.rs's is_safe_identifier, else format_string", () {
@@ -721,6 +740,8 @@ void main() {
       ('path + remote', const GraphRef('release/1.5.x', remote: 'origin'), 0, <String>['1.5.x', '@origin']),
       ('more', const GraphRef('riverpod'), 2, <String>['riverpod', '+2']),
       ('sigil', const GraphRef('main', conflicted: true), 0, <String>['main', '??']),
+      ('jj quotes', const GraphRef('fix/#123', synced: false), 0, <String>['fix/', '#123', '*']),
+      ('jj quotes + remote', const GraphRef('a b', remote: 'c d'), 0, <String>['a b', '@c d']),
     ]) {
       testWidgets('legend $name: the parts in order at 400, and at most W/2 − 34 at 160, 240 and 400', (tester) async {
         final refs = <GraphRef>[ref, for (var i = 0; i < more; i++) GraphRef('x$i')];
@@ -1230,6 +1251,21 @@ void main() {
         <String>['Show menu', 'Bookmarks: main', 'Tags: v1, v2@origin'],
       );
 
+      await pumpCard(
+        tester,
+        one(
+          refs: const <GraphRef>[GraphRef('fix/#123', synced: false)],
+          tags: const <GraphRef>[GraphRef('v1#2')],
+        ),
+        controller,
+      );
+      final SemanticsData quoted = tester.getSemantics(graphCard).getSemanticsData();
+      expect(
+        <String>[for (final int id in quoted.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
+        unorderedEquals(<String>['Show menu', 'Bookmarks: fix/#123*', 'Tags: v1#2']),
+        reason: 'no quotes',
+      );
+
       await pumpCard(tester, one(root: true, flags: _imm, content: null), controller);
       final SemanticsNode rootNode = tester.getSemantics(graphCard);
       final SemanticsData root = rootNode.getSemanticsData();
@@ -1595,8 +1631,8 @@ void main() {
           workingCopy: true,
           workspaces: const <String>['default', 'ci', 'docs', 'release', 'scratch'],
           workspaceName: 'default',
-          refs: const <GraphRef>[GraphRef('main')],
-          tags: const <GraphRef>[GraphRef('v1'), GraphRef('v2')],
+          refs: const <GraphRef>[GraphRef('main'), GraphRef('fix/#123', synced: false)],
+          tags: const <GraphRef>[GraphRef('v1'), GraphRef('v1#2')],
         ),
         controller,
       );
@@ -1618,12 +1654,12 @@ void main() {
       final Rect tagLegend = rectOf(card, GraphCardSlot.tagLegend);
       final GraphCardHoverArea? tags = await at(tagLegend.center);
       expect(tags?.part, GraphCardHoverPart.tags);
-      expect(tags?.tooltip, 'Tags: v1, v2');
+      expect(tags?.tooltip, 'Tags: v1, v1#2');
       final Rect tagLegendHovered = rectOf(card, GraphCardSlot.tagLegend);
       expect(tags?.rect, tagLegendHovered.shift(-card.cardRect.topLeft));
       final GraphCardHoverArea? legend = await at(rectOf(card, GraphCardSlot.legend).center);
       expect(legend?.part, GraphCardHoverPart.bookmarks);
-      expect(legend?.tooltip, 'Bookmarks: main');
+      expect(legend?.tooltip, 'Bookmarks: main, fix/#123*');
       final GraphCardHoverArea? tag = await at(rectOf(card, GraphCardSlot.moreTag).center);
       expect(tag?.part, GraphCardHoverPart.moreTag);
       final int folded = int.parse(textOf(card, GraphCardSlot.moreTag)!.substring(1));

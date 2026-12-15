@@ -8,6 +8,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart' show copiedRefName;
+import 'package:zanshin/src/features/graph/graph_layout.dart' show shownRefName;
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -554,6 +556,44 @@ void main() {
 
       expect(await creation.repo.read(), const ProjectReading(status: ProjectStatus.clean, bookmark: 'main'));
     });
+
+    test(
+      "a copied name that jj quotes, read by a shell, names that bookmark's commit to jj; the bare name is refused",
+      () async {
+        final path = '${temp.resolveSymbolicLinksSync()}/copied';
+        await Directory(path).create();
+        await gitWithCommit(path);
+        final _Git git = gitAt(path);
+        final String first = await git(<String>['rev-parse', 'HEAD']);
+        await git(<String>['update-ref', 'refs/remotes/origin/fix/#123', first]);
+        await git(<String>['branch', 'fix/#123', first]);
+        await git(<String>['branch', "it's#1", first]);
+        File('$path/second.txt').writeAsStringSync('second');
+        await git(<String>['add', '.']);
+        await git(<String>['commit', '-m', 'second', '--no-gpg-sign']);
+        final ProjectCreation creation = await repos.convert(path);
+        addTearDown(creation.repo.close);
+        Future<List<String>> commits(String revset) async => <String>[
+          for (final ShowEntry entry in await creation.repo.handle.show(revset: revset)) entry.change.commitId,
+        ];
+
+        expect(await commits('@'), isNot(contains(first)));
+        for (final (String name, String? remote) in const <(String, String?)>[
+          ('fix/#123', 'origin'),
+          ('fix/#123', null),
+          ("it's#1", null),
+        ]) {
+          final String copied = copiedRefName(name, remote);
+          final ProcessResult word = await Process.run('/bin/sh', <String>['-c', 'printf %s $copied']);
+          expect(word.exitCode, 0, reason: '${word.stderr}');
+          expect(await commits(word.stdout as String), <String>[first], reason: copied);
+          await expectLater(
+            commits(shownRefName(name, remote)),
+            throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.revset_parse_error')),
+          );
+        }
+      },
+    );
 
     /// Story 9.29's tracked start: a Git repository with A0 → A on `main`, converted, and `main@origin` at A tracked
     /// through repo-scope `remotes.origin.auto-track-bookmarks` (zanshin_core's test/worker/bookmarks_test.dart recipe);

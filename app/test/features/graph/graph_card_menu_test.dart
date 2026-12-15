@@ -489,6 +489,30 @@ void main() {
     });
   });
 
+  test("a remote bookmark's and a remote tag's row shows the name without quotes; its command keeps jj's", () {
+    const refs = <GraphRef>[GraphRef('fix/#123', remote: 'origin'), GraphRef('foo--bar', remote: 'origin')];
+    final GraphLayout layout = handLayout(
+      <(String, int, int)>[(_b, 0, 0)],
+      changeIds: const <String>[_b],
+      refs: const <List<GraphRef>>[refs],
+      tags: const <List<GraphRef>>[refs],
+    );
+    final rows = <Bookmark>[for (final GraphRef ref in refs) remoteRow(ref.name, 'origin', _b, tracked: false)];
+    for (final (String kind, List<ZsMenuEntry> entries) in <(String, List<ZsMenuEntry>)>[
+      (
+        'bookmark',
+        graphBookmarkMenuEntries(_en, layout, 0, blocked: null, run: (_) {}, bookmarks: rows, ask: (_) {}),
+      ),
+      ('tag', graphTagMenuEntries(_en, layout, 0, blocked: null, run: (_) {}, tags: rows, ask: (_) {})),
+    ]) {
+      expect(_shape(entries).take(2), <String>['fix/#123@origin', 'foo--bar@origin'], reason: kind);
+      expect(
+        _row(_row(entries, 'fix/#123@origin').submenu!, 'Track').cmd,
+        '''jj $kind track '"fix/#123"@origin\'''',
+      );
+    }
+  });
+
   test('test-fixtures/commands/card-menu.txt holds the commands the menu, the popover and the sheets show', () {
     final List<ZsMenuEntry> menu = _menu(_b);
     final List<ZsMenuEntry> untrackedPopover = _popover(bookmarks: _rows(tracked: false));

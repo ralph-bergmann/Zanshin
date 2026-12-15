@@ -354,10 +354,7 @@ class _PeekTags extends StatelessWidget {
       children: <Widget>[
         ZanshinIcon(ZI.tag, size: ZsIconSize.sm, color: colors.textDim),
         for (final GraphRef tag in tags)
-          Text(
-            tag.remote == null ? tag.name : '${tag.name}@${tag.remote}',
-            style: ZsType.id.copyWith(color: colors.textDim),
-          ),
+          Text(shownRefName(tag.name, tag.remote), style: ZsType.id.copyWith(color: colors.textDim)),
       ],
     );
   }

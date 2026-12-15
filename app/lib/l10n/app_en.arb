@@ -988,7 +988,7 @@
   "inspectorCopyPathHint": "Copies the absolute path",
   "@inspectorCopyPathHint": {"description": "Story 10.39: accessibility hint of the diff header's path button."},
   "inspectorCopyName": "Copy name",
-  "@inspectorCopyName": {"description": "Story 10.39: the bookmark chip's context menu row; copies the name as the chip shows it."},
+  "@inspectorCopyName": {"description": "The bookmark or tag chip's context menu row: copies the name as one shell word that a jj command reads."},
   "filesChooseEditor": "Choose editor…",
   "@filesChooseEditor": {"description": "Story 10.39: the Open row of a file or line menu while no editor is chosen; opens Settings › General."},
   "filesChooseEditorHint": "Settings › General › Editor",
@@ -1841,7 +1841,7 @@
   "refsRename": "Rename…",
   "@refsRename": {"description": "Bookmark row menu: opens the name sheet for jj bookmark rename."},
   "refsCopyName": "Copy name",
-  "@refsCopyName": {"description": "Bookmark or tag row menu: copies its full name (name@remote for a remote row)."},
+  "@refsCopyName": {"description": "Bookmark or tag row menu: copies its full name (name@remote for a remote row) as one shell word that a jj command reads."},
   "refsActions": "Actions",
   "@refsActions": {"description": "VoiceOver name of a bookmark or tag row's right-click menu."},
   "refDeleteTitle": "Delete {name}?",
@@ -3159,10 +3159,10 @@
   },
   "pushSheetPush": "Push",
   "@pushSheetPush": {"description": "Runs the push the footer shows."},
-  "pushSheetSplitNote": "{name} is new on {fresh}: once it tracks {name}@{tracked}, jj won't create it on {fresh}. Push to one remote at a time.",
+  "pushSheetSplitNote": "{name} is new on {fresh}: once it tracks {symbol}, jj won't create it on {fresh}. Push to one remote at a time.",
   "@pushSheetSplitNote": {
-    "description": "A Push row's note when the row would be tracked on one chosen remote and is new on another, so it cannot be ticked.",
-    "placeholders": {"name": {"type": "String"}, "fresh": {"type": "String"}, "tracked": {"type": "String"}}
+    "description": "A Push row's note when the row would be tracked on one chosen remote (symbol is it there) and is new on another, so it cannot be ticked.",
+    "placeholders": {"name": {"type": "String", "example": "main"}, "fresh": {"type": "String", "example": "upstream"}, "symbol": {"type": "String", "example": "main@origin"}}
   },
   "pushSheetWaitFetch": "Waits for the fetch to finish; the preview then reads again.",
   "@pushSheetWaitFetch": {"description": "Why the Push window's Push button is off while a fetch runs."},

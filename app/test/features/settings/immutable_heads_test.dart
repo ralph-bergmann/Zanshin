@@ -309,12 +309,18 @@ void main() {
             ref('unsynced', remote: 'origin', tracked: true),
             ref('t0', kind: TopologyRefKind.tag, remote: 'origin', tracked: true),
             ref('release', remote: 'origin'),
+            ref('fix/#123', remote: 'origin'),
+            ref('foo--bar', remote: 'origin'),
             ref('x', remote: 'git'),
             ref('t1', kind: TopologyRefKind.tag, remote: 'upstream'),
           ],
         ),
       ];
-      expect(matchNames(members, 'untracked_remote_bookmarks()'), <String>['release@origin']);
+      expect(matchNames(members, 'untracked_remote_bookmarks()'), <String>[
+        'release@origin',
+        'fix/#123@origin',
+        'foo--bar@origin',
+      ]);
       expect(matchNames(members, 'untracked_remote_tags()'), <String>['t1@upstream']);
     });
 
@@ -334,6 +340,7 @@ void main() {
           refs: <TopologyRef>[
             ref('x', remote: 'git'),
             ref('feat', remote: 'origin'),
+            ref('fix/#123', remote: 'origin'),
           ],
         ),
         const RevsetMember(changeId: ZsChangeId('zzzzzzzzzzzz', prefix: 1), isRoot: true),
@@ -345,6 +352,7 @@ void main() {
         (name: 'main', changeId: null),
         (name: 'v1.0.0', changeId: null),
         (name: 'feat@origin', changeId: null),
+        (name: 'fix/#123@origin', changeId: null),
         (name: 'root()', changeId: null),
         (name: 'kxyzlmno/0', changeId: newer),
         (name: 'kxyzlmno/1', changeId: older),

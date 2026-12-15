@@ -13,7 +13,7 @@ import 'package:zanshin_core/zanshin_core.dart' show ConfigScope;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
-import '../graph/graph_layout.dart' show jjRefSymbol;
+import '../graph/graph_layout.dart' show shownRefName;
 import '../projects/project_window_title.dart';
 import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import '../window/app_window_actions.dart' show ProjectConfigFile;
@@ -600,7 +600,7 @@ class _RemoveSheet extends StatelessWidget {
       confirmLabel: s.settingsRemoteRemoveConfirm,
       body: Text.rich(
         toastSpan(s.settingsRemoteRemoveBody(toastSlot(0), toastSlot(1)), <InlineSpan>[
-          TextSpan(text: 'main@${jjRefSymbol(name)}', style: mono), // l10n-ignore: example bookmark
+          TextSpan(text: shownRefName('main', name), style: mono), // l10n-ignore: example bookmark
           TextSpan(text: 'jj undo', style: mono), // l10n-ignore: jj command
         ]),
       ),

@@ -1175,7 +1175,26 @@ void main() {
     });
   });
 
-  testWidgets('Copy name copies the full name: name@remote for a remote row', (tester) async {
+  testWidgets('a name jj quotes shows without quotes: the leaf, its tooltip and its VoiceOver label', (tester) async {
+    await withPanel(tester, _quotedRows(), (rig) async {
+      for (final (String leaf, String name) in const <(String, String)>[
+        ('#123', 'fix/#123'),
+        ('#123@origin', 'fix/#123@origin'),
+        ('foo--bar@origin', 'foo--bar@origin'),
+      ]) {
+        expect(_text(leaf), findsOneWidget);
+        expect(
+          tester.widget<ZsTooltip>(find.ancestor(of: _text(leaf), matching: find.byType(ZsTooltip)).first).message,
+          name,
+        );
+        expect(find.bySemanticsLabel(RegExp('^${RegExp.escape(name)} — ')), findsOneWidget, reason: name);
+      }
+    });
+  });
+
+  testWidgets('Copy name copies the full name as one shell word that jj reads: name@remote for a remote row', (
+    tester,
+  ) async {
     final copied = <String?>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
@@ -1184,20 +1203,29 @@ void main() {
       return null;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    await withPanel(tester, _rows(), (rig) async {
-      final TestGesture right = await tester.startGesture(
-        tester.getCenter(_text('1.5.x@origin')),
-        kind: PointerDeviceKind.mouse,
-        buttons: kSecondaryMouseButton,
-      );
-      await right.up();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Rename…'), findsNothing, reason: 'a remote row has no rename');
-      await tester.tap(find.text('Copy name'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(copied, <String>['release/1.5.x@origin']);
+    await withPanel(tester, <Bookmark>[..._rows(), ..._quotedRows()], (rig) async {
+      for (final (String leaf, String text, Matcher rename) in <(String, String, Matcher)>[
+        ('1.5.x@origin', 'release/1.5.x@origin', findsNothing),
+        ('foo--bar@origin', 'foo--bar@origin', findsNothing),
+        ('#123@origin', ''''"fix/#123"@origin\'''', findsNothing),
+        ('#123', ''''"fix/#123"\'''', findsOneWidget),
+      ]) {
+        final TestGesture right = await tester.startGesture(
+          tester.getCenter(_text(leaf)),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await right.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Rename…'), rename, reason: '$leaf: only a local row has a rename');
+        await tester.tap(find.text('Copy name'));
+        await tester.pump();
+        // The row's blink, then the menu's exit.
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(copied.last, text);
+      }
     });
   });
 
@@ -1379,6 +1407,13 @@ List<Bookmark> _rows({int extra = 0}) => <Bookmark>[
   remoteRow('main', 'origin', 'k1'),
   remoteRow('release/1.5.x', 'origin', 'hid', tracked: false, synced: false),
   for (var i = 0; i < extra; i++) localRow('topic-$i', 'k0'),
+];
+
+/// Names jj quotes: one as an argument (`fix/#123`), one only in its own output (`foo--bar`).
+List<Bookmark> _quotedRows() => <Bookmark>[
+  localRow('fix/#123', 'k1'),
+  remoteRow('fix/#123', 'origin', 'k1', tracked: false, synced: false),
+  remoteRow('foo--bar', 'origin', 'k1', tracked: false, synced: false),
 ];
 
 /// The I/O matrix's tree: two folders, a local row on top level and a remote row in a folder.

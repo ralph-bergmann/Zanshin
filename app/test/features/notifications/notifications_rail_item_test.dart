@@ -1152,7 +1152,7 @@ void main() {
 
     for (final (String? title, String name, List<String> links) in <(String?, String, List<String>)>[
       (null, 'main', <String>['main@origin']),
-      (null, 'a b', <String>['"a b"@origin']),
+      (null, 'a b', <String>['a b@origin']),
       ('Cloned two', 'main', <String>[]),
     ]) {
       testWidgets('the untracked bookmark "$name" of a project that ${title == null ? 'opened' : 'was only listed'}: '

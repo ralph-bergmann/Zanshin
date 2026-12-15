@@ -5408,7 +5408,7 @@ class _BookmarkState extends StatelessWidget {
 }
 
 /// A chip of [ref] around [child], whose menu (a right-click, the keyboard's right-click or VoiceOver's "Show menu")
-/// copies the name as the chip shows it.
+/// copies the name ([copiedRefName]).
 class _Chip extends StatelessWidget {
   const _Chip({required this.model, required this.kind, required this.ref, required this.child});
 
@@ -5429,7 +5429,7 @@ class _Chip extends StatelessWidget {
         identifier: 'inspector-chip-copy',
         onSelected: () => unawaited(() async {
           try {
-            await Clipboard.setData(ClipboardData(text: ref.remote == null ? ref.name : '${ref.name}@${ref.remote}'));
+            await Clipboard.setData(ClipboardData(text: copiedRefName(ref.name, ref.remote)));
           } on PlatformException {
             return;
           }
@@ -5439,7 +5439,7 @@ class _Chip extends StatelessWidget {
         }()),
       ),
     ],
-    semanticLabel: ref.name,
+    semanticLabel: shownRefName(ref.name, ref.remote),
     identifier: 'inspector-chip-menu',
     builder: (context, menu) => _MenuTabStop(
       menu: menu,
@@ -5515,7 +5515,7 @@ class _ChipBody extends StatelessWidget {
           ZanshinIcon(glyph, size: ZsIconSize.sm, color: colors.textDim),
           Flexible(
             child: Text(
-              ref.remote == null ? ref.name : '${ref.name}@${ref.remote}',
+              shownRefName(ref.name, ref.remote),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ZsType.id.copyWith(color: colors.text),

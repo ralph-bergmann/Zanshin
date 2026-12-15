@@ -108,10 +108,19 @@ void main() {
         localBookmark('dev', 'k2'),
         remoteBookmark('dev', 'origin', 'k1'),
         remoteBookmark('rel', 'origin', 'k3', tracked: false),
+        remoteBookmark('fix/#123', 'origin', 'k3', tracked: false),
+        remoteBookmark('foo--bar', 'origin', 'k3', tracked: false),
       ],
       tags: <Tag>[localTag('v1', 'k1'), remoteTag('v1', 'origin', 'k1', synced: true)],
     );
-    expect(index.bookmarks.map((r) => r.display), <String>['main', 'dev', 'dev@origin', 'rel@origin']);
+    expect(index.bookmarks.map((r) => r.display), <String>[
+      'main',
+      'dev',
+      'dev@origin',
+      'rel@origin',
+      'fix/#123@origin',
+      'foo--bar@origin',
+    ]);
     expect(index.tags.map((r) => r.display), <String>['v1']);
   });
 

@@ -549,10 +549,7 @@ class BookmarkRow {
   };
 
   /// How the row names itself: `name`, or `name@remote` for a remote row.
-  String get display => switch (remote) {
-    final String remote => '${bookmark.name}@$remote', // l10n-ignore: jj's symbol
-    null => bookmark.name,
-  };
+  String get display => shownRefName(bookmark.name, remote);
 
   /// Whether the target is in the shown layout.
   bool get visible => key != null;

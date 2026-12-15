@@ -1294,7 +1294,7 @@ void main() {
     );
 
     _islandTest(
-      'a Fetch and a Reload quote the name and the remote that jj quotes, and the quoted name is still a link',
+      'a Fetch and a Reload show the name and the remote that jj quotes without quotes, and the name is still a link',
       list: true,
       configure: (sync) => sync
         ..fetchRemoteNames = <String>['up--stream']
@@ -1312,16 +1312,16 @@ void main() {
           ))
           ..changes['up--stream'] = <RemoteRefChange>[_change('foo--bar'), _change('v1--rc', RemoteRefKind.tag)];
         await rig.click('sync-fetch');
-        expect(rig.rows.single.split('\n').last, 'bookmark: "foo--bar"@"up--stream" [updated] tracked');
-        expect(rig.links, <String>['"foo--bar"@"up--stream"']);
-        expect(await rig.follow('"foo--bar"@"up--stream"'), 'k1');
+        expect(rig.rows.single.split('\n').last, 'bookmark: foo--bar@up--stream [updated] tracked');
+        expect(rig.links, <String>['foo--bar@up--stream']);
+        expect(await rig.follow('foo--bar@up--stream'), 'k1');
         await rig.click('graph.reload');
         await rig.click('notification-fold-0');
         expect(rig.rows.first.split('\n').skip(1), <String>[
-          'bookmark: "foo--bar"@"up--stream" [updated]',
-          'tag: "v1--rc"@"up--stream" [updated]',
+          'bookmark: foo--bar@up--stream [updated]',
+          'tag: v1--rc@up--stream [updated]',
         ]);
-        expect(await rig.follow('"v1--rc"@"up--stream"'), 'k2');
+        expect(await rig.follow('v1--rc@up--stream'), 'k2');
       },
     );
 

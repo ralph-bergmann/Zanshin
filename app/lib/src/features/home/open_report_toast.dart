@@ -6,6 +6,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show jjCommand;
+import '../graph/graph_layout.dart' show shownRefSymbol;
 import '../projects/project_session.dart' show ProjectOpenReport;
 import '../shell/shell_ref.dart';
 import '../shell/shell_toasts.dart';
@@ -78,7 +79,7 @@ InlineSpan _untrackedMessage(
       toastSpan(strings.toastOpenedUntrackedOne(slot), <InlineSpan>[
         toastMono(
           colors,
-          untracked.single,
+          shownRefSymbol(untracked.single),
           ref: here ? ShellRef.symbol(RefKind.bookmark, untracked.single) : null,
         ),
       ])

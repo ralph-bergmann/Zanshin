@@ -302,10 +302,7 @@ class GraphSearchRef {
   final GraphSearchTagTwin? tagTwin;
 
   /// How the search shows it: `name`, or `name@remote`.
-  String get display => switch (remote) {
-    final String remote => '$name@$remote', // l10n-ignore: jj's symbol
-    null => name,
-  };
+  String get display => shownRefName(name, remote);
 
   @override
   int get hashCode => Object.hash(name, key, changeId, remote, tracked, tagTwin);

@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show TopologyRef, TopologyRefKind;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
-import '../graph/graph_layout.dart' show jjRevsetSymbol;
+import '../graph/graph_layout.dart' show jjRevsetSymbol, shownRefName;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins, splitRevsetUnion;
 
 export '../projects/projects_environment.dart' show effectiveConfigEntry;
@@ -153,7 +153,7 @@ List<String> matchNames(List<RevsetMember> members, String term) => <String>{
         'untracked_remote_tags()' => _untrackedRemote(ref, TopologyRefKind.tag), // l10n-ignore: jj's revset
         _ => false,
       })
-        if (ref.remote == null) ref.name else _remoteName(ref),
+        shownRefName(ref.name, ref.remote),
 }.toList();
 
 /// One label of the heads line: a name, or the change id of a commit without one.
@@ -239,9 +239,6 @@ const othersImmutableTerm = '(trunk().. & ~mine())'; // l10n-ignore: jj's revset
 /// [othersImmutableTerm] without whitespace, for matching.
 const _othersCompact = '(trunk()..&~mine())';
 
-/// A remote ref's display name, `name@remote`.
-String _remoteName(TopologyRef ref) => '${ref.name}@${ref.remote}';
-
 /// Whether [ref] is a remote ref of [kind] that jj counts as untracked.
 bool _untrackedRemote(TopologyRef ref, TopologyRefKind kind) =>
     ref.kind == kind && ref.remote != null && ref.remote != _gitRemote && !ref.tracked;
@@ -255,7 +252,7 @@ List<String> _localNames(RevsetMember member) => <String>[
 /// [member]'s remote refs as `name@remote`, without the `git` remote.
 List<String> _remoteNames(RevsetMember member) => <String>[
   for (final TopologyRef ref in member.refs)
-    if (ref.remote != null && ref.remote != _gitRemote) _remoteName(ref),
+    if (ref.remote != null && ref.remote != _gitRemote) shownRefName(ref.name, ref.remote),
 ];
 
 /// The text of a multi-line TOML string ([text] as `"""…"""` or `'''…'''`), or null when [text] is not one.

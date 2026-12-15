@@ -754,6 +754,12 @@ String remoteBookmarkSymbol(String name, String remote) => '${_revsetSymbol(name
 /// literal.
 String revsetSymbol(String name) => _revsetSymbol(name);
 
+/// The bookmark or tag [name], on [remote] when it is a remote one, as Copy name puts it on the clipboard: one shell
+/// word that a jj command reads as that ref. jj itself takes a tag before a bookmark of the same name, and where it
+/// takes a name pattern, `{a,b}` in a name is a glob.
+String copiedRefName(String name, String? remote) =>
+    shellQuote(remote == null ? revsetSymbol(name) : remoteBookmarkSymbol(name, remote));
+
 /// `jj undo` of Zanshin's own latest operation, [of]'s.
 final class GraphUndo extends GraphAction {
   /// Undoes [of].

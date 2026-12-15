@@ -12,6 +12,7 @@ import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show GraphBookmarkRename, jjCommand, remoteBookmarkSymbol;
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
+import '../graph/graph_layout.dart' show shownRefName;
 import '../graph/graph_name_sheet.dart';
 import '../shell/shell_toasts.dart' show toastListText;
 import 'push_sheet_model.dart';
@@ -638,7 +639,9 @@ class _Row extends StatelessWidget {
     final PushCommitRejection? rejection = model.rejectionOf(row);
     final PushBlock? blocked = model.blockedOf(row);
     final PushSplit? split = model.splitOf(row);
-    final String? splitNote = split == null ? null : strings.pushSheetSplitNote(row.name, split.fresh, split.tracked);
+    final String? splitNote = split == null
+        ? null
+        : strings.pushSheetSplitNote(row.name, split.fresh, shownRefName(row.name, split.tracked));
     final bool multi = model.chosen.length > 1;
     // Story 11.22 (I3): why naming the row is refused shows in every mode; the mode's own skip (the same on every remote
     // it skips on) is a quieter line, only while ticking would still push the row.
@@ -829,11 +832,12 @@ typedef _Fix = ({String label, String tip, String command, VoidCallback run});
 /// ref the mode skips; none otherwise. Its tooltip says what it does over the command it runs.
 _Fix? _fixFor(AppLocalizations strings, PushSheetModel model, PushRowKey row, PushRefusalKind kind, String remote) {
   final String symbol = remoteBookmarkSymbol(row.name, remote);
+  final String shown = shownRefName(row.name, remote);
   final bookmark = row.kind == PushRefKind.bookmark;
   return switch (kind) {
     PushRefusalKind.remoteUntracked || PushRefusalKind.newRemote when bookmark => (
-      label: strings.pushFixTrack(symbol),
-      tip: strings.tipPushFixTrack(symbol),
+      label: strings.pushFixTrack(shown),
+      tip: strings.tipPushFixTrack(shown),
       command: jjCommand(<String>['bookmark', 'track', symbol]), // l10n-ignore: jj command
       run: () => unawaited(model.track(row, symbol)),
     ),
@@ -1513,10 +1517,10 @@ String _refusalHelp(AppLocalizations strings, PushRefusalKind kind, PushRowKey k
     PushRefusalKind.remoteUntracked => strings.pushHelpRemoteUntracked(
       key.name,
       remote,
-      remoteBookmarkSymbol(key.name, remote),
+      shownRefName(key.name, remote),
     ),
     PushRefusalKind.newRemote when tag => strings.pushHelpNewRemoteTag(remote),
-    PushRefusalKind.newRemote => strings.pushHelpNewRemote(remoteBookmarkSymbol(key.name, remote)),
+    PushRefusalKind.newRemote => strings.pushHelpNewRemote(shownRefName(key.name, remote)),
     PushRefusalKind.deleted => strings.pushHelpDeleted(key.name),
   };
 }

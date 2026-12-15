@@ -154,6 +154,7 @@ The app project keeps a numbered change log, `DESIGN-SYSTEM-SYNC.md` (project Za
 - 2026-12-14 (from the app, leftovers of the ignore dialog) — **the ignore dialog has a choice for two extensions,** "All `*.g.dart` files anywhere", after the one for the last extension. Its file list is at most 160 high instead of 150, so in Compact two groups with two files each start unfolded. A `.gitignore` that is a link is not offered; if no place is left, a toast says so and no dialog opens. **VoiceOver's "Show menu" opens the menu of a row in the inspector's file list, and the Mac's ⌃↩ counts as the context-menu key (from macOS 15),** except in a text field. `ConfirmDialog.prompt.md`, `FileRow.prompt.md`, `ignore-dialog.card.html` (higher, also in `_ds_manifest.json`). No component or token change.
 - 2026-12-15 (from the app, a second failure that pulled Projects in front of Settings) — **a failure's dialog in the Projects window shows only while that window is key:** one that waits behind another window of the app, or while Zanshin is in the background, shows when the user comes back; one that waits behind "Open config file" only after the keyboard left Projects, for another window of the app or another app; closing Projects while one waits brings Projects to the front. OK, Cancel and Esc in the last dialog no longer bring Settings back to the front. `Window.prompt.md`, `ConfirmDialog.prompt.md`. No component, card or token change.
 - 2026-12-15 (Ralph, a rule from the failure that pulled Projects in front of Settings) — **a dialog belongs to its window and does not push itself to the front:** one that answers what the user just did opens at once and may bring its window forward; one the app shows on its own waits until its window is key again. The Projects window's failures already follow it; the other cases the app still has are Story 14.115. `ConfirmDialog.prompt.md` ("When a dialog may open"), `Window.prompt.md`, "WINDOWS" below. No component, card or token change.
+- 2026-12-15 (from the app, names shown with jj's quotes in some places only) — **a bookmark or tag name shows without jj's quotes everywhere:** only commands, revsets and jj's own text keep them. *Copy name* gives one word for the shell that a jj command reads. "Names" under CONTENT FUNDAMENTALS, `Notifications.prompt.md`. No component, card or token change.
 
 ## Products / surfaces
 
@@ -193,6 +194,8 @@ The app project keeps a numbered change log, `DESIGN-SYSTEM-SYNC.md` (project Za
 **No emoji.** Never.
 
 **Ids.** Wherever a change id shows, its unique prefix is bold: **ov**knlmro. A divergent or hidden change also shows jj's `/n`, bold like the prefix: **xs**ytzwlp**/1** (sync #44); no other change has one. Commands and the native menu bar carry no weight and print the same id as plain text. Short form 5 chars on cards, 8 everywhere else, more when the prefix is longer; `/n` comes on top. VoiceOver reads the id as shown. Copying a change id gives the full id, with `/n` when it has one.
+
+**Names.** A bookmark or tag name shows as it is, without the quotes jj's syntax may need: *fix/#123*, *fix/#123@origin*. VoiceOver reads it the same way. Only commands, revsets and jj's own text keep the quotes. *Copy name* gives one word for the shell that a jj command reads as that name: `'"fix/#123"@origin'`, but `main@origin` as it is.
 
 ---
 

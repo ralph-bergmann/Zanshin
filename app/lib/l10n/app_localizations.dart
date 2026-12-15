@@ -2338,7 +2338,7 @@ abstract class AppLocalizations {
   /// **'Copies the absolute path'**
   String get inspectorCopyPathHint;
 
-  /// Story 10.39: the bookmark chip's context menu row; copies the name as the chip shows it.
+  /// The bookmark or tag chip's context menu row: copies the name as one shell word that a jj command reads.
   ///
   /// In en, this message translates to:
   /// **'Copy name'**
@@ -3832,7 +3832,7 @@ abstract class AppLocalizations {
   /// **'Rename…'**
   String get refsRename;
 
-  /// Bookmark or tag row menu: copies its full name (name@remote for a remote row).
+  /// Bookmark or tag row menu: copies its full name (name@remote for a remote row) as one shell word that a jj command reads.
   ///
   /// In en, this message translates to:
   /// **'Copy name'**
@@ -6610,11 +6610,11 @@ abstract class AppLocalizations {
   /// **'Push'**
   String get pushSheetPush;
 
-  /// A Push row's note when the row would be tracked on one chosen remote and is new on another, so it cannot be ticked.
+  /// A Push row's note when the row would be tracked on one chosen remote (symbol is it there) and is new on another, so it cannot be ticked.
   ///
   /// In en, this message translates to:
-  /// **'{name} is new on {fresh}: once it tracks {name}@{tracked}, jj won\'t create it on {fresh}. Push to one remote at a time.'**
-  String pushSheetSplitNote(String name, String fresh, String tracked);
+  /// **'{name} is new on {fresh}: once it tracks {symbol}, jj won\'t create it on {fresh}. Push to one remote at a time.'**
+  String pushSheetSplitNote(String name, String fresh, String symbol);
 
   /// Why the Push window's Push button is off while a fetch runs.
   ///

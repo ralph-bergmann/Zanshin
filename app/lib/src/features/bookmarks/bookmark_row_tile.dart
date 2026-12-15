@@ -13,6 +13,7 @@ import '../graph/graph_actions.dart';
 import '../graph/graph_change_id.dart';
 import '../graph/graph_drag.dart';
 import '../graph/graph_inspector.dart' show graphBlockedReason;
+import '../graph/graph_layout.dart' show shownRefRemote;
 import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/project_files.dart' show announceCopied;
 import '../graph/ref_action_tooltips.dart';
@@ -528,7 +529,7 @@ class _RowText extends StatelessWidget {
                     ...rowHighlighted(label, query, colors.accent),
                     if (remote != null)
                       TextSpan(
-                        text: '@$remote', // l10n-ignore: jj's symbol
+                        text: shownRefRemote(remote),
                         style: TextStyle(color: colors.textFaint),
                       ),
                   ],
@@ -593,7 +594,8 @@ void _runAction(RefRowAction action, BookmarkRow row, ListModel model) {
 /// box Rename… measures.
 List<ZsMenuEntry> _menuOf(BuildContext context, BookmarkRowTile config) {
   void copyName() {
-    unawaited(Clipboard.setData(ClipboardData(text: config.row.display)));
+    final BookmarkRow row = config.row;
+    unawaited(Clipboard.setData(ClipboardData(text: copiedRefName(row.bookmark.name, row.remote))));
     announceCopied(context);
   }
 

@@ -525,6 +525,21 @@ void main() {
     expect(find.text("No git remote named 'fork'"), findsOneWidget);
   });
 
+  testWidgets('Rename and Remove name the bookmarks of a remote that jj quotes without quotes', (tester) async {
+    final SettingsRig rig = await _pump(
+      tester,
+      configure: (rig) => rig.reads.remoteList = const <Remote>[
+        Remote(name: 'up--stream', url: 'https://x.invalid/a.git', pushUrl: null),
+      ],
+    );
+    await rig.menu('up--stream', 'remove');
+    expect(find.textContaining('(main@up--stream and the rest)', findRichText: true), findsOneWidget);
+    await rig.answer('Cancel');
+    await rig.menu('up--stream', 'rename');
+    await rig.type('New name', 'my--fork');
+    expect(find.text('Its remote bookmarks follow: main@up--stream becomes main@my--fork.'), findsOneWidget);
+  });
+
   testWidgets('Set URL sends only the changed side; a credential URL starts empty under its scrubbed placeholder', (
     tester,
   ) async {

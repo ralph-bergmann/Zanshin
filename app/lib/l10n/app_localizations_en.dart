@@ -4713,8 +4713,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushSheetPush => 'Push';
 
   @override
-  String pushSheetSplitNote(String name, String fresh, String tracked) {
-    return '$name is new on $fresh: once it tracks $name@$tracked, jj won\'t create it on $fresh. Push to one remote at a time.';
+  String pushSheetSplitNote(String name, String fresh, String symbol) {
+    return '$name is new on $fresh: once it tracks $symbol, jj won\'t create it on $fresh. Push to one remote at a time.';
   }
 
   @override

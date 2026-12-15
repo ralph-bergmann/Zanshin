@@ -116,12 +116,19 @@ void main() {
           tags: <GraphRef>[
             GraphRef('v1.5.0'),
             GraphRef('v1', remote: 'origin'),
+            GraphRef('fix/#123', remote: 'origin'),
+            GraphRef('foo--bar', remote: 'origin'),
           ],
         ),
       );
       final Finder row = find.byKey(const ValueKey<String>('peek-tags'));
-      expect(find.descendant(of: row, matching: find.text('v1.5.0')), findsOneWidget);
-      expect(find.descendant(of: row, matching: find.text('v1@origin')), findsOneWidget);
+      for (final name in <String>['v1.5.0', 'v1@origin', 'fix/#123@origin', 'foo--bar@origin']) {
+        expect(
+          find.descendant(of: row, matching: find.text(name)),
+          findsOneWidget,
+          reason: name,
+        );
+      }
       expect(find.descendant(of: row, matching: find.byType(ZanshinIcon)), findsOneWidget);
       expect(tester.getTopLeft(row).dy, lessThan(tester.getTopLeft(find.text('Lena König')).dy));
     });

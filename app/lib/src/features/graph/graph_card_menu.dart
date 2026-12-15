@@ -789,7 +789,7 @@ class _BookmarkMenu {
       // The read no longer knows it: nothing to track.
       return null;
     }
-    final display = '$name@$remote'; // l10n-ignore: jj's symbol
+    final String display = shownRefName(name, remote);
     return item(
       display,
       mono: true,
@@ -937,7 +937,7 @@ class _TagMenu {
       // The read no longer knows it: nothing to track.
       return null;
     }
-    final display = '$name@$remote'; // l10n-ignore: jj's symbol
+    final String display = shownRefName(name, remote);
     final bool tracked = switch (row?.kind) {
       RemoteBookmark(:final bool tracked) => tracked,
       _ => false,

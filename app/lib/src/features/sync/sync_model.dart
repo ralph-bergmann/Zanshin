@@ -12,7 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../graph/active_graph.dart' show GraphMenuSync;
 import '../graph/graph_actions.dart';
-import '../graph/graph_layout.dart' show jjRemoteRefSymbol;
+import '../graph/graph_layout.dart' show shownRefName;
 import '../graph/graph_view_model.dart';
 import '../shell/shell_ref.dart';
 import '../shell/shell_toasts.dart';
@@ -1453,10 +1453,11 @@ String _pushFailureText(PushFailure failure) => <String>[failure.message, ?failu
 
 /// jj's line for a ref (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
 /// `<kind>: <symbol> <status>`, with one space where jj pads the symbols to one width: the list is too narrow for columns.
+/// The name shows without jj's quotes, as everywhere in the interface.
 InlineSpan _refLine(RefKind kind, String name, String remote, String status) => TextSpan(
   children: <InlineSpan>[
     TextSpan(text: '${kind.name}: '), // l10n-ignore: jj's text
-    ShellRefSpan(ShellRef(kind, name, remote: remote), text: jjRemoteRefSymbol(name, remote)),
+    ShellRefSpan(ShellRef(kind, name, remote: remote), text: shownRefName(name, remote)),
     TextSpan(text: ' $status'), // l10n-ignore: jj's text
   ],
 );

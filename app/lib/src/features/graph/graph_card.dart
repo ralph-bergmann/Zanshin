@@ -549,9 +549,8 @@ int graphLocalDay(int tsMs, {required int utcOffsetMinutes}) {
 /// `[A-Z][A-Z0-9]+-\d+` at a word start leads with the rest (its `_-/.` lead trimmed) after it; otherwise the prefix path, then the
 /// last segment. `remote` is `@remote` or empty, `sigil` jj's `??` / `*`.
 ({String prefix, String main, String remote, String sigil, String rest}) graphLegendParts(GraphRef ref) {
-  // jj's CommitRef prints both as revset symbols (quoted when not an identifier), as [GraphRef.display] does.
-  final String base = jjRevsetSymbol(ref.name);
-  final remote = ref.remote == null ? '' : '@${jjRevsetSymbol(ref.remote!)}';
+  final String base = ref.name;
+  final String remote = shownRefRemote(ref.remote);
   final sigil = ref.conflicted
       ? '??'
       : ref.remote == null && !ref.synced

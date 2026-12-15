@@ -1033,6 +1033,49 @@ void main() {
       semantics.dispose();
     });
 
+    for (final (PushRefusalKind kind, String help) in const <(PushRefusalKind, String)>[
+      (PushRefusalKind.remoteUntracked, 'jj links them only once you track fix/#123@origin — then'),
+      (PushRefusalKind.newRemote, 'Tracking fix/#123@origin sets that up'),
+    ]) {
+      testWidgets('${kind.name} of a bookmark jj quotes: its name shows without quotes, the command keeps them', (
+        tester,
+      ) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        const command = '''jj bookmark track '"fix/#123"@origin\'''';
+        final refusal = PushRefusal(kind: kind, message: 'Refused', hint: 'Run `$command`.');
+        late FakeRemoteSync fake;
+        final _Rig rig = await open(
+          tester,
+          configure: (sync) => (fake = sync).pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[
+              if (request.mode == PushMode.bare)
+                pushRef(
+                  'fix/#123',
+                  action: null,
+                  actionKind: null,
+                  path: PushPath.skip,
+                  refusal: refusal,
+                  explicitRefusal: refusal,
+                ),
+            ],
+          }),
+        );
+        expect(text(tester, 'push-row-bookmark-fix/#123-refused-help'), contains(help));
+        final Finder track = find.text('Track fix/#123@origin');
+        final ZsTooltip tip = tester.widget<ZsTooltip>(
+          find.ancestor(of: track, matching: find.byType(ZsTooltip)).first,
+        );
+        expect(tip.message, startsWith('Keeps your bookmark in step with fix/#123@origin, so'));
+        expect(tip.cmd, command);
+        await tester.tap(track);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(fake.log, contains('track "fix/#123"@origin'));
+        rig.dispose();
+        semantics.dispose();
+      });
+    }
+
     testWidgets('as jj git push: the refusal shows at once; the new bookmark has none and ticks with --bookmark', (
       tester,
     ) async {
@@ -1678,6 +1721,42 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(tipOf(tester, _id('push-mode-tracked')).$2, 'jj git push --remote origin --remote upstream --tracked');
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('a row tracked on one remote and new on the other says why it cannot be ticked, the name without '
+        'quotes', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[untracked('fix/#123', PushUntracked.equal)],
+            'upstream': <PushRef>[
+              pushRef(
+                'fix/#123',
+                action: 'add to bbbbbbbbbbbb',
+                actionKind: PushActionKind.add,
+                after: 'b' * 40,
+                path: PushPath.skip,
+                refusal: const PushRefusal(
+                  kind: PushRefusalKind.newRemote,
+                  message: 'Refusing to create new remote bookmark "fix/#123"@upstream',
+                ),
+              ),
+            ],
+          }),
+      );
+      await tester.tap(_id('push-remote-upstream'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      const note =
+          "fix/#123 is new on upstream: once it tracks fix/#123@origin, jj won't create it on upstream. Push to one "
+          'remote at a time.';
+      expect(text(tester, 'push-row-bookmark-fix/#123-split'), note);
+      expect(checkbox(tester, 'bookmark-fix/#123').reason, note);
       rig.dispose();
       semantics.dispose();
     });

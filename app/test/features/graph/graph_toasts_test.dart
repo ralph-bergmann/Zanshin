@@ -472,15 +472,15 @@ void main() {
     expect(text(tester), 'Stopped tracking main@origin');
   });
 
-  toastTest('track / untrack quote the name and the remote that jj quotes, each on its own', (tester) async {
+  toastTest('track / untrack show the name and the remote that jj quotes without quotes', (tester) async {
     await run(tester, const GraphBookmarkTrack('foo--bar', 'origin'));
-    expect(text(tester), 'Started tracking "foo--bar"@origin');
+    expect(text(tester), 'Started tracking foo--bar@origin');
     await run(tester, const GraphBookmarkUntrack('a "b"', 'up--stream'));
-    expect(text(tester), r'Stopped tracking "a \"b\""@"up--stream"');
+    expect(text(tester), 'Stopped tracking a "b"@up--stream');
     await run(tester, const GraphTagTrack('v1', 'up--stream'));
-    expect(text(tester), 'Started tracking tag v1@"up--stream"');
+    expect(text(tester), 'Started tracking tag v1@up--stream');
     await run(tester, const GraphTagUntrack('v1+', 'origin'));
-    expect(text(tester), 'Stopped tracking tag "v1+"@origin');
+    expect(text(tester), 'Stopped tracking tag v1+@origin');
   });
 
   toastTest('new, edit and describe show no toast; with warnings, the warnings in the warn tone', (tester) async {

@@ -10005,13 +10005,56 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a bookmark chip copies its name as shown', (tester) async {
+    testWidgets('a chip copies a name that needs no quotes as it is', (tester) async {
       recordClipboard(tester);
       await pump(tester);
       await settle(tester);
       await rightClick(tester, find.text('main@origin'));
       await choose(tester, 'Copy name');
       expect(copied, <String>['main@origin']);
+      await unmount(tester);
+    });
+
+    testWidgets('a chip shows a name that jj quotes without quotes', (tester) async {
+      _atRefs = const <GraphRef>[GraphRef('fix/#123', remote: 'origin'), GraphRef('foo--bar', remote: 'origin')];
+      await pump(tester, select: _at);
+      await settle(tester);
+      expect(find.text('fix/#123@origin'), findsOneWidget);
+      expect(find.text('foo--bar@origin'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('a chip copies its name as one shell word that jj reads', (tester) async {
+      _atRefs = const <GraphRef>[
+        GraphRef('fix/#123'),
+        GraphRef('fix/#123', remote: 'origin'),
+        GraphRef('foo--bar', remote: 'origin'),
+      ];
+      recordClipboard(tester);
+      await pump(tester, select: _at);
+      await settle(tester);
+      for (final (String shown, String text) in const <(String, String)>[
+        ('fix/#123', ''''"fix/#123"\''''),
+        ('fix/#123@origin', ''''"fix/#123"@origin\''''),
+        ('foo--bar@origin', 'foo--bar@origin'),
+      ]) {
+        await rightClick(tester, find.text(shown));
+        await choose(tester, 'Copy name');
+        expect(copied.last, text);
+      }
+      await unmount(tester);
+    });
+
+    testWidgets("VoiceOver names a remote bookmark's chip menu with its remote", (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await pump(tester);
+      await settle(tester);
+      final Finder chip = find.text('main@origin');
+      await rightClick(tester, chip);
+      final Finder panel = find.ancestor(of: find.text('Copy name'), matching: find.bySemanticsLabel('main@origin'));
+      expect(panel, findsOneWidget);
+      await choose(tester, 'Copy name');
+      semantics.dispose();
       await unmount(tester);
     });
 
