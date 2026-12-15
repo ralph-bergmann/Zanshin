@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 
 /// A page inside a Settings tab (DS components/settings/SettingsPage.*, settings.css:30-36): the back button "‹ [back]"
 /// (read "Back to [back]"; ⌘[ goes back too, and Tab starts at it), the [title] (17/600, a heading), one sentence
@@ -35,7 +36,7 @@ class SettingsPage extends StatelessWidget {
   final String title;
 
   /// One sentence under the title.
-  final String intro;
+  final InlineSpan intro;
 
   /// The groups.
   final List<Widget> children;
@@ -77,7 +78,7 @@ class SettingsPage extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 500),
-                    child: Text(
+                    child: Text.rich(
                       intro,
                       style: ZsType.secondary.copyWith(fontSize: ZsType.fsControl, color: colors.textMuted),
                     ),
@@ -92,6 +93,20 @@ class SettingsPage extends StatelessWidget {
     );
   }
 }
+
+/// The sentence [message] with [name] at its [toastSlot] 0, semibold: a project can be called `gitonly`, and "For
+/// gitonly only" reads wrong when the name does not stand out.
+InlineSpan settingsNameSpan(BuildContext context, String message, String name) => toastSpan(message, <InlineSpan>[
+  TextSpan(
+    text: name,
+    style: TextStyle(
+      color: ZsColors.of(context).text,
+      fontWeight: ZsType.fwSemibold,
+      // The variable font follows its `wght` axis, not `fontWeight`.
+      fontVariations: const <FontVariation>[FontVariation.weight(600)],
+    ),
+  ),
+]);
 
 /// The back button's face in [status]: ‹ and the [back] tab's name.
 class _BackFace extends StatelessWidget {

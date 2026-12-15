@@ -157,6 +157,7 @@ The app project keeps a numbered change log, `DESIGN-SYSTEM-SYNC.md` (project Za
 - 2026-12-15 (from the app, names shown with jj's quotes in some places only) — **a bookmark or tag name shows without jj's quotes everywhere:** only commands, revsets and jj's own text keep them. *Copy name* gives one word for the shell that a jj command reads. "Names" under CONTENT FUNDAMENTALS, `Notifications.prompt.md`. No component, card or token change.
 - 2026-12-15 (from the app, a finished clone that asked its questions over another window) — **a clone, new repository or conversion that ends while the user works in another window only joins the list:** its project opens, with its questions, when the user comes back to Projects. With it the cases of Story 14.115 follow "When a dialog may open". `Window.prompt.md` ("Projects window"), `ConfirmDialog.prompt.md`. No component, card or token change.
 - 2026-12-15 (from the app, ⌃↩ put a line break into a single-line field) — **⌃↩, the context-menu key and ⇧F10 open a text field's menu at the caret,** and the menu then works by key while the focus stays in the field. This replaces "except in a text field" of 2026-12-14. A right-click works as before. `TextField.prompt.md`, "Menu highlight" below and on the state model card (`components/controls/state-model.card.html`, text only). No component or token change.
+- 2026-12-15 (Ralph, "For gitonly only") — **the name in Settings' scope line is semibold:** *For **Zanshin** on this Mac*, *For **MyApp** only*, 600 in `--text`, so that a project called `gitonly` reads as a name; the Config file page's sentence does the same. `ConfigFilePage.jsx`, `settings.css`, `dialogs.jsx`, `kit.css`, the three Settings cards. With it the last names lose jj's quotes: the Trunk select, and the names in the "Opened" toast's tooltip ("Names" under CONTENT FUNDAMENTALS, `Toast.prompt.md`). No token change.
 
 ## Products / surfaces
 
@@ -197,7 +198,7 @@ The app project keeps a numbered change log, `DESIGN-SYSTEM-SYNC.md` (project Za
 
 **Ids.** Wherever a change id shows, its unique prefix is bold: **ov**knlmro. A divergent or hidden change also shows jj's `/n`, bold like the prefix: **xs**ytzwlp**/1** (sync #44); no other change has one. Commands and the native menu bar carry no weight and print the same id as plain text. Short form 5 chars on cards, 8 everywhere else, more when the prefix is longer; `/n` comes on top. VoiceOver reads the id as shown. Copying a change id gives the full id, with `/n` when it has one.
 
-**Names.** A bookmark or tag name shows as it is, without the quotes jj's syntax may need: *fix/#123*, *fix/#123@origin*. VoiceOver reads it the same way. Only commands, revsets and jj's own text keep the quotes. *Copy name* gives one word for the shell that a jj command reads as that name: `'"fix/#123"@origin'`, but `main@origin` as it is.
+**Names.** A bookmark or tag name shows as it is, without the quotes jj's syntax may need: *fix/#123*, *fix/#123@origin*. VoiceOver reads it the same way. So does the Trunk select in Settings, although it writes a revset: `"fix/#123"@origin` shows as *fix/#123@origin*. Only commands, revsets of more than one name and jj's own text keep the quotes. *Copy name* gives one word for the shell that a jj command reads as that name: `'"fix/#123"@origin'`, but `main@origin` as it is.
 
 ---
 

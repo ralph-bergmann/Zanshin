@@ -23,6 +23,7 @@ import 'settings_config_file_page.dart';
 import 'settings_general_tab.dart';
 import 'settings_height_follower.dart';
 import 'settings_immutable_page.dart';
+import 'settings_page.dart' show settingsNameSpan;
 import 'settings_project_tab.dart';
 import 'settings_view_model.dart';
 import 'settings_window_state.dart';
@@ -178,7 +179,9 @@ class _SettingsContent extends StatelessWidget {
               title: title,
               project: project,
               onProject: onProject,
-              lead: scopeProject == null ? s.settingsScopeGeneral : s.settingsScopeProject(scopeProject),
+              lead: scopeProject == null
+                  ? settingsNameSpan(context, s.settingsScopeGeneral(toastSlot(0)), mainWindowTitle)
+                  : settingsNameSpan(context, s.settingsScopeProject(toastSlot(0)), scopeProject),
               path: filePath,
               onConfig: onConfig,
               scroll: scroll,
@@ -260,7 +263,7 @@ class _SettingsStack extends StatelessWidget {
   final bool onProject;
 
   /// The scope line's words before the path.
-  final String lead;
+  final InlineSpan lead;
 
   /// The config file of the tab or of the project whose file shows, or null while unknown.
   final String? path;
@@ -356,7 +359,7 @@ class _SettingsBody extends StatelessWidget {
   final SettingsWindowState state;
 
   /// The scope line's words before the path.
-  final String lead;
+  final InlineSpan lead;
 
   /// The config file of the tab or of the project whose file shows, or null while unknown.
   final String? path;
@@ -626,7 +629,7 @@ class _Discard {
 class _ScopeLine extends StatelessWidget {
   const _ScopeLine({required this.lead, required this.path, required this.onEdit});
 
-  final String lead;
+  final InlineSpan lead;
   final String? path;
   final VoidCallback? onEdit;
 
@@ -641,8 +644,8 @@ class _ScopeLine extends StatelessWidget {
       child: Text.rich(
         key: const ValueKey<String>('settings-scope'),
         TextSpan(
-          text: lead,
           children: <InlineSpan>[
+            lead,
             if (path != null) ...<InlineSpan>[
               const TextSpan(text: ' '),
               TextSpan(

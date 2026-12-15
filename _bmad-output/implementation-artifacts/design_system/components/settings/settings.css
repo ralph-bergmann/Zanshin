@@ -34,6 +34,7 @@
 .zs-setpage-back:active{background:var(--fl-on);color:var(--text);transition:none}
 .zs-setpage-title{margin:0 4px 4px;font-size:var(--fs-xl);font-weight:600;letter-spacing:var(--tracking-dialog);color:var(--text)}
 .zs-setpage-p{margin:0 4px;max-width:500px;font-size:var(--fs-control);line-height:1.5;color:var(--text-muted);text-wrap:pretty}
+.zs-setpage-p b{font-weight:600;color:var(--text)}
 
 /* ImmutablePage — chips, the custom field, the Result well (the inspector's diff-block well) and the note with Reset */
 .zs-imm-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%}

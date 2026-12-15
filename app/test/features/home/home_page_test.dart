@@ -866,8 +866,8 @@ void main() {
     ('ümlaut', "jj bookmark track 'ümlaut@origin'"),
     ('foo--bar', 'jj bookmark track foo--bar@origin'),
   ]) {
-    testWidgets("the open toast shows $name without jj's quotes; its tooltip keeps jj's hint, Track's command is "
-        "spelled as the app's other ones", (tester) async {
+    testWidgets("the open toast and its tooltip show $name without jj's quotes; both commands are spelled as the app's "
+        'other ones', (tester) async {
       final repos = FakeProjectRepos()..creationTrackable['/r/git'] = <String>['"$name"@origin'];
       final ProjectSession session = await pumpHome(tester, repos: repos);
 
@@ -877,10 +877,7 @@ void main() {
       final ZsToast toast = tester.widget(find.byType(ZsToast));
       expect(toast.message.toPlainText(), "Opened git · $name@origin isn't tracked");
       expect(toast.actions.single.cmd, command);
-      expect(
-        toast.tooltip,
-        allOf(contains('\n  "$name"@origin\n'), contains('''\n  jj bookmark track '"$name"@origin'\n''')),
-      );
+      expect(toast.tooltip, allOf(contains('\n  $name@origin\n'), contains('\n  $command\n')));
       await tester.pump(const Duration(seconds: 7));
       await tester.pump(const Duration(milliseconds: 300));
     });

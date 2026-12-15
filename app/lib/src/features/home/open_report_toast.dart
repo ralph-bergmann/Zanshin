@@ -51,7 +51,7 @@ ZsToast openReportToast(
         ZsToastAction(
           label: untracked.length == 1 ? strings.toastTrack : strings.toastTrackAll,
           tooltip: strings.tipTrackOpened(untracked.length),
-          cmd: _trackCommand(untracked.map(commandRefSymbol)),
+          cmd: _trackCommand(untracked),
           identifier: 'project-toast-track',
           onPressed: onTrack,
         ),
@@ -87,12 +87,12 @@ InlineSpan _untrackedMessage(
   ],
 );
 
-/// `jj bookmark track` of [symbols].
-String _trackCommand(Iterable<String> symbols) =>
-    jjCommand(<String>['bookmark', 'track', ...symbols]); // l10n-ignore: jj command
+/// `jj bookmark track` of [symbols], which are as jj prints them.
+String _trackCommand(List<String> symbols) =>
+    jjCommand(<String>['bookmark', 'track', ...symbols.map(commandRefSymbol)]); // l10n-ignore: jj command
 
 /// The toast's tooltip: [report]'s warnings, each text once, with the CLI's hint for the [untracked] remote bookmarks
-/// and their command where and as the CLI prints it.
+/// and their command where the CLI prints it, the names and the command spelled as everywhere in the app.
 String _openReportTooltip(
   AppLocalizations strings,
   ProjectOpenReport report, {
@@ -104,7 +104,7 @@ String _openReportTooltip(
   },
   if (untracked.isNotEmpty) ...<String>[
     "Hint: The following remote bookmarks aren't associated with the existing local bookmarks:", // l10n-ignore: jj's text
-    for (final String symbol in untracked) '  $symbol',
+    for (final String symbol in untracked) '  ${shownRefSymbol(symbol)}',
     'Hint: Run the following command to keep local bookmarks updated on future pulls:', // l10n-ignore: jj's text
     '  ${_trackCommand(untracked)}',
     strings.toastUntrackedHelp,

@@ -254,7 +254,7 @@ function ZKSettings({ tab, setTab, page, setPage, imm, setImm, trunk, setTrunk, 
         header={<Segmented variant="tabs" label="Settings" value={tab} onChange={(v) => leave(() => { setTab(v); setPage(null); })} options={[{ value: "general", label: "General", icon: "settings" },
           project ? { value: "project", label: project.name, icon: <span className="zk-set-mark"><NamiMark size={14}/></span> } : { value: "project", label: "Project", icon: "folder", disabled: true, title: "Open a project first" }]}/>}>
         <div className="zk-set-scope">
-          {tab === "general" ? <>For Zanshin on this Mac · jj settings go to <code>{path}</code></> : <>For {project.name} only · <code>{path}</code></>}
+          {tab === "general" ? <>For <b>Zanshin</b> on this Mac · jj settings go to <code>{path}</code></> : <>For <b>{project.name}</b> only · <code>{path}</code></>}
           {sub !== "config" && ConfigFilePage && <> · <Link onClick={() => setPage("config")} title={"jj config edit --" + scope}>Edit…</Link></>}
         </div>
         <div className={"zk-set-bd" + (sub === "config" ? " is-fill" : "")}>

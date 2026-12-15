@@ -3396,7 +3396,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsOpenProjectFirst => 'Open a project first';
 
   @override
-  String get settingsScopeGeneral => 'For Zanshin on this Mac · jj settings go to';
+  String settingsScopeGeneral(String app) {
+    return 'For $app on this Mac · jj settings go to';
+  }
 
   @override
   String settingsScopeProject(String name) {

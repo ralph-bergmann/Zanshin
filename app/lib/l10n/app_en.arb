@@ -2316,11 +2316,14 @@
   "@settingsTabsLabel": {"description": "VoiceOver name of the Settings window's tabs."},
   "settingsOpenProjectFirst": "Open a project first",
   "@settingsOpenProjectFirst": {"description": "Why the Settings window's Project tab is disabled."},
-  "settingsScopeGeneral": "For Zanshin on this Mac · jj settings go to",
-  "@settingsScopeGeneral": {"description": "The General tab's scope line, followed by the user config file's path."},
+  "settingsScopeGeneral": "For {app} on this Mac · jj settings go to",
+  "@settingsScopeGeneral": {
+    "description": "The General tab's scope line, followed by the user config file's path; app is Zanshin, shown semibold.",
+    "placeholders": {"app": {"type": "String", "example": "Zanshin"}}
+  },
   "settingsScopeProject": "For {name} only ·",
   "@settingsScopeProject": {
-    "description": "The Project tab's scope line, followed by the repo config file's path.",
+    "description": "The Project tab's scope line, followed by the repo config file's path; name is shown semibold.",
     "placeholders": {"name": {"type": "String", "example": "zanshin"}}
   },
   "settingsFooter": "How the graph looks lives with the graph: {viewOptions} in the toolbar.",
@@ -2648,7 +2651,7 @@
   "@settingsConfigIntroUser": {"description": "The Config file page's sentence under its title in the General tab (the user config file)."},
   "settingsConfigIntroProject": "jj’s settings for {name} only. They win over your user file.",
   "@settingsConfigIntroProject": {
-    "description": "The Config file page's sentence under its title in the Project tab (the repo config file).",
+    "description": "The Config file page's sentence under its title in the Project tab (the repo config file); name is shown semibold.",
     "placeholders": {"name": {"type": "String", "example": "zanshin"}}
   },
   "settingsConfigEdited": "Edited",

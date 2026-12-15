@@ -52,7 +52,7 @@ class SettingsImmutablePage extends StatelessWidget {
       back: project,
       onBack: onBack,
       title: s.settingsImmutableTitle,
-      intro: s.settingsImmutableIntro,
+      intro: TextSpan(text: s.settingsImmutableIntro),
       children: <Widget>[
         _BuiltinGroup(vm: vm, heads: heads, write: write),
         _AlsoGroup(vm: vm, heads: heads, write: write),

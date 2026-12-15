@@ -4834,13 +4834,13 @@ abstract class AppLocalizations {
   /// **'Open a project first'**
   String get settingsOpenProjectFirst;
 
-  /// The General tab's scope line, followed by the user config file's path.
+  /// The General tab's scope line, followed by the user config file's path; app is Zanshin, shown semibold.
   ///
   /// In en, this message translates to:
-  /// **'For Zanshin on this Mac · jj settings go to'**
-  String get settingsScopeGeneral;
+  /// **'For {app} on this Mac · jj settings go to'**
+  String settingsScopeGeneral(String app);
 
-  /// The Project tab's scope line, followed by the repo config file's path.
+  /// The Project tab's scope line, followed by the repo config file's path; name is shown semibold.
   ///
   /// In en, this message translates to:
   /// **'For {name} only ·'**
@@ -5578,7 +5578,7 @@ abstract class AppLocalizations {
   /// **'jj’s settings for every repository on this Mac, as TOML. The rows in General write here too.'**
   String get settingsConfigIntroUser;
 
-  /// The Config file page's sentence under its title in the Project tab (the repo config file).
+  /// The Config file page's sentence under its title in the Project tab (the repo config file); name is shown semibold.
   ///
   /// In en, this message translates to:
   /// **'jj’s settings for {name} only. They win over your user file.'**

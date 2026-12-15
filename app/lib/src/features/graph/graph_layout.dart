@@ -284,6 +284,16 @@ String shownRefSymbol(String symbol) => symbol.replaceAllMapped(
   (quoted) => quoted[1]!.replaceAllMapped(RegExp(r'\\(.)'), (escaped) => escaped[1]!),
 );
 
+// One ref symbol and nothing else: a name, with a remote or without, each part plain or quoted.
+final _oneRefSymbol = RegExp(
+  r'^(?:"(?:[^"\\]|\\.)*"|[\p{XID_Continue}_*/.+-]+)(?:@(?:"(?:[^"\\]|\\.)*"|[\p{XID_Continue}_*/.+-]+))?$',
+  unicode: true,
+);
+
+/// [revset] as the interface shows it: a single bookmark or tag as [shownRefSymbol] does, any other text as it is, since
+/// its quotes say where a name ends.
+String shownRevset(String revset) => _oneRefSymbol.hasMatch(revset) ? shownRefSymbol(revset) : revset;
+
 /// `remoteBookmarkSymbol` of a remote ref known only as jj prints it ([jjRemoteRefSymbol]), whose rule for plain names
 /// is the stricter one.
 String commandRefSymbol(String symbol) =>

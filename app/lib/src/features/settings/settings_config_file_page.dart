@@ -12,6 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../projects/project_session.dart' show ProjectSession;
+import '../shell/shell_toasts.dart' show toastSlot;
 import '../window/app_window_actions.dart' show ProjectConfigFile;
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'settings_page.dart';
@@ -213,8 +214,8 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
             onBack: widget.onBack,
             title: s.settingsConfigTitle,
             intro: widget.scope == ConfigScope.user
-                ? s.settingsConfigIntroUser
-                : s.settingsConfigIntroProject(project ?? widget.back),
+                ? TextSpan(text: s.settingsConfigIntroUser)
+                : settingsNameSpan(context, s.settingsConfigIntroProject(toastSlot(0)), project ?? widget.back),
             spacing: 14,
             children: <Widget>[
               Expanded(child: _Well(page: _page)),

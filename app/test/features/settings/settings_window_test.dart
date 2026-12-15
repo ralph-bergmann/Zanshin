@@ -25,7 +25,7 @@ import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart'
-    show ZI, ZanshinIcon, ZsAppearance, ZsChangeId, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch, ZsTooltip;
+    show ZI, ZanshinIcon, ZsAppearance, ZsChangeId, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch, ZsTooltip, ZsType;
 
 import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_windows.dart';
@@ -44,6 +44,13 @@ void main() {
 
       expect(find.textContaining('/Users/me/.config/jj/config.toml', findRichText: true), findsOneWidget);
       expect(find.textContaining('For Zanshin on this Mac', findRichText: true), findsOneWidget);
+      expect(
+        boldMarks(
+          tester.widget<Text>(find.byKey(const ValueKey<String>('settings-scope'))).textSpan!,
+          weight: ZsType.fwSemibold,
+        ),
+        startsWith('For *Zanshin* on this Mac · '),
+      );
       expect(find.textContaining('View options', findRichText: true), findsOneWidget);
 
       await tester.tap(find.text('Night'));
@@ -974,18 +981,35 @@ void main() {
       ('c++20', '"c++20"@origin', 'set repo revset-aliases."trunk()" \'"c++20"@origin\''),
       ('ümlaut', 'ümlaut@origin', 'set repo revset-aliases."trunk()" "ümlaut@origin"'),
     ]) {
-      testWidgets('a Trunk pick of $name writes $symbol, as the Track command spells it', (tester) async {
+      testWidgets('a Trunk pick of $name shows it without quotes and writes $symbol, as the Track command spells it', (
+        tester,
+      ) async {
         final rig = _Rig(tester);
         await rig.pump(target: SettingsTarget.project);
 
         await rig.tap('settings-trunk');
         await tester.pump(const Duration(milliseconds: 300));
-        await tester.tap(find.text(symbol));
+        await tester.tap(find.text('$name@origin'));
         await tester.pump(const Duration(milliseconds: 500));
         await rig.settle();
 
         expect(rig.calls, <String>[call]);
         expect(GraphBookmarkTrack(name, 'origin').symbol, symbol);
+      });
+    }
+
+    for (final (String trunk, String shown) in const <(String, String)>[
+      ('ümlaut@"fork|origin"', 'ümlaut@fork|origin'),
+      ('"fix/#123"', 'fix/#123'),
+      // More than one name: the quotes say where each one ends.
+      ('"a|b"@origin | main', '"a|b"@origin | main'),
+      ('bookmarks("a|b")', 'bookmarks("a|b")'),
+    ]) {
+      testWidgets('a trunk() of $trunk that is not among the choices shows as $shown', (tester) async {
+        final rig = _Rig(tester);
+        rig.env.configEntries[trunkKey] = <ConfigEntry>[_entry(trunkKey, "'$trunk'", ConfigValueSource.repo)];
+        await rig.pump(target: SettingsTarget.project);
+        expect(find.descendant(of: rig.id('settings-trunk'), matching: find.text(shown)), findsOneWidget);
       });
     }
 

@@ -11,6 +11,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart' show exactNamePattern;
+import '../graph/graph_layout.dart' show shownRevset;
 import '../graph/hatch_swatch.dart';
 import '../graph/immutable_reasons.dart' show immutableBuiltins;
 import 'immutable_heads.dart';
@@ -415,7 +416,7 @@ void _setRemote(SettingsViewModel vm, String key, String shown, String remote) {
   }
 }
 
-/// Trunk: a select of the default fetch remote's bookmarks as `<name>@<remote>`, jj's default while unset, and
+/// Trunk: a select of the default fetch remote's bookmarks as [shownRevset] shows them, jj's default while unset, and
 /// Custom… for a mono field ([SettingsViewModel.chooseTrunkCustom]).
 class _TrunkRow extends StatelessWidget {
   const _TrunkRow({required this.vm, required this.value});
@@ -441,7 +442,8 @@ class _TrunkRow extends StatelessWidget {
         identifier: 'settings-trunk',
         options: <ZsSelectEntry<String>>[
           if (trunk == null) ZsSelectOption<String>(value: '', label: s.settingsTrunkDefault),
-          for (final String choice in choices) ZsSelectOption<String>(value: choice, label: choice, mono: true),
+          for (final String choice in choices)
+            ZsSelectOption<String>(value: choice, label: shownRevset(choice), mono: true),
           const ZsSelectSeparator<String>(),
           ZsSelectCustom<String>(label: s.settingsTrunkCustomEllipsis),
         ],

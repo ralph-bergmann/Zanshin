@@ -17,8 +17,9 @@ import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind, se
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show GeneralSettings;
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsScrollArea;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsScrollArea, ZsType;
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_projects.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
@@ -747,9 +748,19 @@ void main() {
 
         expect(rig.editorText, _brokenText);
         expect(find.text(_broken.file), findsOneWidget, reason: "the well's bar");
-        expect(find.text('jj’s settings for broken only. They win over your user file.'), findsOneWidget);
+        final Finder intro = find.text('jj’s settings for broken only. They win over your user file.');
+        expect(
+          boldMarks(
+            tester.widget<RichText>(find.descendant(of: intro, matching: find.byType(RichText))).text,
+            weight: ZsType.fwSemibold,
+          ),
+          'jj’s settings for *broken* only. They win over your user file.',
+        );
         final Finder scope = find.byKey(const ValueKey<String>('settings-scope'));
-        expect(tester.widget<Text>(scope).textSpan!.toPlainText(), 'For broken only · ${_broken.file}');
+        expect(
+          boldMarks(tester.widget<Text>(scope).textSpan!, weight: ZsType.fwSemibold),
+          'For *broken* only · ${_broken.file}',
+        );
         expect(find.bySemanticsLabel('Back to General'), findsOneWidget);
 
         await rig.edit('a = 1\n');
