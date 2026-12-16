@@ -216,6 +216,22 @@ void main() {
     expect((model.ready, model.chosen.single), (true, 'upstream'));
   });
 
+  test("a fix-it that lands while the remotes are read again takes a refused push's text away at once", () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    sync.pushAnswer = (request) =>
+        request.dryRun ? _plans(request) : throw const ZanshinFfiException('jj.git_push_failed', 'hung up');
+    await model.push();
+    final Completer<void> names = sync.namesGate = Completer<void>();
+    final Future<void> load = model.load();
+    ZanshinFfiException? shown = model.pushError;
+    expect(shown, isNotNull, reason: 'the reload alone leaves it');
+    model.addListener(() => shown = model.pushError);
+    await model.track(_main, 'main@origin');
+    expect(shown, isNull, reason: 'what the window drew last');
+    names.complete();
+    await load;
+  });
+
   test('of two overlapping reloads the older one does not make the sheet ready, also when jj refuses it', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     for (final refused in <bool>[false, true]) {

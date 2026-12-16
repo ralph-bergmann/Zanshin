@@ -431,8 +431,22 @@ class _Body extends StatelessWidget {
             identifier: 'push-signing-skipped',
             details: _SkippedCommits(commits: skipped),
           ),
-        _Rows(model: model, hasTags: hasTags, done: done, onRename: onRename, skeletons: skeletons),
-        if (model.change != null && !done) _ChangeRow(model: model, name: name, nameFocus: nameFocus),
+        // Keyed: notes above and below them can go in one frame, and a control the user is in must keep the focus.
+        _Rows(
+          key: const ValueKey<String>('push-rows'),
+          model: model,
+          hasTags: hasTags,
+          done: done,
+          onRename: onRename,
+          skeletons: skeletons,
+        ),
+        if (model.change != null && !done)
+          _ChangeRow(
+            key: const ValueKey<String>('push-change-row'),
+            model: model,
+            name: name,
+            nameFocus: nameFocus,
+          ),
         if (!done && emptyRemotes.isNotEmpty)
           _Note(text: strings.pushSheetEmptyRemotes(emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
         if (!done && model.phase == PushSheetPhase.ready && model.empty && remotes.isNotEmpty)
@@ -481,6 +495,7 @@ class _Rows extends StatelessWidget {
     required this.done,
     required this.onRename,
     required this.skeletons,
+    super.key,
   });
 
   final PushSheetModel model;
@@ -1204,7 +1219,7 @@ class _AllowChip extends StatelessWidget {
 
 /// The row that pushes the change itself, under a generated or chosen bookmark name.
 class _ChangeRow extends StatelessWidget {
-  const _ChangeRow({required this.model, required this.name, required this.nameFocus});
+  const _ChangeRow({required this.model, required this.name, required this.nameFocus, super.key});
 
   final PushSheetModel model;
   final ZsTextEditingController name;

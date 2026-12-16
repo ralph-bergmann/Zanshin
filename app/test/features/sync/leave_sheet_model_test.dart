@@ -371,6 +371,34 @@ void main() {
     }
   });
 
+  _rigTest('Retry after jj refused the push and the user made another choice in the Push window pushes that choice', (
+    tester,
+    rig,
+  ) async {
+    var refuse = true;
+    final PushSheetModel window = await rig.holdWindowPush(
+      tester,
+      (request) => refuse ? throw _refused : _pushed(request),
+    );
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(rig.sheet.phase, LeavePhase.failed);
+
+    window.setMode(PushMode.tracked);
+    await _settle(tester);
+    expect(window.pushError, isNull);
+    refuse = false;
+    rig.sync
+      ..pushGate = null
+      ..log.clear();
+    rig.sheet.retry();
+    await _settle(tester);
+    expect(rig.sync.pushes, <String>['jj git push --tracked']);
+    expect(answer(), isTrue);
+  });
+
   _rigTest("a Retry of the Push window's push that fails again shows that failure in the notifications too", (
     tester,
     rig,

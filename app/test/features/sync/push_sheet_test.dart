@@ -1251,6 +1251,7 @@ void main() {
       await tester.tap(_id('push-remote-upstream'));
       await settle(tester);
       expect(_command(tester), command);
+      expect(_id('push-error'), findsNothing);
       rig.dispose();
     });
   });
@@ -2503,6 +2504,198 @@ void main() {
       rig.sync.dryRunGate = null;
       await settle(tester);
       rig.dispose();
+    });
+
+    group("jj's text of a refused push", () {
+      const refusal = 'No luck';
+      Finder text(String id, String words) =>
+          find.descendant(of: _id(id), matching: find.textContaining(words, findRichText: true));
+
+      /// Pushes with a click; jj answers the dry runs by [plans] and refuses the push.
+      Future<void> pushRefused(WidgetTester tester, _Rig rig, PushAnswer plans) async {
+        rig.sync.pushAnswer = (request) =>
+            request.dryRun ? plans(request) : throw const ZanshinFfiException('jj.invalid_input', refusal);
+        await tester.tap(_id('push-submit'));
+        await settle(tester);
+        expect(text('push-error', refusal), findsOneWidget);
+      }
+
+      final PushAnswer plans = answer(cleanChange: true);
+      Finder nameField() => find.descendant(of: _id('push-change-name'), matching: find.byType(EditableText));
+      final choices = <({String what, PushAnswer plans, String? before, WidgetTesterCallback choose, String command})>[
+        (
+          what: 'another remote',
+          plans: _bare,
+          before: null,
+          choose: (tester) => tester.tap(_id('push-remote-upstream')),
+          command: 'jj git push --remote origin --remote upstream',
+        ),
+        (
+          what: 'a row',
+          plans: plans,
+          before: null,
+          choose: (tester) => tester.tap(_id('push-row-bookmark-fresh-check')),
+          command: 'jj git push --bookmark main --bookmark fresh',
+        ),
+        (
+          what: 'a bulk mode',
+          plans: plans,
+          before: null,
+          choose: (tester) => tester.tap(_id('push-mode-tracked')),
+          command: 'jj git push --tracked',
+        ),
+        (
+          what: 'Allow',
+          plans: plans,
+          before: null,
+          choose: (tester) => tester.tap(allowIn('push-row-bookmark-wip')),
+          command: 'jj git push --allow-empty-description',
+        ),
+        (
+          what: 'the change',
+          plans: plans,
+          before: null,
+          choose: (tester) => tester.tap(_id('push-change-check')),
+          command: 'jj git push --bookmark main --change @',
+        ),
+        (
+          what: "the change's name",
+          plans: plans,
+          before: 'push-change-check',
+          choose: (tester) => tester.enterText(nameField(), 'polish'),
+          command: 'jj git push --bookmark main --named polish=@',
+        ),
+      ];
+      for (final choice in choices) {
+        testWidgets('${choice.what} chosen takes it away, and the new command is checked', (tester) async {
+          final _Rig rig = await open(
+            tester,
+            configure: (sync) => sync
+              ..names = <String>['origin', 'upstream']
+              ..pushAnswer = choice.plans,
+          );
+          if (choice.before case final String id) {
+            await tester.tap(_id(id));
+            await settle(tester);
+          }
+          await pushRefused(tester, rig, choice.plans);
+
+          final Completer<void> check = rig.sync.dryRunGate = Completer<void>();
+          await choice.choose(tester);
+          await tester.pump();
+          expect(find.text('Checking…'), findsOneWidget);
+          expect(_id('push-error'), findsNothing, reason: 'it goes before the dry run answers');
+          rig.sync.dryRunGate = null;
+          check.complete();
+          await settle(tester);
+          expect((_command(tester), find.text('Checked with --dry-run').evaluate().length), (choice.command, 1));
+          expect(_id('push-error'), findsNothing);
+          rig.dispose();
+        });
+      }
+
+      /// The window over two default remotes, with jj's text of a refused push above the rows and the note that upstream
+      /// gets nothing below them. A choice takes both away in one frame while its dry run is out.
+      Future<_Rig> openBetweenNotes(WidgetTester tester, {bool change = false}) async {
+        GitPushResult originOnly(PushRequest request) {
+          final GitPushResult plan = plans(request);
+          return pushResult(
+            <String, List<PushRef>>{'origin': plan.remotes.single.refs, 'upstream': const <PushRef>[]},
+            created: plan.createdBookmarks,
+          );
+        }
+
+        final _Rig rig = await open(
+          tester,
+          configure: (sync) => sync
+            ..names = <String>['origin', 'upstream']
+            ..pushRemoteNames = <String>['origin', 'upstream']
+            ..pushAnswer = originOnly,
+        );
+        if (change) {
+          await tester.tap(_id('push-change-check'));
+          await settle(tester);
+        }
+        await pushRefused(tester, rig, originOnly);
+        expect(_id('push-empty-remotes'), findsOneWidget);
+        return rig;
+      }
+
+      void expectNoNotes() {
+        expect(_id('push-error'), findsNothing);
+        expect(_id('push-empty-remotes'), findsNothing);
+      }
+
+      testWidgets('a row ticked with Space takes it away and keeps the focus: Space again unticks it', (tester) async {
+        final _Rig rig = await openBetweenNotes(tester);
+        await tabTo(tester, 'push-row-bookmark-fresh-check');
+        rig.sync.dryRunGate = Completer<void>();
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(_command(tester), 'jj git push --bookmark main --bookmark fresh');
+        expectNoNotes();
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(_command(tester), 'jj git push --bookmark main');
+        expect(focusedIdentifier(), 'push-row-bookmark-fresh-check');
+        rig.dispose();
+      });
+
+      testWidgets('the first letter of a name takes it away, and the field takes the next one', (tester) async {
+        final _Rig rig = await openBetweenNotes(tester, change: true);
+        await tester.tap(nameField());
+        await tester.pump();
+        rig.sync.dryRunGate = Completer<void>();
+        // Not tester.enterText, which connects the field to the keyboard again before each text.
+        tester.testTextInput.enterText('p');
+        await tester.pump();
+        expectNoNotes();
+        tester.testTextInput.enterText('po');
+        await tester.pump();
+        expect(_command(tester), 'jj git push --bookmark main --named po=@');
+        rig.dispose();
+      });
+
+      testWidgets('a fetch in the project window, after which the window plans again, leaves it', (tester) async {
+        final _Rig rig = await open(tester);
+        await pushRefused(tester, rig, _bare);
+        rig.sync.log.clear();
+        unawaited(rig.model.fetch());
+        await settle(tester);
+        expect(rig.sync.log, containsAllInOrder(<String>['fetch', 'jj git push --dry-run']));
+        expect(find.text('Checked with --dry-run'), findsOneWidget);
+        expect(text('push-error', refusal), findsOneWidget);
+        rig.dispose();
+      });
+
+      for (final lands in <bool>[true, false]) {
+        testWidgets('a fix-it ${lands ? 'that lands takes it away' : 'that fails leaves it'}', (tester) async {
+          final _Rig rig = await open(
+            tester,
+            configure: (sync) => sync.pushAnswer = answer(
+              untracked: <String, PushUntracked>{'docs': PushUntracked.remoteAhead},
+            ),
+          );
+          await pushRefused(
+            tester,
+            rig,
+            // Once tracked, `docs` is where origin has it: nothing to push.
+            (request) => answer(
+              untracked: <String, PushUntracked>{
+                if (!lands || !rig.sync.log.contains('track docs@origin')) 'docs': PushUntracked.remoteAhead,
+              },
+            )(request),
+          );
+          rig.sync.trackError = lands ? null : const ZanshinFfiException('jj.invalid_input', 'No such bookmark');
+          await tester.tap(_id('push-bring-bookmark-docs'));
+          await settle(tester);
+          expect(rig.sync.log, contains('track docs@origin'));
+          expect(_id('push-row-bookmark-docs'), lands ? findsNothing : findsOneWidget);
+          expect((_command(tester), find.text('Checked with --dry-run').evaluate().length), ('jj git push', 1));
+          expect(_id('push-error'), lands ? findsNothing : findsOneWidget);
+          rig.dispose();
+        });
+      }
     });
 
     group('a check that answers late', () {

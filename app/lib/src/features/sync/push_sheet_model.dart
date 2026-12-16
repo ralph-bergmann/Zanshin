@@ -43,7 +43,8 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 /// - **Check:** every command is dry-run as it stands ("Checked with --dry-run"); its failure disables Push. Push does
 ///   not wait for it, as `jj git push` on the console needs no dry run first.
 /// - **Push** runs the command; a full success closes the sheet and reports through `onPushed`, a partial one stays as
-///   [PushSheetPhase.done] until [done]. A refusal before the network keeps the sheet ready with jj's text.
+///   [PushSheetPhase.done] until [done]. A refusal before the network keeps the sheet ready with jj's text ([pushError]),
+///   which a re-plan leaves and the user's next choice or fix-it removes.
 /// - **Early push:** one pressed while a dry run is out. When jj refuses it or it sends nothing, the sheet plans again,
 ///   as it has not yet shown what that push would do.
 /// - **Stop:** [cancel] while the push runs stops it. Once it ended cancelled, the sheet is ready, plans again (signing
@@ -112,6 +113,9 @@ class PushSheetModel extends ChangeNotifier {
   double? _progress;
   GitPushResult? _result;
   ZanshinFfiException? _pushError;
+
+  /// Whether a choice or a fix-it came after [_pushError]: it no longer shows, but [replanFailed] still needs it.
+  var _pushErrorOutdated = false;
   var _closing = false;
   var _disposed = false;
   var _planSerial = 0;
@@ -193,8 +197,9 @@ class PushSheetModel extends ChangeNotifier {
   /// The result of a push that failed in part.
   GitPushResult? get result => _result;
 
-  /// A refusal of the last push before the network.
-  ZanshinFfiException? get pushError => _pushError;
+  /// A refusal of the last push before the network; null again after the user's next choice, or a fix-it without a
+  /// [fixErrorOf] (a failed Fetch has none: the project's toast reports it).
+  ZanshinFfiException? get pushError => _pushErrorOutdated ? null : _pushError;
 
   /// The remotes the push the user stopped reached, in its order; empty when it reached none, null without a stop.
   List<String>? get stopped => _stopped;
@@ -414,6 +419,7 @@ class PushSheetModel extends ChangeNotifier {
       for (final String name in _remoteNames)
         if (name == remote ? !on : _chosen.contains(name)) name,
     ];
+    _pushErrorOutdated = true;
     unawaited(_replan());
   }
 
@@ -514,7 +520,7 @@ class PushSheetModel extends ChangeNotifier {
     if (!_custom.remove(key)) {
       _custom.add(key);
     }
-    _changed();
+    _chose();
   }
 
   /// Chooses a bulk [mode] (or the bare push); the change row unticks, as the modes exclude it.
@@ -525,7 +531,7 @@ class PushSheetModel extends ChangeNotifier {
     _mode = mode;
     _custom.clear();
     _changeOn = false;
-    _changed();
+    _chose();
   }
 
   /// Ticks or unticks the change row; ticking it turns the mode custom.
@@ -537,14 +543,14 @@ class PushSheetModel extends ChangeNotifier {
       _toCustom();
     }
     _changeOn = on;
-    _changed();
+    _chose();
   }
 
   /// The name typed into the change row.
   void setName(String name) {
     // The generated name typed back stays generated, so a re-plan cannot turn it into `--named`.
     _name = name == generatedName ? null : name;
-    _changed();
+    _chose();
   }
 
   /// Allows or disallows [allow] for every commit; a disallow unticks the rows and the change it freed.
@@ -559,7 +565,7 @@ class PushSheetModel extends ChangeNotifier {
       _custom.removeWhere((key) => !tickable(key) && _needs(rejectionOf(key), allow));
       _changeOn = _changeOn && (changeTickable || !_needs(changeRejection, allow));
     }
-    _changed();
+    _chose();
   }
 
   /// [key]'s Track fix-it or "Bring it in": `jj bookmark track <symbol>` (`jj tag track` for a tag), then the sheet
@@ -761,6 +767,7 @@ class PushSheetModel extends ChangeNotifier {
     if (!closed) {
       _logPushFailure(error, stack);
       _pushError = error is ZanshinFfiException ? error : ZanshinFfiException('ffi.unknown', '$error');
+      _pushErrorOutdated = false;
     }
     _pushing = false;
     _notify();
@@ -1026,6 +1033,7 @@ class PushSheetModel extends ChangeNotifier {
     _notify();
     try {
       await run();
+      _pushErrorOutdated = true;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
       return;
@@ -1045,6 +1053,12 @@ class PushSheetModel extends ChangeNotifier {
     if (!_disposed && _reading == null) {
       await _replan();
     }
+  }
+
+  /// Ends a choice of the user: jj's text of the push before is not about it.
+  void _chose() {
+    _pushErrorOutdated = true;
+    _changed();
   }
 
   void _changed() {

@@ -92,6 +92,7 @@ void main() {
     await tester.enterText(name, 'mine');
     await answered();
     expect((model.command, model.canPush), ('jj git push --named mine=@-', true));
+    expect(id('push-error'), findsNothing);
     await rig.close();
   });
 
