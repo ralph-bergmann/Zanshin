@@ -23,10 +23,12 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 /// dry runs' plans. Nothing pushes before [push].
 ///
 /// - **Remotes:** chips for every remote; the default ones ([RemoteSync.pushRemotes]) need no flag, any other choice
-///   names each chosen remote with `--remote`.
-/// - **Early rows** ([earlyRows]) are a preview; the dry runs' rows count. Until the first dry runs answer, the sheet
-///   lists the refs that differ from a chosen remote, read from the bookmarks and the tags. They carry no choice, no
-///   kind of move and no refusal, and the dry runs' rows replace them.
+///   names each chosen remote with `--remote`. The remotes and the bulk modes can be chosen as soon as the remotes are
+///   read ([choosable]), as both only change the command; everything else waits for the dry runs ([ready]).
+/// - **Early rows** ([earlyRows]) are a preview; the dry runs' rows count. From the opening and from each change of the
+///   chosen remotes until all their dry runs have answered, the sheet lists the refs that differ from a chosen remote,
+///   read from the bookmarks and the tags. They carry no choice, no kind of move and no refusal, and the dry runs' rows
+///   replace them. Their ticks ([tickOf]) come with the dry run of the mode.
 /// - **Rows** are the union of the dry runs bare, `--tracked`, `--all` and `--deleted` for the chosen remotes, keyed by
 ///   kind and name: bookmarks before tags, each in the order `jj bookmark list` and `jj tag list` print them. The mode's
 ///   plan is its selection: a row it pushes is ticked, one it skips shows "skipped" with jj's reason and hint and never
@@ -85,6 +87,9 @@ class PushSheetModel extends ChangeNotifier {
   /// Hears a push that finished: at once after a full success, else at [done].
   final ValueChanged<GitPushResult> onPushed;
   final _plans = <PushMode, GitPushResult>{};
+
+  /// The bulk modes whose dry run answered for [_chosen] while the sheet previews.
+  final _answered = <PushMode>{};
   final _custom = <PushRowKey>{};
   final _allow = <PushAllow>{};
 
@@ -95,11 +100,16 @@ class PushSheetModel extends ChangeNotifier {
   var _rows = const <PushRowKey>[];
   var _early = const <PushEarlyRow>[];
 
+  /// The bookmarks and tags as last read, so that a change of the remotes lists its early rows at once: its own read
+  /// waits behind the dry runs already sent. Null while they are not read or jj refused them.
+  ({List<Bookmark> bookmarks, List<Tag> tags})? _refs;
+
   /// The local refs in the order of jj's lists; empty while they are not read or jj refused them.
   var _order = const <PushRowKey>[];
 
-  /// The remotes the applied plans are for; null before the first, and only then the early rows show.
-  List<String>? _planned;
+  /// Whether the early rows stand in for [_rows]: no plans for [_chosen] were applied yet. [_rows] and [_plans] can then
+  /// still be those of the remotes before: the shown command needs their hand-picked names, tracking and allow flags.
+  var _previews = true;
   ZanshinFfiException? _planError;
   GitPushResult? _changePlan;
   ZanshinFfiException? _changeError;
@@ -175,12 +185,13 @@ class PushSheetModel extends ChangeNotifier {
   /// The mode.
   PushMode get mode => _mode;
 
-  /// The dry runs' rows, bookmarks before tags, each in the order of jj's list.
-  List<PushRowKey> get rows => _rows;
+  /// The dry runs' rows, bookmarks before tags, each in the order of jj's list; empty until all dry runs for the chosen
+  /// remotes have answered.
+  List<PushRowKey> get rows => _previews ? const <PushRowKey>[] : _rows;
 
-  /// The preview of [rows] until the first dry runs answer; empty afterwards, and when jj refused to list the bookmarks
-  /// or the tags.
-  List<PushEarlyRow> get earlyRows => _planned == null ? _early : const <PushEarlyRow>[];
+  /// The preview of [rows] until all dry runs for the chosen remotes have answered; empty afterwards, and when jj refused
+  /// to list the bookmarks or the tags.
+  List<PushEarlyRow> get earlyRows => _previews ? _early : const <PushEarlyRow>[];
 
   /// The rows a finished push reports, each pushed ref once, in the order of [rows].
   List<PushRowKey> get resultRows => _inOrder(<PushRowKey>{
@@ -262,10 +273,9 @@ class PushSheetModel extends ChangeNotifier {
         if (sent(key)) ..._tracksOf(key),
   ];
 
-  /// Whether nothing would be sent. What a bulk mode sends is known only once the plans for the chosen remotes are in;
+  /// Whether nothing would be sent. What a bulk mode sends counts only once all plans for the chosen remotes are in;
   /// until then it does not count as empty.
-  bool get empty =>
-      _chosen.isEmpty || !_changeOn && !_rows.any(sent) && (_mode == PushMode.custom || listEquals(_planned, _chosen));
+  bool get empty => _chosen.isEmpty || !_changeOn && !_rows.any(sent) && (_mode == PushMode.custom || !_previews);
 
   /// Whether the current command is not checked yet: a plan or its dry run is still out, or its push runs without one.
   bool get checking => _loading || _result == null && !empty && _checked != _dryRun;
@@ -305,15 +315,23 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
-  /// Whether the sheet takes a choice: ready, and no fix-it runs.
+  /// Whether a remote and a bulk mode can be chosen: the remotes are read, and no push, finished push or fix-it stands.
+  /// They only change the command, so they wait for no dry run.
+  bool get choosable => _reading == null && !_pushing && _result == null && _fixing == null;
+
+  /// Whether a row, the change and Allow take a choice too: all dry runs are in. Only then it is known what jj refuses.
   bool get ready => !_busy;
 
   bool get _busy => phase != PushSheetPhase.ready || _fixing != null;
 
   /// The allowed commit checks a sent row or the ticked change needs: the flags [request] writes.
   Set<PushAllow> get _neededAllows => <PushAllow>{
-    for (final PushRowKey key in _rows)
-      if (sent(key)) ...?rejectionOf(key)?.reasonKinds.map(PushAllow.of).nonNulls,
+    for (final PushRowKey key in <PushRowKey>{
+      ..._rows.where(sent),
+      for (final PushEarlyRow row in earlyRows)
+        if (tickOf(row.key) ?? false) row.key,
+    })
+      ...?rejectionOf(key)?.reasonKinds.map(PushAllow.of).nonNulls,
     if (_changeOn) ...?changeRejection?.reasonKinds.map(PushAllow.of).nonNulls,
   }.intersection(_allow);
 
@@ -415,7 +433,7 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Chooses [remote] in or out; the last chosen remote stays.
   void toggleRemote(String remote) {
-    if (_busy) {
+    if (!choosable) {
       return;
     }
     final bool on = _chosen.contains(remote);
@@ -426,6 +444,7 @@ class PushSheetModel extends ChangeNotifier {
       for (final String name in _remoteNames)
         if (name == remote ? !on : _chosen.contains(name)) name,
     ];
+    _preview();
     _pushError = null;
     unawaited(_replan());
   }
@@ -518,6 +537,14 @@ class PushSheetModel extends ChangeNotifier {
     );
   }
 
+  /// Whether the command sends the early row [key]; null until the mode's dry run has answered. A hand-picked set is the
+  /// user's own answer and waits for none.
+  bool? tickOf(PushRowKey key) => _mode == PushMode.custom
+      ? _rows.contains(key) && _custom.contains(key)
+      : _answered.contains(_mode)
+      ? sent(key)
+      : null;
+
   /// Ticks or unticks [key] by hand: the mode turns custom with what was ticked.
   void toggle(PushRowKey key) {
     if (_busy || (!sent(key) && !tickable(key))) {
@@ -532,7 +559,7 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Chooses a bulk [mode] (or the bare push); the change row unticks, as the modes exclude it.
   void setMode(PushMode mode) {
-    if (_busy || mode == PushMode.custom) {
+    if (!choosable || mode == PushMode.custom) {
       return;
     }
     _mode = mode;
@@ -669,6 +696,7 @@ class PushSheetModel extends ChangeNotifier {
     _result = null;
     _pushError = null;
     final List<String> remotes = _chosen;
+    final PushMode mode = _mode;
     // A load that still reads the remotes would replace a plan for the old ones.
     await (_reading == null ? _replan() : load());
     await _checkRun;
@@ -676,7 +704,7 @@ class PushSheetModel extends ChangeNotifier {
     final bool known = _wentElsewhere || listEquals(remotes, _chosen);
     // Failed dry runs leave no rows, and a tick without its row is not in the command: the rest (the change, say) is
     // not the push that failed.
-    return known && canPush && !checking && _custom.every(_rows.contains);
+    return known && _mode == mode && canPush && !checking && _custom.every(_rows.contains);
   }
 
   /// Done: closes the sheet after a partial push and reports it.
@@ -769,7 +797,9 @@ class PushSheetModel extends ChangeNotifier {
     _remoteNames = names;
     _defaults = defaults;
     if (changed) {
-      _early = const <PushEarlyRow>[];
+      // Lists read before can miss the refs of a new remote.
+      _refs = null;
+      final List<String> before = _chosen;
       // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
       // refusal, as the CLI's bare `jj git push` would.
       _chosen = _defaults.isEmpty || _defaults.any((name) => !_remoteNames.contains(name))
@@ -778,8 +808,28 @@ class PushSheetModel extends ChangeNotifier {
               for (final String name in _remoteNames)
                 if (_defaults.contains(name)) name,
             ];
+      if (_previews || !listEquals(before, _chosen)) {
+        _preview();
+      }
     }
   }
+
+  /// Previews [_chosen] until its plans are in. The rows and the refusal of the remotes before say nothing about it.
+  void _preview() {
+    _previews = true;
+    _planError = null;
+    _listEarly();
+  }
+
+  /// Lists the early rows of [_chosen] from the refs as last read.
+  void _listEarly() => _early = switch (_refs) {
+    null => const <PushEarlyRow>[],
+    (:final List<Bookmark> bookmarks, :final List<Tag> tags) => pushEarlyRows(
+      bookmarks: bookmarks,
+      tags: tags,
+      remotes: _chosen,
+    ),
+  };
 
   /// Leaves the pushing state after [error] with the sheet ready, and plans again when [replan] says that tracking ran
   /// before it or that the push was an early one.
@@ -877,13 +927,14 @@ class PushSheetModel extends ChangeNotifier {
   Future<void> _replan({bool keepFixError = false, ZanshinFfiException? readError}) async {
     final int serial = ++_planSerial;
     _loading = true;
+    _answered.clear();
     if (!keepFixError) {
       _fixError = null;
     }
     _notify();
     // All sent together: the lists first, as the early rows must not wait for a dry run, and no early push comes between
     // two of the dry runs.
-    final Future<void> listed = _readRefs(serial);
+    final Future<void> listed = _readRefs();
     ({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error}) modes = (
       plans: <PushMode, GitPushResult>{},
       error: null,
@@ -891,7 +942,7 @@ class PushSheetModel extends ChangeNotifier {
     ({GitPushResult? plan, ZanshinFfiException? error}) changed = (plan: null, error: null);
     // No chosen remote but the defaults: jj resolves them and refuses when none exists.
     if (_chosen.isNotEmpty || _remotesArg == null) {
-      final Future<({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error})> planning = _planModes();
+      final Future<({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error})> planning = _planModes(serial);
       final Future<({GitPushResult? plan, ZanshinFfiException? error})> change = _planChange();
       modes = await planning;
       changed = await change;
@@ -906,20 +957,22 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
-  /// Reads the bookmarks and the tags for the plan [serial]: the order of the rows, and the early rows while no plan
-  /// came yet. When jj refuses one of the lists there are no early rows and the rows keep the plans' order.
-  Future<void> _readRefs(int serial) async {
+  /// Reads the bookmarks and the tags: the order of the rows, and the early rows while the sheet previews. When jj
+  /// refuses one of the lists there are no early rows and the rows keep the plans' order. A read whose plan was replaced
+  /// counts too: the lists do not depend on the chosen remotes, and jj answers the reads in the order they were sent.
+  Future<void> _readRefs() async {
     final (List<Bookmark>? bookmarks, List<Tag>? tags) = await (
       _listed(_sync.bookmarks()),
       _listed(_sync.tags()),
     ).wait;
-    if (serial != _planSerial || _disposed) {
+    if (_disposed) {
       return;
     }
     final bool refused = bookmarks == null || tags == null;
+    _refs = refused ? null : (bookmarks: bookmarks, tags: tags);
     _order = refused ? const <PushRowKey>[] : pushRowOrder(bookmarks: bookmarks, tags: tags);
-    if (_planned == null) {
-      _early = refused ? const <PushEarlyRow>[] : pushEarlyRows(bookmarks: bookmarks, tags: tags, remotes: _chosen);
+    if (_previews) {
+      _listEarly();
       _notify();
     }
   }
@@ -937,13 +990,13 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
-  /// The dry runs of the four bulk modes for the chosen remotes, or why they could not be read.
-  Future<({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error})> _planModes() async {
+  /// The dry runs of the four bulk modes for the plan [serial] and the chosen remotes, or why they could not be read.
+  Future<({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error})> _planModes(int serial) async {
     final plans = <PushMode, GitPushResult>{};
     final base = PushRequest(remotes: _remotesArg, dryRun: true);
     try {
       final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
-        for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
+        for (final PushMode mode in _modes) _planMode(base.inMode(mode), serial),
       ]);
       for (var i = 0; i < _modes.length; i++) {
         plans[_modes[i]] = results[i];
@@ -956,6 +1009,17 @@ class PushSheetModel extends ChangeNotifier {
       return (plans: plans, error: null);
     }
     return (plans: plans, error: null);
+  }
+
+  /// The [dryRun] of a bulk mode, which ticks the early rows as soon as it answers the plan [serial].
+  Future<GitPushResult> _planMode(PushRequest dryRun, int serial) async {
+    final GitPushResult plan = await _sync.push(dryRun).result;
+    if (_previews && serial == _planSerial && !_disposed) {
+      _plans[dryRun.mode] = plan;
+      _answered.add(dryRun.mode);
+      _notify();
+    }
+    return plan;
   }
 
   /// The change row's dry run, or why it could not be read; neither without a change row.
@@ -991,7 +1055,7 @@ class PushSheetModel extends ChangeNotifier {
     _planError = planError;
     _changePlan = changePlan;
     _changeError = changeError;
-    _planned = _chosen;
+    _previews = false;
     _rows = _inOrder(<PushRowKey>{
       for (final PushMode mode in _modes)
         for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[])
@@ -1210,7 +1274,8 @@ PushTrack _track(PushRowKey key, String remote) {
 
 /// Where the Push sheet is.
 enum PushSheetPhase {
-  /// The remotes are being read, or the plans are out: nothing can be chosen, but Push can run once the remotes are in.
+  /// The remotes are being read, or the plans are out: once the remotes are in, they and the bulk modes can be chosen and
+  /// Push can run; nothing else can be chosen.
   loading,
 
   /// The user chooses.

@@ -55,7 +55,7 @@ export interface PushResult {
   message?: string;
 }
 
-/** Push window (a sheet until sync #35) — a surface for exactly the parameters of jj git push (v0.46.0); the one sequence is tracking an untracked same-name ref first. States: preview (the first dry runs are out: name and commits, the checkbox and the kind empty for 300 ms, then a Skeleton; Push on) · checking (the shown command's dry run is out; Push on) · ready (the default selection) · hand-picked · bulk (tracked / all / deleted; each chip's tooltip says what it picks, then the command) · with tags · several remotes (one line per remote) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · untracked same-name ref (tracked first, or asks: behind / diverged) · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected) · closing. */
+/** Push window (a sheet until sync #35) — a surface for exactly the parameters of jj git push (v0.46.0); the one sequence is tracking an untracked same-name ref first. States: preview (after the opening or another choice of remotes, dry runs are out: name and commits, the checkbox and the kind empty for 300 ms, then a Skeleton; remotes, modes and Push on) · ticks (the shown command's dry run has answered: disabled checkboxes, the kinds wait) · checking (the shown command's dry run is out; Push on) · ready (the default selection) · hand-picked · bulk (tracked / all / deleted; each chip's tooltip says what it picks, then the command) · with tags · several remotes (one line per remote) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · untracked same-name ref (tracked first, or asks: behind / diverged) · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected) · closing. */
 export interface PushDialogProps {
   remotes?: string[];
   /** the remotes `jj git push` uses without --remote: git.push (a name, a list or a pattern, resolved), else the only remote, else origin */
@@ -67,9 +67,10 @@ export interface PushDialogProps {
   onRemote?: (remotes: string[]) => void;
   /** in jj's order: the bookmarks as `jj bookmark list` prints them, then the tags as `jj tag list` does; the rows and the names in the command keep it */
   bookmarks?: PushBookmark[];
-  /** keys ticked (bookmark name, "tag:<name>"); default: the refs with inDefault on a chosen remote */
-  selected?: string[];
-  onSelect?: (keys: string[]) => void;
+  /** keys ticked (bookmark name, "tag:<name>"); null: the refs that `bulk` covers, without it those with inDefault on a chosen remote */
+  selected?: string[] | null;
+  /** null from a bulk chip: the selection then follows `bulk`; without `onBulk` the keys that the chip picks */
+  onSelect?: (keys: string[] | null) => void;
   /** the bulk choice the selection came from → --tracked / --all / --deleted; null = by hand (each --bookmark / --tag) */
   bulk?: "tracked" | "all" | "deleted" | null;
   onBulk?: (bulk: "tracked" | "all" | "deleted" | null) => void;
@@ -82,11 +83,15 @@ export interface PushDialogProps {
   allow?: { emptyDescription?: boolean; private?: boolean; conflicts?: boolean };
   onAllow?: (allow: { emptyDescription?: boolean; private?: boolean; conflicts?: boolean }) => void;
   state?: "ready" | "pushing" | "done";
-  /** the first dry runs have not answered: `bookmarks` are the refs that differ from a chosen remote, from jj's lists. Of a target only `from`,
-   * `to` (null: not there, or conflicted) and kind "none" (the remote has it already) count. A preview — the dry run's rows replace it. Nothing
-   * can be chosen; Push runs the bare command. Also with state "pushing" */
+  /** not all dry runs for the chosen remotes have answered (the window opened, or `remote` changed): `bookmarks` are the refs that differ from a
+   * chosen remote, from jj's lists. Of a target only `from`, `to` (null: not there, or conflicted) and kind "none" (the remote has it already)
+   * count. A preview — the dry run's rows replace it. Remotes and modes can be chosen, rows and the change not; Push runs the shown command: the
+   * mode's, or the set picked by hand. Also with state "pushing" */
   preview?: boolean;
-  /** whether the preview's empty places show a Skeleton; default: 300 ms after the window opened, all at once */
+  /** in the preview: the shown command's dry run has answered, so each early row shows a disabled checkbox, ticked where the command sends the
+   * ref (from `kind`, `tracked`, `inDefault` and the refusals, as in a row). A set picked by hand shows its ticks without it */
+  ticks?: boolean;
+  /** whether the preview's empty places show a Skeleton; default: 300 ms after the preview began (anew for other remotes), all at once */
   skeletons?: boolean;
   /** the dry run of the shown command is out: the footer reads "Checking…" (nothing with state "pushing"); Push stays on */
   checking?: boolean;

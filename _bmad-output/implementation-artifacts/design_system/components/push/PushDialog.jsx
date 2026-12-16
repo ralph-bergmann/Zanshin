@@ -39,6 +39,7 @@ const ZS_UNTRACKED = {
 const zsTracksFirst = (t) => t.untracked === "equal" || t.untracked === "ahead";
 const zsList = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 const zsKey = (b) => (b.type === "tag" ? "tag:" : "") + b.name;
+const zsLabel = (b) => (b.type === "tag" ? "tag " : "") + b.name;
 // a ref's --dry-run result on one remote: its own entry in `remotes`, else the top-level fields (one remote, or the same everywhere)
 const zsAt = (b, r) => (b.remotes ? b.remotes[r] || { kind: "none" } : b);
 const zsSends = (b, r, byDefault) => { const t = zsAt(b, r); return t.kind !== "none" && (!byDefault || !!t.inDefault); };
@@ -65,14 +66,19 @@ function zsRefusal(b, to, allow, byDefault) {
   return { commit, allowable, open, hard, ask, blocked: open.length > 0 || hard.length > 0 || ask.length > 0 };
 }
 const zsBulk = (rows, k, to) => rows.filter((b) => to.some((r) => { const t = zsAt(b, r); return t.kind !== "none" && (k === "deleted" ? t.kind === "delete" : t.kind !== "delete" && (k === "all" || t.tracked)); }));
+// the default remotes need no flag; any other choice names every one
+const zsRemotes = (to, defs) => (to.length === defs.length && to.every((r) => defs.includes(r)) ? [] : to.map((r) => "--remote " + r));
 
 // PushDialog — "Push" opens this window instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.46.0): nothing
 // invented; the one sequence is tracking an untracked same-name ref before the push (sync #35). Since sync #35 a dialog window of the
 // project window (in a Window: 560 × 640 at first, its last size afterwards, resizable to 560 × 360, zoom), not modal; the content never
 // sizes it, the body scrolls. scrim keeps the old sheet for specimens.
-// · preview — until the first dry runs answer: bookmarks and tags that differ from a chosen remote, from what jj lists. THE EARLY ROWS ARE
-//   A PREVIEW, THE DRY RUN'S ROWS COUNT. An early row has its name and its commits; a checkbox, a kind and a refusal only the dry run knows,
-//   so their places stay empty for 300 ms, then show a Skeleton, all at once. Nothing can be chosen yet, but Push runs the shown command.
+// · preview — until all dry runs have answered, after the opening and after another choice of remotes: bookmarks and tags that differ from a
+//   chosen remote, from what jj lists. THE EARLY ROWS ARE A PREVIEW, THE DRY RUN'S ROWS COUNT. An early row has its name and its commits; a
+//   tick, a kind and a refusal only the dry run knows, so their places stay empty for 300 ms, then show a Skeleton, all at once. Remotes and
+//   modes can be chosen, the footer follows, and Push runs the shown command.
+// · ticks — the shown command's dry run has answered, others are out: each early row has a disabled checkbox, ticked where the command sends
+//   the ref. A set picked by hand is the user's own answer and shows its ticks at once. The kinds, the refusals and the choice of rows wait.
 // · checking — the dry run of the shown command is out: the footer says so, and Push stays on (on the console a push needs no dry run).
 // · Row order: as jj lists them, bookmarks (jj bookmark list), then tags (jj tag list). Choosing never moves a row.
 // · Preselection = what `jj git push` alone sends, per remote: tracked bookmarks in remote_bookmarks(remote=<r>)..@ (revsets.git-push)
@@ -92,19 +98,19 @@ const zsBulk = (rows, k, to) => rows.filter((b) => to.some((r) => { const t = zs
 //   rejected (permissions, hooks); jj recorded the push (Undo works); Fetch where a lease failed; Done.
 // · Esc, ⌘W and Cancel cancel, ↩ pushes. As a sheet (scrim) a click on the scrim does nothing.
 export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote = "origin", remote, onRemote, bookmarks = [], selected, onSelect, bulk = null, onBulk,
-  change, onChange, allow = {}, onAllow, state = "ready", preview = false, skeletons, checking = false, error, progress, results = [], onPush, onCancel, onDone, onFetch, onRetry, onFix, closing = false, scrim = false, width }) {
+  change, onChange, allow = {}, onAllow, state = "ready", preview = false, ticks = false, skeletons, checking = false, error, progress, results = [], onPush, onCancel, onDone, onFetch, onRetry, onFix, closing = false, scrim = false, width }) {
   const box = React.useRef(null);
   useSheetFocus(box, '[data-k="push"]');
-  // one wait from the window's opening for all places, so that they fill together
-  const [waited, setWaited] = React.useState(false);
-  React.useEffect(() => { const t = setTimeout(() => setWaited(true), 300); return () => clearTimeout(t); }, []);
-  const filled = skeletons != null ? skeletons : waited;
   const defs = defaultRemotes || [defaultRemote];
   const to = remote || defs;
   const multi = to.length > 1;
+  // one wait for all places of a preview, so that they fill together; a layout effect, so that a new preview never shows the old one's Skeletons
+  const [waited, setWaited] = React.useState(false);
+  React.useLayoutEffect(() => { setWaited(false); const t = setTimeout(() => setWaited(true), 300); return () => clearTimeout(t); }, [preview, to.join(" ")]);
+  const filled = skeletons != null ? skeletons : waited;
   const rows = bookmarks.filter((b) => to.some((r) => zsSends(b, r, false) || zsAt(b, r).inDefault));
   const defKeys = rows.filter((b) => to.some((r) => zsSends(b, r, true))).map(zsKey);
-  const sel = new Set(selected != null ? selected : defKeys);
+  const sel = new Set(selected != null ? selected : bulk ? zsBulk(rows, bulk, to).map(zsKey) : defKeys);
   const chg = change ? zsRefusal({ refused: preview ? undefined : change.refused }, to, allow, false) : null;
   const withChange = !!(change && change.on && !chg.blocked);
   const selDefault = !bulk && !withChange && defKeys.length === sel.size && defKeys.every((k) => sel.has(k));
@@ -115,14 +121,22 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   // the change's one allowable reason: a short "Allow" at the end of its label line, the reason right below it (as a row's kind column)
   const chgInline = !!(chg && chg.commit.length === 1 && chg.allowable.length === 1 && !chg.hard.length && !done);
   const pushSet = rows.filter((b) => sel.has(zsKey(b)) && !ref(b).blocked);
-  // a preview knows no refusal and no choice: the bare command, which jj checks itself when it runs
-  const cmd = preview ? "jj git push" : PushDialog.command({ bookmarks, selected: [...sel], bulk, remotes: to, defaultRemotes: defs, change, allow });
+  // a set picked by hand (@ counts) needs no dry run: the command names it, in the preview too. A mode goes out as it is, and jj checks it when it runs
+  const byHand = withChange || (selected != null && !bulk), mode = preview && !byHand;
+  const cmd = mode ? ["jj git push", ...zsRemotes(to, defs), ...(bulk ? ["--" + bulk] : [])].join(" ")
+    : PushDialog.command({ bookmarks, selected: [...sel], bulk, remotes: to, defaultRemotes: defs, change, allow });
   const warnN = preview ? 0 : pushSet.filter((b) => to.some((r) => (!byDefault || zsAt(b, r).inDefault) && ZS_KIND[zsAt(b, r).kind][1] === "warn")).length;
-  const empty = !preview && !pushSet.length && !withChange;
+  const empty = !mode && !pushSet.length && !withChange;
   const res = (b, r) => results.find((x) => x.ref === zsKey(b) && x.remote === r);
   const okN = results.filter((x) => x.status === "pushed").length, leases = [...new Set(results.filter((x) => x.status === "lease").map((x) => x.remote))];
   const toggle = (k) => { const n = new Set(sel); n.has(k) ? n.delete(k) : n.add(k); onSelect && onSelect([...n]); onBulk && onBulk(null); };
-  const pickBulk = (k) => { onSelect && onSelect(k === "default" ? defKeys : zsBulk(rows, k, to).map(zsKey)); onBulk && onBulk(k === "default" ? null : k); };
+  // without `selected` the selection follows the mode: early rows do not say what it sends, and the choice must stay when the rows come. An
+  // owner that keeps no mode gets the keys. @ goes off, as no mode takes it
+  const pickBulk = (k) => {
+    change && change.on && onChange && onChange({ ...change, on: false });
+    onSelect && onSelect(onBulk || k === "default" ? null : zsBulk(rows, k, to).map(zsKey));
+    onBulk && onBulk(k === "default" ? null : k);
+  };
   const close = done ? onDone || onCancel : onCancel;
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); !busy && close && close(); }
@@ -167,13 +181,13 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
     return <span className={"zs-push-kind" + (k[1] ? " is-" + k[1] : "")}>{k[1] === "warn" && <Icon name="conflict" size="sm"/>}{k[0]}</span>;
   };
   const move = (t) => <span className="zs-push-move">{t.from ? zsCid(t.from) : <span className="zs-push-none">—</span>}<span className="zs-push-arrow">→</span>{t.to ? zsCid(t.to) : <span className="zs-push-none">{t.kind === "none" ? "—" : "deleted"}</span>}</span>;
-  // an early row: the name and the commits; the places of the checkbox and the kind claim nothing. Where a remote already has the ref,
-  // its line keeps its height, without commits or a place to fill
+  // an early row: the name and the commits; the places of the checkbox and the kind claim nothing until a dry run fills them. Where a remote
+  // already has the ref, its line keeps its height, without commits or a place to fill
   const earlyMove = (t) => (t.kind === "none" ? <span></span> : <span className="zs-push-move">{t.from && zsCid(t.from)}{t.to && <><span className="zs-push-arrow">→</span>{zsCid(t.to)}</>}</span>);
   const earlyKind = (t) => <span className="zs-push-place is-kind">{filled && t.kind !== "none" && <Skeleton/>}</span>;
   const earlyRow = (b) => (
     <div key={zsKey(b)} className={"zs-push-row is-preview" + (multi ? " is-multi" : "")}>
-      <span className="zs-push-place is-check">{filled && <Skeleton height={15} radius={4.5}/>}</span>
+      {ticks || byHand ? <Checkbox checked={pushSet.includes(b)} disabled label={zsLabel(b)}/> : <span className="zs-push-place is-check">{filled && <Skeleton height={15} radius={4.5}/>}</span>}
       <span className="zs-push-what"><span className="zs-push-l1"><span className="zs-push-name">{b.name}</span>{b.type === "tag" && <span className="zs-push-type" title="--tag">tag</span>}</span></span>
       {multi ? (
         <span className="zs-push-dests">{to.map((r) => <span key={r} className="zs-push-dest"><span className="zs-push-remote">{r}</span>{earlyMove(zsAt(b, r))}{earlyKind(zsAt(b, r))}</span>)}</span>
@@ -196,7 +210,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
         <h2 className="zs-push-title">Push</h2>
         <div className="zs-push-to" role="group" aria-label="To remote"><span>to</span>
           {remotes.map((r) => <Tooltip key={r} label={defs.includes(r) ? "The remote jj git push uses by itself (git.push)." : "Pushes to " + r + "."} cmd={defs.includes(r) ? undefined : "--remote " + r}>
-            <Chip kind="toggle" size="sm" mono on={to.includes(r)} disabled={fixed}
+            <Chip kind="toggle" size="sm" mono on={to.includes(r)} disabled={busy || done}
               onChange={() => { const n = to.includes(r) ? to.filter((x) => x !== r) : [...to, r]; if (n.length) onRemote && onRemote(n); }}>{r}</Chip></Tooltip>)}
         </div>
       </div>
@@ -218,7 +232,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
           <div className="zs-push-sec-hd"><span>{hasTags ? "Bookmarks and tags" : "Bookmarks"}</span>
             {!done && <span className="zs-push-bulk">
               {bulks.map(([k, l, t, c]) => (
-                <Tooltip key={k} label={t} cmd={c}><button type="button" className={"zs-push-bk" + ((k === "default" ? selDefault : bulk === k) ? " is-on" : "")} disabled={preview} onClick={() => pickBulk(k)}>{l}</button></Tooltip>
+                <Tooltip key={k} label={t} cmd={c}><button type="button" className={"zs-push-bk" + ((k === "default" ? selDefault : bulk === k) ? " is-on" : "")} disabled={busy} onClick={() => pickBulk(k)}>{l}</button></Tooltip>
               ))}
             </span>}
           </div>
@@ -230,7 +244,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
                 const chipInline = !multi && rf.commit.length === 1 && rf.allowable.length === 1 && !rf.hard.length && !done;
                 return (
                   <div key={key} className={"zs-push-row" + (on ? " is-sel" : "") + (blocked ? " is-refused" : "") + (multi ? " is-multi" : "")} onClick={() => !blocked && !done && !busy && toggle(key)}>
-                    <Checkbox checked={on} disabled={blocked || done || busy} label={(b.type === "tag" ? "tag " : "") + b.name} onChange={() => toggle(key)} onClick={(e) => e.stopPropagation()}/>
+                    <Checkbox checked={on} disabled={blocked || done || busy} label={zsLabel(b)} onChange={() => toggle(key)} onClick={(e) => e.stopPropagation()}/>
                     <span className="zs-push-what">
                       <span className="zs-push-l1"><span className="zs-push-name">{b.name}</span>{b.type === "tag" && <span className="zs-push-type" title="--tag">tag</span>}</span>
                       {why(b, rf, b.refusedAt || (zsAt(b, to[0]).to || ""), chipInline)}
@@ -253,7 +267,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
                 <span className="zs-push-sub is-refused">{chg.blocked ? "Refused — " : "Allowed — "}{zsCid(change.refusedAt || change)} {chg.commit.map((x) => (ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text())).join(" and ")}{!chg.blocked && <> · pushed with <code>{chg.commit.map((x) => ZS_ALLOW[x][1]).join(" ")}</code></>}</span>
                 {chg.allowable.length > (chgInline ? 1 : 0) && !chg.hard.length && <span className="zs-push-allow">{chg.allowable.map((id) => allowChip(id))}</span>}
               </> : null}
-              <input className="zs-field zs-field--sm is-mono zs-push-change-in" value={preview ? "" : change.name != null ? change.name : change.generated} disabled={!withChange || fixed} spellCheck="false" aria-label="Bookmark name"
+              <input className="zs-field zs-field--sm is-mono zs-push-change-in" value={preview && !withChange ? "" : change.name != null ? change.name : change.generated} disabled={!withChange || fixed} spellCheck="false" aria-label="Bookmark name"
                 onChange={(e) => onChange && onChange({ ...change, name: e.target.value })}/>
               <span className="zs-push-sub">{(change.name == null || change.name === change.generated) ? <>The name jj generates (<code>templates.git_push_bookmark</code>) — type your own to name it.</> : <>Your name — pushed with <code>--named</code>.</>}</span>
             </div>
@@ -291,7 +305,7 @@ PushDialog.command = ({ bookmarks = [], selected = [], bulk = null, remotes, def
   const blocked = (b, byDefault) => zsRefusal(b, to, allow, byDefault).blocked;
   const withChange = !!(change && change.on && !zsRefusal({ refused: change.refused }, to, allow, false).blocked);
   const p = ["jj git push"];
-  if (!(to.length === defs.length && to.every((r) => defs.includes(r)))) to.forEach((r) => p.push("--remote " + r));
+  p.push(...zsRemotes(to, defs));
   const isDefault = !bulk && !withChange && def.length === sel.size && def.every((b) => sel.has(zsKey(b)));
   if (isDefault && def.length && !def.some((b) => blocked(b, true))) return p.join(" ");
   const send = rows.filter((b) => sel.has(zsKey(b)) && !blocked(b, false));

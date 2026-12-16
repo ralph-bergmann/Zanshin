@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"3a1e22c1a7d2","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"f72f2f4c6b70","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"a11ae6c0727a","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"26a6d423f51c","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"07d4cb4d52f6","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"cdca98a242d7","ui_kits/desktop/chrome.jsx":"c1b0d038b73f","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"927fde5ac685","ui_kits/desktop/graph.jsx":"94bc8cacee45","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"6d98d85f6c21","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"32ffbd22948b"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"3a1e22c1a7d2","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"f72f2f4c6b70","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"a11ae6c0727a","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"3d8e69a6f775","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"07d4cb4d52f6","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"dd4a66bdc9fa","ui_kits/desktop/chrome.jsx":"c1b0d038b73f","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"927fde5ac685","ui_kits/desktop/graph.jsx":"94bc8cacee45","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"6d98d85f6c21","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"32ffbd22948b"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -6358,6 +6358,7 @@ const ZS_UNTRACKED = {
 const zsTracksFirst = t => t.untracked === "equal" || t.untracked === "ahead";
 const zsList = x => x == null ? [] : Array.isArray(x) ? x : [x];
 const zsKey = b => (b.type === "tag" ? "tag:" : "") + b.name;
+const zsLabel = b => (b.type === "tag" ? "tag " : "") + b.name;
 // a ref's --dry-run result on one remote: its own entry in `remotes`, else the top-level fields (one remote, or the same everywhere)
 const zsAt = (b, r) => b.remotes ? b.remotes[r] || {
   kind: "none"
@@ -6414,14 +6415,19 @@ const zsBulk = (rows, k, to) => rows.filter(b => to.some(r => {
   const t = zsAt(b, r);
   return t.kind !== "none" && (k === "deleted" ? t.kind === "delete" : t.kind !== "delete" && (k === "all" || t.tracked));
 }));
+// the default remotes need no flag; any other choice names every one
+const zsRemotes = (to, defs) => to.length === defs.length && to.every(r => defs.includes(r)) ? [] : to.map(r => "--remote " + r);
 
 // PushDialog — "Push" opens this window instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.46.0): nothing
 // invented; the one sequence is tracking an untracked same-name ref before the push (sync #35). Since sync #35 a dialog window of the
 // project window (in a Window: 560 × 640 at first, its last size afterwards, resizable to 560 × 360, zoom), not modal; the content never
 // sizes it, the body scrolls. scrim keeps the old sheet for specimens.
-// · preview — until the first dry runs answer: bookmarks and tags that differ from a chosen remote, from what jj lists. THE EARLY ROWS ARE
-//   A PREVIEW, THE DRY RUN'S ROWS COUNT. An early row has its name and its commits; a checkbox, a kind and a refusal only the dry run knows,
-//   so their places stay empty for 300 ms, then show a Skeleton, all at once. Nothing can be chosen yet, but Push runs the shown command.
+// · preview — until all dry runs have answered, after the opening and after another choice of remotes: bookmarks and tags that differ from a
+//   chosen remote, from what jj lists. THE EARLY ROWS ARE A PREVIEW, THE DRY RUN'S ROWS COUNT. An early row has its name and its commits; a
+//   tick, a kind and a refusal only the dry run knows, so their places stay empty for 300 ms, then show a Skeleton, all at once. Remotes and
+//   modes can be chosen, the footer follows, and Push runs the shown command.
+// · ticks — the shown command's dry run has answered, others are out: each early row has a disabled checkbox, ticked where the command sends
+//   the ref. A set picked by hand is the user's own answer and shows its ticks at once. The kinds, the refusals and the choice of rows wait.
 // · checking — the dry run of the shown command is out: the footer says so, and Push stays on (on the console a push needs no dry run).
 // · Row order: as jj lists them, bookmarks (jj bookmark list), then tags (jj tag list). Choosing never moves a row.
 // · Preselection = what `jj git push` alone sends, per remote: tracked bookmarks in remote_bookmarks(remote=<r>)..@ (revsets.git-push)
@@ -6457,6 +6463,7 @@ function PushDialog({
   onAllow,
   state = "ready",
   preview = false,
+  ticks = false,
   skeletons,
   checking = false,
   error,
@@ -6474,19 +6481,20 @@ function PushDialog({
 }) {
   const box = React.useRef(null);
   __ds_scope.useSheetFocus(box, '[data-k="push"]');
-  // one wait from the window's opening for all places, so that they fill together
-  const [waited, setWaited] = React.useState(false);
-  React.useEffect(() => {
-    const t = setTimeout(() => setWaited(true), 300);
-    return () => clearTimeout(t);
-  }, []);
-  const filled = skeletons != null ? skeletons : waited;
   const defs = defaultRemotes || [defaultRemote];
   const to = remote || defs;
   const multi = to.length > 1;
+  // one wait for all places of a preview, so that they fill together; a layout effect, so that a new preview never shows the old one's Skeletons
+  const [waited, setWaited] = React.useState(false);
+  React.useLayoutEffect(() => {
+    setWaited(false);
+    const t = setTimeout(() => setWaited(true), 300);
+    return () => clearTimeout(t);
+  }, [preview, to.join(" ")]);
+  const filled = skeletons != null ? skeletons : waited;
   const rows = bookmarks.filter(b => to.some(r => zsSends(b, r, false) || zsAt(b, r).inDefault));
   const defKeys = rows.filter(b => to.some(r => zsSends(b, r, true))).map(zsKey);
-  const sel = new Set(selected != null ? selected : defKeys);
+  const sel = new Set(selected != null ? selected : bulk ? zsBulk(rows, bulk, to).map(zsKey) : defKeys);
   const chg = change ? zsRefusal({
     refused: preview ? undefined : change.refused
   }, to, allow, false) : null;
@@ -6501,8 +6509,10 @@ function PushDialog({
   // the change's one allowable reason: a short "Allow" at the end of its label line, the reason right below it (as a row's kind column)
   const chgInline = !!(chg && chg.commit.length === 1 && chg.allowable.length === 1 && !chg.hard.length && !done);
   const pushSet = rows.filter(b => sel.has(zsKey(b)) && !ref(b).blocked);
-  // a preview knows no refusal and no choice: the bare command, which jj checks itself when it runs
-  const cmd = preview ? "jj git push" : PushDialog.command({
+  // a set picked by hand (@ counts) needs no dry run: the command names it, in the preview too. A mode goes out as it is, and jj checks it when it runs
+  const byHand = withChange || selected != null && !bulk,
+    mode = preview && !byHand;
+  const cmd = mode ? ["jj git push", ...zsRemotes(to, defs), ...(bulk ? ["--" + bulk] : [])].join(" ") : PushDialog.command({
     bookmarks,
     selected: [...sel],
     bulk,
@@ -6512,7 +6522,7 @@ function PushDialog({
     allow
   });
   const warnN = preview ? 0 : pushSet.filter(b => to.some(r => (!byDefault || zsAt(b, r).inDefault) && ZS_KIND[zsAt(b, r).kind][1] === "warn")).length;
-  const empty = !preview && !pushSet.length && !withChange;
+  const empty = !mode && !pushSet.length && !withChange;
   const res = (b, r) => results.find(x => x.ref === zsKey(b) && x.remote === r);
   const okN = results.filter(x => x.status === "pushed").length,
     leases = [...new Set(results.filter(x => x.status === "lease").map(x => x.remote))];
@@ -6522,8 +6532,14 @@ function PushDialog({
     onSelect && onSelect([...n]);
     onBulk && onBulk(null);
   };
+  // without `selected` the selection follows the mode: early rows do not say what it sends, and the choice must stay when the rows come. An
+  // owner that keeps no mode gets the keys. @ goes off, as no mode takes it
   const pickBulk = k => {
-    onSelect && onSelect(k === "default" ? defKeys : zsBulk(rows, k, to).map(zsKey));
+    change && change.on && onChange && onChange({
+      ...change,
+      on: false
+    });
+    onSelect && onSelect(onBulk || k === "default" ? null : zsBulk(rows, k, to).map(zsKey));
     onBulk && onBulk(k === "default" ? null : k);
   };
   const close = done ? onDone || onCancel : onCancel;
@@ -6685,8 +6701,8 @@ function PushDialog({
   }, "\u2192"), t.to ? zsCid(t.to) : /*#__PURE__*/React.createElement("span", {
     className: "zs-push-none"
   }, t.kind === "none" ? "—" : "deleted"));
-  // an early row: the name and the commits; the places of the checkbox and the kind claim nothing. Where a remote already has the ref,
-  // its line keeps its height, without commits or a place to fill
+  // an early row: the name and the commits; the places of the checkbox and the kind claim nothing until a dry run fills them. Where a remote
+  // already has the ref, its line keeps its height, without commits or a place to fill
   const earlyMove = t => t.kind === "none" ? /*#__PURE__*/React.createElement("span", null) : /*#__PURE__*/React.createElement("span", {
     className: "zs-push-move"
   }, t.from && zsCid(t.from), t.to && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", {
@@ -6698,7 +6714,11 @@ function PushDialog({
   const earlyRow = b => /*#__PURE__*/React.createElement("div", {
     key: zsKey(b),
     className: "zs-push-row is-preview" + (multi ? " is-multi" : "")
-  }, /*#__PURE__*/React.createElement("span", {
+  }, ticks || byHand ? /*#__PURE__*/React.createElement(__ds_scope.Checkbox, {
+    checked: pushSet.includes(b),
+    disabled: true,
+    label: zsLabel(b)
+  }) : /*#__PURE__*/React.createElement("span", {
     className: "zs-push-place is-check"
   }, filled && /*#__PURE__*/React.createElement(__ds_scope.Skeleton, {
     height: 15,
@@ -6753,7 +6773,7 @@ function PushDialog({
     size: "sm",
     mono: true,
     on: to.includes(r),
-    disabled: fixed,
+    disabled: busy || done,
     onChange: () => {
       const n = to.includes(r) ? to.filter(x => x !== r) : [...to, r];
       if (n.length) onRemote && onRemote(n);
@@ -6805,7 +6825,7 @@ function PushDialog({
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "zs-push-bk" + ((k === "default" ? selDefault : bulk === k) ? " is-on" : ""),
-    disabled: preview,
+    disabled: busy,
     onClick: () => pickBulk(k)
   }, l))))), rows.length ? /*#__PURE__*/React.createElement("div", {
     className: "zs-push-list",
@@ -6825,7 +6845,7 @@ function PushDialog({
     }, /*#__PURE__*/React.createElement(__ds_scope.Checkbox, {
       checked: on,
       disabled: blocked || done || busy,
-      label: (b.type === "tag" ? "tag " : "") + b.name,
+      label: zsLabel(b),
       onChange: () => toggle(key),
       onClick: e => e.stopPropagation()
     }), /*#__PURE__*/React.createElement("span", {
@@ -6868,7 +6888,7 @@ function PushDialog({
     className: "zs-push-allow"
   }, chg.allowable.map(id => allowChip(id)))) : null, /*#__PURE__*/React.createElement("input", {
     className: "zs-field zs-field--sm is-mono zs-push-change-in",
-    value: preview ? "" : change.name != null ? change.name : change.generated,
+    value: preview && !withChange ? "" : change.name != null ? change.name : change.generated,
     disabled: !withChange || fixed,
     spellCheck: "false",
     "aria-label": "Bookmark name",
@@ -6950,7 +6970,7 @@ PushDialog.command = ({
     refused: change.refused
   }, to, allow, false).blocked);
   const p = ["jj git push"];
-  if (!(to.length === defs.length && to.every(r => defs.includes(r)))) to.forEach(r => p.push("--remote " + r));
+  p.push(...zsRemotes(to, defs));
   const isDefault = !bulk && !withChange && def.length === sel.size && def.every(b => sel.has(zsKey(b)));
   if (isDefault && def.length && !def.some(b => blocked(b, true))) return p.join(" ");
   const send = rows.filter(b => sel.has(zsKey(b)) && !blocked(b, false));
@@ -9215,7 +9235,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       });
     };
     // Push… — the window shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind, in the order of
-    // jj bookmark list. It opens with the early rows; its dry runs answer after 700 ms, so that both the empty places and the Skeleton show
+    // jj bookmark list. It opens with the early rows, and another choice of remotes starts them again. The bare dry run answers after 700 ms, so that
+    // both the empty places and the Skeleton show before its ticks; the others answer 700 ms later, and the rows come
     const pushRows = () => repo.changes.flatMap(c => c.bookmarks.map(b => {
       const kind = {
         ahead: "forward",
@@ -9235,19 +9256,27 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         refusedAt: window.zkCid(c)
       };
     })).sort((a, b) => a.name < b.name ? -1 : 1);
-    const pushChecks = !!(push && push.preview);
+    const pushTo = push && push.remote;
     React.useEffect(() => {
-      if (!pushChecks) return;
-      const t = setTimeout(() => setPush(p => p && {
+      if (!pushTo) return;
+      const later = (ms, answer) => setTimeout(() => setPush(p => p && {
         ...p,
+        ...answer
+      }), ms);
+      const t = [later(700, {
+        bareIn: true
+      }), later(1400, {
         preview: false
-      }), 700);
-      return () => clearTimeout(t);
-    }, [pushChecks]);
+      })];
+      return () => t.forEach(clearTimeout);
+    }, [pushTo]);
+    // what the push sends: the set picked by hand, else what the mode covers
+    const pushSends = (p, r) => p.selected ? p.selected.includes(r.name) : !p.bulk ? r.inDefault : p.bulk === "deleted" ? r.kind === "delete" : r.kind !== "none" && r.kind !== "delete" && (p.bulk === "all" || r.tracked);
     const openPush = () => {
       setKey("push");
       setPush({
         preview: true,
+        bareIn: false,
         rows: pushRows(),
         remote: ["origin"],
         selected: null,
@@ -9285,7 +9314,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       setKey("project");
       setPush(p => {
         if (!p) return p;
-        const names = new Set(p.selected || p.rows.filter(r => r.inDefault).map(r => r.name));
+        const names = new Set(p.rows.filter(r => pushSends(p, r)).map(r => r.name));
         const n = names.size + (p.change.on ? 1 : 0);
         const changes = repo.changes.map(c => ({
           ...c,
@@ -9875,11 +9904,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       remotes: ["origin", "upstream"],
       defaultRemotes: ["origin"],
       preview: push.preview,
+      ticks: push.bareIn && !push.bulk,
       bookmarks: push.rows,
       remote: push.remote,
       onRemote: r => setPush({
         ...push,
-        remote: r
+        remote: r,
+        preview: true,
+        bareIn: false
       }),
       selected: push.selected,
       onSelect: s => setPush(p => ({

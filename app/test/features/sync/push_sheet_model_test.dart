@@ -1071,6 +1071,22 @@ void main() {
       expect((model.empty, model.canPush), (true, false));
     });
 
+    test("a refusal of the mode's dry run alone gives no tick; its text shows once all dry runs are in", () async {
+      const bare = 'jj git push --dry-run';
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await opening(
+        configure: (sync) => sync
+          ..pushAnswer = ((request) => request.mode == PushMode.bare
+              ? throw const ZanshinFfiException('jj.invalid_input', 'bad revset')
+              : _plans(request))
+          ..dryRunGates[bare] = (Completer<void>()..complete()),
+      );
+      expect(sync.log, contains(bare));
+      expect(model.earlyRows.map((row) => model.tickOf(row.key)).toSet(), <bool?>{null});
+      expect((model.planError, model.canPush), (null, true));
+      await _answer(sync);
+      expect((model.planError?.context, model.canPush), ('bad revset', false));
+    });
+
     test('Push sends the shown command at once; the dry runs that answer while it runs stop nothing', () async {
       final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await opening();
       expect((model.canPush, model.ready, model.empty), (true, false, false));
@@ -1194,6 +1210,220 @@ void main() {
         ..toggle(_v1);
       expect((model.empty, model.canPush), (true, false));
     });
+
+    test('a mode has its ticks once its own dry run answered; back to the bare push they are there at once', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await opening(
+        configure: (sync) => sync.dryRunGates['jj git push --dry-run'] = Completer<void>()..complete(),
+      );
+      List<bool?> ticks() => <bool?>[for (final PushEarlyRow row in model.earlyRows) model.tickOf(row.key)];
+      expect(ticks(), <bool?>[false, false, true, true], reason: 'wip is skipped for its commit check');
+      model.setMode(PushMode.all);
+      expect(model.command, 'jj git push --all');
+      expect(ticks(), <bool?>[null, null, null, null]);
+      model.setMode(PushMode.bare);
+      expect(ticks(), <bool?>[false, false, true, true]);
+
+      model.setMode(PushMode.all);
+      sync.dryRunGates['jj git push --deleted --dry-run'] = Completer<void>();
+      await _answer(sync);
+      expect(model.phase, PushSheetPhase.loading, reason: 'two dry runs are still out');
+      expect(ticks(), <bool?>[false, false, true, false], reason: 'All leaves the tag out');
+      sync.dryRunGates.values.last.complete();
+      await pumpEventQueue();
+      expect((model.phase, model.earlyRows.length, model.rows.length), (PushSheetPhase.ready, 0, 4));
+    });
+
+    for (final (String what, PushAnswer old) in <(String, PushAnswer)>[
+      ('answers', _plans),
+      ('is refused', (_) => throw const ZanshinFfiException('jj.invalid_input', 'no such remote')),
+    ]) {
+      test('a dry run for the remotes chosen before that $what late changes nothing', () async {
+        const both = 'jj git push --remote origin --remote upstream --dry-run';
+        final (PushSheetModel model, FakeRemoteSync sync, _) = await opening(
+          configure: (sync) => sync
+            ..names = <String>['origin', 'upstream']
+            ..pushAnswer = ((request) => request.remotes == null ? old(request) : _plans(request))
+            ..dryRunGates[both] = Completer<void>(),
+        );
+        model.toggleRemote('upstream');
+        expect(model.command, 'jj git push --remote origin --remote upstream');
+        await _answer(sync);
+        expect(model.phase, PushSheetPhase.loading);
+        expect((model.rows.length, model.planError), (0, null));
+        expect(model.earlyRows, isNotEmpty);
+        expect(model.earlyRows.where((row) => model.tickOf(row.key) != null), isEmpty);
+
+        sync.dryRunGates[both]!.complete();
+        await pumpEventQueue();
+        expect((model.phase, model.planError), (PushSheetPhase.ready, null));
+        expect(model.refOn(_main, 'upstream'), isNotNull);
+      });
+    }
+
+    test('a ticked early row whose commit check is allowed puts its flag into the command that Push sends', () async {
+      const PushRowKey fresh = (kind: PushRefKind.bookmark, name: 'fresh');
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..bookmarkRows = <Bookmark>[
+            localRow('main', 'new', synced: false),
+            remoteRow('main', 'origin', 'old', synced: false),
+            remoteRow('main', 'upstream', 'old', synced: false),
+            localRow('fresh', 'new'),
+            remoteRow('fresh', 'origin', 'new'),
+          ]
+          ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            for (final String remote in request.remotes ?? const <String>['origin'])
+              remote: <PushRef>[
+                pushRef('main'),
+                if (remote == 'upstream')
+                  pushRef(
+                    'fresh',
+                    path: request.allowEmptyDescription ? PushPath.push : PushPath.skip,
+                    rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription]),
+                  ),
+              ],
+          }),
+      );
+      model.setAllow(PushAllow.emptyDescription, true);
+      await pumpEventQueue();
+      expect(model.command, 'jj git push');
+      expect(model.rows, <PushRowKey>[_main]);
+
+      sync
+        ..dryRunGate = Completer<void>()
+        ..dryRunGates['jj git push --remote origin --remote upstream --dry-run'] = (Completer<void>()..complete());
+      model.toggleRemote('upstream');
+      expect(model.command, 'jj git push --remote origin --remote upstream');
+      await pumpEventQueue();
+      const command = 'jj git push --remote origin --remote upstream --allow-empty-description';
+      expect((model.phase, model.tickOf(fresh), model.command), (PushSheetPhase.loading, true, command));
+      unawaited(model.push());
+      await _answer(sync);
+      expect(sync.pushes, <String>[command]);
+    });
+
+    test('a remote chosen before the first read of the refs answers: its early rows come with that read', () async {
+      final bookmarks = Completer<void>();
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await opening(
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..bookmarksGate = bookmarks,
+      );
+      model
+        ..toggleRemote('upstream')
+        ..toggleRemote('origin');
+      expect(model.chosen, <String>['upstream']);
+      expect(model.earlyRows, isEmpty);
+
+      sync.bookmarksGate = null;
+      bookmarks.complete();
+      await pumpEventQueue();
+      expect(model.phase, PushSheetPhase.loading);
+      expect(model.earlyRows, hasLength(5));
+      expect(model.earlyRows.expand((row) => row.lines.keys).toSet(), <String>{'upstream'});
+      await _answer(sync);
+    });
+
+    test('a load that brings another default remote lists its early rows, and no row of the remotes before', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => _refs(sync).names = <String>['origin', 'upstream'],
+      );
+      expect((model.rows.length, model.earlyRows.length), (4, 0));
+      sync
+        ..pushRemoteNames = <String>['upstream']
+        ..dryRunGate = Completer<void>();
+      unawaited(model.reloadRemotes());
+      await pumpEventQueue();
+      expect(model.chosen, <String>['upstream']);
+      expect(model.rows, isEmpty);
+      expect(model.earlyRows.expand((row) => row.lines.keys).toSet(), <String>{'upstream'});
+      await _answer(sync);
+      expect((model.rows.length, model.earlyRows.length), (4, 0));
+    });
+
+    test('a load that brings a remote nobody chose keeps the rows while its dry runs are out', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(configure: _refs);
+      sync
+        ..names = <String>['origin', 'fork']
+        ..dryRunGate = Completer<void>();
+      unawaited(model.reloadRemotes());
+      await pumpEventQueue();
+      expect(model.remoteNames, <String>['origin', 'fork']);
+      expect(model.chosen, <String>['origin']);
+      expect((model.phase, model.rows.length, model.earlyRows.length), (PushSheetPhase.loading, 4, 0));
+      await _answer(sync);
+    });
+
+    test('a load that brings a new default remote lists its early rows from the refs read after it', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(configure: _refs);
+      final bookmarks = Completer<void>();
+      _refs(sync)
+        ..names = <String>['origin', 'upstream']
+        ..pushRemoteNames = <String>['upstream']
+        ..bookmarkRows = <Bookmark>[...sync.bookmarkRows, remoteRow('main', 'upstream', 'new')]
+        ..bookmarksGate = bookmarks
+        ..dryRunGate = Completer<void>();
+      unawaited(model.reloadRemotes());
+      await pumpEventQueue();
+      expect(model.chosen, <String>['upstream']);
+      expect(model.earlyRows, isEmpty, reason: 'the refs read before do not know that upstream has main');
+
+      sync.bookmarksGate = null;
+      bookmarks.complete();
+      await pumpEventQueue();
+      expect(model.earlyRows, hasLength(4));
+      expect(model.earlyRows.map((row) => row.key), isNot(contains(_main)));
+      await _answer(sync);
+    });
+
+    test(
+      'a re-plan for the same remotes keeps the rows; a mode chosen in it ticks them as its last plan does',
+      () async {
+        final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(configure: _refs);
+        sync.dryRunGate = Completer<void>();
+        unawaited(model.replan());
+        await pumpEventQueue();
+        expect((model.phase, model.earlyRows.length, model.rows.length), (PushSheetPhase.loading, 0, 4));
+        model.setMode(PushMode.all);
+        expect(model.command, 'jj git push --all');
+        expect(model.rows.where(model.sent), <PushRowKey>[_main, _feature]);
+        await _answer(sync);
+        expect(sync.log.last, 'jj git push --all --dry-run', reason: 'the chosen mode is checked');
+      },
+    );
+
+    test('a change of the remotes takes the refusal of the dry runs for the remotes before away', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => _refs(sync)
+          ..names = <String>['origin', 'upstream']
+          ..pushAnswer = (_) => throw const ZanshinFfiException('jj.invalid_input', 'no such remote'),
+      );
+      expect((model.planError?.context, model.canPush), ('no such remote', false));
+      sync.dryRunGate = Completer<void>();
+      model.toggleRemote('upstream');
+      expect((model.planError, model.earlyRows.length, model.canPush), (null, 5, true));
+      await _answer(sync);
+      expect((model.planError?.context, model.earlyRows.length), ('no such remote', 0));
+    });
+
+    test('neither a remote nor a mode can be chosen while the remotes are read', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync.names = <String>['origin', 'upstream'],
+      );
+      final Completer<void> names = sync.namesGate = Completer<void>();
+      final Future<void> load = model.load();
+      await pumpEventQueue();
+      expect(model.choosable, isFalse);
+      model
+        ..toggleRemote('upstream')
+        ..setMode(PushMode.all);
+      expect(model.command, 'jj git push');
+      sync.namesGate = null;
+      names.complete();
+      await load;
+      expect(model.choosable, isTrue);
+    });
   });
 
   test('another choice leaves Push on while its dry run is out, and Push sends the new command', () async {
@@ -1255,6 +1485,21 @@ void main() {
     expect(await again, isFalse);
     expect((model.checking, model.canPush), (true, true), reason: 'the user can still press Push');
     await _answer(sync);
+  });
+
+  test('replanFailed answers false when the mode changed while it planned again', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    sync.pushAnswer = (request) =>
+        request.dryRun ? _plans(request) : throw const ZanshinFfiException('jj.git_push_failed', 'hung up');
+    await model.push();
+    sync.dryRunGate = Completer<void>();
+    final Future<bool> again = model.replanFailed();
+    await pumpEventQueue();
+    model.setMode(PushMode.all);
+    expect(model.command, 'jj git push --all');
+    await _answer(sync);
+    expect(await again, isFalse);
+    expect((model.checking, model.canPush), (false, true), reason: 'the user can press Push for All');
   });
 
   test(

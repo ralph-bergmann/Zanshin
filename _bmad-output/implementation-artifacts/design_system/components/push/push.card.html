@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1800x3550" name="Push dialog — Night" subtitle="jj git push in a window of its own (sync #35): just opened, with the early rows as a preview, the default with tags, by hand, bulk, two remotes, tracking without a Track step (new · tracked first · behind · diverged), refusals with and without Allow (also on @), partial success, nothing to push, pushing, errors" -->
+<!-- @dsCard group="Components" viewport="1800x3550" name="Push dialog — Night" subtitle="jj git push in a window of its own (sync #35): just opened, with the early rows as a preview, then with the first dry run's ticks, the default with tags, by hand, bulk, two remotes, tracking without a Track step (new · tracked first · behind · diverged), refusals with and without Allow (also on @), partial success, nothing to push, pushing, errors" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -68,8 +68,10 @@
       <div className="grid">
         <div className="cell"><span className="cap"><b>Just opened</b>, at its first size 560 × 640 · the dry runs are out: the early rows are a preview, the dry run’s rows count · for 300 ms the places of the checkbox and the kind are empty · Push runs jj git push at once</span>
           {P({ bookmarks: [B.docs, B.swipe, B.review, B.tag], change, preview: true, skeletons: false }, 640)}</div>
-        <div className="cell"><span className="cap"><b>After 300 ms</b> · the Skeleton in every place at once, no row moves · two remotes: upstream already has docs/… · nothing can be chosen yet</span>
-          {P({ bookmarks: [M.docs, M.swipe, M.main, M.tag], defaultRemotes: ["origin", "upstream"], change, preview: true, skeletons: true }, 640)}</div>
+        <div className="cell"><span className="cap"><b>After 300 ms</b> · the Skeleton in every place at once, no row moves · two remotes: upstream already has docs/… · remotes and modes can be chosen, the footer follows at once</span>
+          {P({ bookmarks: [M.docs, M.swipe, M.main, B.review, M.tag], defaultRemotes: ["origin", "upstream"], change, preview: true, skeletons: true }, 640)}</div>
+        <div className="cell"><span className="cap"><b>The first dry run answered</b> · what jj git push alone sends is ticked, the new review/… is not · disabled until all dry runs are in, the kinds keep their Skeleton · no row moves</span>
+          {P({ bookmarks: [M.docs, M.swipe, M.main, B.review, M.tag], defaultRemotes: ["origin", "upstream"], change, preview: true, ticks: true, skeletons: true }, 640)}</div>
         <div className="cell"><span className="cap"><b>Ready</b> · the preselection is what jj git push alone sends — tracked bookmarks and tracked tags; the new review/… is not ticked, and has no refusal · @ has no description: refused until allowed</span>
           {P({ bookmarks: [B.docs, B.swipe, B.review, B.tag], change: c1, onChange: setC1, allow: a1, onAllow: setA1 })}</div>
         <div className="cell"><span className="cap"><b>Hand-picked</b> · a change under its own name · a tag by hand (--tag) · warnings, one between two commits of a divergent change (/n) · a refusal with Allow</span>

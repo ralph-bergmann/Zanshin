@@ -31,11 +31,11 @@ import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused and of a
 /// push that skipped 42 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
-/// preselection with a skipped ref and a tag, the window before its dry runs answer, two remotes, the change row with
-/// its inline Allow, a push that failed in part, a plan refused with jj's hints or with a diagram of jj's, a push that
-/// runs (Stop), and one the user stopped with its note; and the leave sheet asking about a push, about a push and a
-/// fetch, waiting, and after a failed push, and closing Projects or quitting during a clone or a creation, with a push
-/// too, waiting for them and after they failed.
+/// preselection with a skipped ref and a tag, the window before its dry runs answer and once the first one did, two
+/// remotes, the change row with its inline Allow, a push that failed in part, a plan refused with jj's hints or with a
+/// diagram of jj's, a push that runs (Stop), and one the user stopped with its note; and the leave sheet asking about a
+/// push, about a push and a fetch, waiting, and after a failed push, and closing Projects or quitting during a clone or
+/// a creation, with a push too, waiting for them and after they failed.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -189,6 +189,7 @@ class _LeaveDemo extends StatelessWidget {
 enum _Sheet {
   preselection('Preselection'),
   early('Before the dry runs answer'),
+  ticks('The first dry run answered'),
   remotes('Two remotes'),
   change('Change allowed'),
   done('Done in part'),
@@ -480,6 +481,7 @@ class _DemoSync implements RemoteSync {
     this.stops = false,
     this.skips = false,
     this.holdsDryRuns = false,
+    this.answersBare = false,
   });
 
   final List<String> names;
@@ -489,6 +491,9 @@ class _DemoSync implements RemoteSync {
 
   /// No dry run answers, as on a slow machine.
   final bool holdsDryRuns;
+
+  /// The bare dry run answers also while [holdsDryRuns].
+  final bool answersBare;
 
   /// A real push runs until it is stopped.
   final bool stops;
@@ -606,7 +611,7 @@ class _DemoSync implements RemoteSync {
   @override
   NetworkOperation<GitPushResult> push(PushRequest request) {
     final List<String> remotes = request.remotes ?? const <String>['origin'];
-    if (holdsDryRuns && request.dryRun) {
+    if (holdsDryRuns && request.dryRun && !(answersBare && request.mode == PushMode.bare)) {
       return _untilStopped();
     }
     if (refusal case final ZanshinFfiException error) {
@@ -1062,7 +1067,7 @@ class _SheetModel extends ChangeNotifier {
         sheet,
         _DemoSync(
           names: switch (sheet) {
-            _Sheet.remotes || _Sheet.pushing || _Sheet.stopped => const <String>['origin', 'upstream'],
+            _Sheet.ticks || _Sheet.remotes || _Sheet.pushing || _Sheet.stopped => const <String>['origin', 'upstream'],
             _ => const <String>['origin'],
           },
           stops: sheet == _Sheet.pushing || sheet == _Sheet.stopped,
@@ -1075,7 +1080,8 @@ class _SheetModel extends ChangeNotifier {
           },
           signSkips: sheet == _Sheet.signSkips,
           untracked: sheet == _Sheet.untracked,
-          holdsDryRuns: sheet == _Sheet.early,
+          holdsDryRuns: sheet == _Sheet.early || sheet == _Sheet.ticks,
+          answersBare: sheet == _Sheet.ticks,
         ),
       );
 
@@ -1104,6 +1110,7 @@ class _SheetModel extends ChangeNotifier {
     switch (sheet) {
       case _Sheet.preselection ||
           _Sheet.early ||
+          _Sheet.ticks ||
           _Sheet.gitSwitcher ||
           _Sheet.refused ||
           _Sheet.diagram ||

@@ -1036,6 +1036,51 @@ void main() {
       'push-early-tag-v1',
     ];
 
+    List<Rect> places(WidgetTester tester) => <Rect>[for (final String id in early) tester.getRect(_id(id))];
+
+    /// Where "from" stands in the row [id].
+    double from(WidgetTester tester, String id) {
+      final RenderParagraph text = tester
+          .renderObjectList<RenderParagraph>(find.descendant(of: _id(id), matching: find.byType(RichText)))
+          .firstWhere((paragraph) => paragraph.text.toPlainText().contains('from '));
+      final int at = text.text.toPlainText().indexOf('from ');
+      return text.localToGlobal(text.getOffsetForCaret(TextPosition(offset: at), Rect.zero)).dx;
+    }
+
+    /// What the checkbox of each row shows, by the row's name; null where its place is still open.
+    Map<String, bool?> ticks(WidgetTester tester) => <String, bool?>{
+      for (final String id in rows(tester))
+        id.split('-').last: tester
+            .widgetList<ZsCheckbox>(find.descendant(of: _id(id), matching: find.byType(ZsCheckbox)))
+            .firstOrNull
+            ?.value,
+    };
+
+    /// The remote and mode chips that take a click.
+    List<String> openChips(WidgetTester tester) => <String>[
+      for (final ZsChip chip in tester.widgetList<ZsChip>(find.byType(ZsChip)))
+        if (chip.identifier case final String id
+            when chip.onChanged != null && id.contains(RegExp('push-(remote|mode)-')))
+          id,
+    ];
+
+    /// The modes name different refs: the bare push sends `zeta` and skips the tag for its commit check, All sends `docs`
+    /// too, and the others send `zeta` at most.
+    GitPushResult byMode(PushRequest request) => pushResult(<String, List<PushRef>>{
+      for (final String remote in request.remotes ?? const <String>['origin', 'upstream'])
+        remote: <PushRef>[
+          if (request.mode != PushMode.deleted && request.changes.isEmpty) pushRef('zeta'),
+          if (request.mode == PushMode.all) pushRef('docs'),
+          if (request.mode == PushMode.bare)
+            pushRef(
+              'v1',
+              kind: PushRefKind.tag,
+              path: PushPath.skip,
+              rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription]),
+            ),
+        ],
+    });
+
     testWidgets("the window lists what differs by name, with jj's ids per remote; then exactly the dry runs' rows, in "
         "the order of jj's lists", (tester) async {
       final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
@@ -1079,19 +1124,8 @@ void main() {
         'moves, also once the dry runs answered', (tester) async {
       await loadAppFonts(tester);
       final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
-      List<Rect> places() => <Rect>[for (final String id in early) tester.getRect(_id(id))];
-
-      /// Where "from" stands in the first row.
-      double from(String id) {
-        final RenderParagraph text = tester
-            .renderObjectList<RenderParagraph>(find.descendant(of: _id(id), matching: find.byType(RichText)))
-            .firstWhere((paragraph) => paragraph.text.toPlainText().contains('from '));
-        final int at = text.text.toPlainText().indexOf('from ');
-        return text.localToGlobal(text.getOffsetForCaret(TextPosition(offset: at), Rect.zero)).dx;
-      }
-
-      final List<Rect> before = places();
-      final double fromBefore = from(early.first);
+      final List<Rect> before = places(tester);
+      final double fromBefore = from(tester, early.first);
       final Rect name = tester.getRect(find.text('zeta'));
       await tester.pump(const Duration(milliseconds: 299));
       expect(find.byType(ZsSkeleton), findsNothing);
@@ -1104,13 +1138,229 @@ void main() {
         expect(tester.getSize(skeletons.first), const Size(15, 15));
         expect(skeletons.first, paints..rrect(), reason: 'it waits no longer itself');
       }
-      expect(places(), before);
+      expect(places(tester), before);
 
       await answer(tester, rig);
       expect(find.byType(ZsSkeleton), findsNothing);
       expect(tester.getRect(_id('push-row-bookmark-zeta')).size, before.first.size);
       expect(tester.getRect(find.text('zeta')), name);
-      expect(from('push-row-bookmark-zeta'), moreOrLessEquals(fromBefore, epsilon: .5));
+      expect(from(tester, 'push-row-bookmark-zeta'), moreOrLessEquals(fromBefore, epsilon: .5));
+      rig.dispose();
+    });
+
+    testWidgets(
+      "the mode's dry run ticks what it sends, every other row stays empty; the last one brings the rows, their "
+      'refusals and the choice',
+      (tester) async {
+        await loadAppFonts(tester);
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final bare = Completer<void>();
+        final change = Completer<void>();
+        final _Rig rig = await opening(
+          tester,
+          remotes: <String>['origin', 'upstream'],
+          configure: (sync) => sync
+            ..pushAnswer = byMode
+            ..dryRunGates['jj git push --dry-run'] = bare
+            ..dryRunGates['jj git push --change @ --dry-run'] = change,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(ZsSkeleton), findsNWidgets(12));
+
+        /// Where the names and the first row's "from" start.
+        List<double> texts() => <double>[
+          for (final id in early) tester.getRect(find.text(id.split('-').last)).left,
+          from(tester, early.first),
+        ];
+        final List<Rect> placesBefore = places(tester);
+        final List<double> textsBefore = texts();
+
+        Future<void> expectTicks() async {
+          expect(ticks(tester), <String, bool?>{
+            'zeta': true,
+            'docs': false,
+            'clash': false,
+            'gone': false,
+            'v1': false,
+          });
+          expect(find.byType(ZsSkeleton), findsNWidgets(7), reason: "the kinds' places stay open");
+          for (final (int index, String id) in early.indexed) {
+            expect(
+              tester.getSemantics(_id('$id-check')),
+              isSemantics(hasCheckedState: true, isChecked: index == 0, hasEnabledState: true, isEnabled: false),
+              reason: id,
+            );
+            await tester.tap(_id('$id-check'));
+          }
+          await settle(tester);
+          expect(_command(tester), 'jj git push');
+          expect(places(tester), placesBefore);
+          expect(texts(), textsBefore);
+        }
+
+        bare.complete();
+        await settle(tester);
+        await expectTicks();
+        await answer(tester, rig);
+        await expectTicks();
+
+        change.complete();
+        await settle(tester);
+        expect(rows(tester), <String>['push-row-bookmark-zeta', 'push-row-bookmark-docs', 'push-row-tag-v1']);
+        expect(textOf(tester, 'push-row-tag-v1'), contains('has no description'));
+        expect(find.byType(ZsSkeleton), findsNothing);
+        await tester.tap(_id('push-row-bookmark-docs-check'));
+        await tester.pump();
+        expect(_command(tester), 'jj git push --bookmark zeta --bookmark docs');
+        rig.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'another mode shows the Skeletons at once until its own dry run answers; back to the bare push its ticks '
+      'are there',
+      (tester) async {
+        final _Rig rig = await opening(
+          tester,
+          remotes: <String>['origin', 'upstream'],
+          configure: (sync) => sync
+            ..pushAnswer = byMode
+            ..dryRunGates['jj git push --dry-run'] = (Completer<void>()..complete())
+            ..dryRunGates['jj git push --deleted --dry-run'] = Completer<void>(),
+        );
+        const bare = <String, bool?>{'zeta': true, 'docs': false, 'clash': false, 'gone': false, 'v1': false};
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(ticks(tester), bare);
+        await tester.tap(_id('push-mode-all'));
+        await tester.pump();
+        expect(ticks(tester).values, everyElement(isNull));
+        expect(find.byType(ZsSkeleton), findsNWidgets(12));
+
+        await answer(tester, rig);
+        expect(ticks(tester), <String, bool?>{'zeta': true, 'docs': true, 'clash': false, 'gone': false, 'v1': false});
+        await tester.tap(_id('push-mode-bare'));
+        await tester.pump();
+        expect(ticks(tester), bare);
+        rig.dispose();
+      },
+    );
+
+    testWidgets('a change of the remotes lists the refs of the chosen ones in the next frame', (tester) async {
+      final _Rig rig = await opening(
+        tester,
+        configure: (sync) => sync.names = <String>['origin', 'upstream'],
+      );
+      expect(rows(tester), <String>[early[0], early[2], early[3], early[4]]);
+      await tester.tap(_id('push-remote-upstream'));
+      await tester.pump();
+      expect(rows(tester), early);
+      await tester.tap(_id('push-remote-origin'));
+      await tester.pump();
+      expect(rows(tester), <String>[early[1], early[2], early[4]]);
+      expect(textOf(tester, early[1]), 'docs\nto dnewdnew ${'c' * 12}');
+      rig.dispose();
+    });
+
+    testWidgets('a change of the remotes starts the 300 ms anew, before the first answer and after all of them', (
+      tester,
+    ) async {
+      final _Rig rig = await opening(
+        tester,
+        configure: (sync) => sync.names = <String>['origin', 'upstream'],
+      );
+      Future<void> expectWait() async {
+        expect(ticks(tester).values, everyElement(isNull));
+        expect(find.byType(ZsSkeleton), findsNothing);
+        await tester.pump(const Duration(milliseconds: 299));
+        expect(find.byType(ZsSkeleton), findsNothing);
+        await tester.pump(const Duration(milliseconds: 1));
+        await tester.pump();
+        expect(find.byType(ZsSkeleton), findsWidgets);
+      }
+
+      await expectWait();
+      await tester.tap(_id('push-remote-upstream'));
+      await tester.pump();
+      await expectWait();
+
+      await answer(tester, rig);
+      expect(rows(tester), everyElement(startsWith('push-row-')));
+      rig.sync.dryRunGate = Completer<void>();
+      await tester.tap(_id('push-remote-origin'));
+      await tester.pump();
+      expect(rows(tester), <String>[early[1], early[2], early[4]]);
+      await expectWait();
+      rig.dispose();
+    });
+
+    testWidgets('names picked by hand stay in the footer and ticked when the remotes change', (tester) async {
+      final _Rig rig = await opening(
+        tester,
+        configure: (sync) => sync.names = <String>['origin', 'upstream'],
+      );
+      await answer(tester, rig);
+      await tester.tap(_id('push-row-bookmark-main-check'));
+      await settle(tester);
+      expect(_command(tester), 'jj git push --bookmark zeta --tag v1');
+      rig.sync.dryRunGate = Completer<void>();
+      await tester.tap(_id('push-remote-upstream'));
+      await tester.pump();
+      expect(_command(tester), '$command --bookmark zeta --tag v1');
+      expect(ticks(tester), <String, bool?>{'zeta': true, 'docs': false, 'clash': false, 'gone': false, 'v1': true});
+      rig.dispose();
+    });
+
+    testWidgets('no remote and no mode can be chosen while the push runs and once it failed in part', (tester) async {
+      final _Rig rig = await opening(
+        tester,
+        configure: (sync) {
+          final PushAnswer plans = sync.pushAnswer;
+          sync
+            ..names = <String>['origin', 'upstream']
+            ..pushGate = Completer<void>()
+            ..pushAnswer = (request) => request.dryRun
+                ? plans(request)
+                : pushResult(
+                    <String, List<PushRef>>{
+                      'origin': <PushRef>[pushRef('zeta', status: PushRefStatus.pushed)],
+                    },
+                    recorded: true,
+                    failure: const PushFailure(
+                      kind: PushFailureKind.someRefsFailed,
+                      message: 'Failed to push some refs',
+                    ),
+                  );
+        },
+      );
+      expect(openChips(tester), hasLength(6));
+      await tester.tap(_id('push-submit'));
+      await settle(tester);
+      expect(openChips(tester), isEmpty);
+      await answer(tester, rig);
+      rig.sync.pushGate!.complete();
+      await settle(tester);
+      expect(rig.model.pushSheet!.phase, PushSheetPhase.done);
+      expect(_id('push-remote-upstream'), findsOneWidget);
+      expect(openChips(tester), isEmpty);
+      rig.dispose();
+    });
+
+    testWidgets('no remote and no mode can be chosen while the remotes are read', (tester) async {
+      final names = Completer<void>();
+      final _Rig rig = await opening(
+        tester,
+        configure: (sync) => sync.names = <String>['origin', 'upstream'],
+      );
+      await answer(tester, rig);
+      rig.sync.namesGate = names;
+      unawaited(rig.model.pushSheet!.reloadRemotes());
+      await settle(tester);
+      expect(openChips(tester), isEmpty);
+      rig.sync.namesGate = null;
+      names.complete();
+      await settle(tester);
+      expect(openChips(tester), hasLength(6));
       rig.dispose();
     });
 
@@ -1160,6 +1410,29 @@ void main() {
         await answer(tester, rig);
         expect(_id('push-progress'), findsOneWidget, reason: 'the dry runs answered; the push goes on');
         expect(find.descendant(of: _id('push-cancel'), matching: find.text('Stop')), findsOneWidget);
+        rig.dispose();
+      });
+
+      testWidgets('another remote, then "All", chosen before any answer: the footer follows each click, and $how sends '
+          'its command', (tester) async {
+        final _Rig rig = await opening(
+          tester,
+          configure: (sync) => sync
+            ..names = <String>['origin', 'upstream']
+            ..pushGate = Completer<void>(),
+        );
+        await tester.tap(_id('push-remote-upstream'));
+        await tester.pump();
+        expect(_command(tester), command);
+        await tester.tap(_id('push-mode-all'));
+        await tester.pump();
+        expect(_command(tester), '$command --all');
+        for (final id in <String>['push-remote-upstream', 'push-mode-all']) {
+          expect(tester.widget<ZsChip>(find.ancestor(of: _id(id), matching: find.byType(ZsChip))).on, isTrue);
+        }
+        await press(tester);
+        await settle(tester);
+        expect(rig.sync.pushes, <String>['$command --all']);
         rig.dispose();
       });
     }

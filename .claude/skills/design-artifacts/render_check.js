@@ -131,14 +131,42 @@ const components = async () => {
     is("Push: early rows name the refs and their commits", $$(".zs-push-row").map((r) => r.textContent), ["docsoriginxyzrmwpo→plkmnvxoupstream", "oldoriginqrvtmkxlupstream", "v1tagorigin→plkmnvxoupstream→plkmnvxo"]);
     is("Push: an early row claims nothing", $$(".zs-push-row .zs-check, .zs-push-row .zs-push-kind, .zs-push .is-refused, .zs-push-note").length, 0);
     is("Push: its places are empty at first", $$(".zs-push .zs-skel").length, 0);
-    is("Push: nothing can be chosen yet", $$(".zs-push-to button, .zs-push-bk, .zs-push-change .zs-check, .zs-push-change-in").map((b) => b.disabled), Array(8).fill(true));
+    is("Push: the remotes and the modes can be chosen, @ not yet", $$(".zs-push-to button, .zs-push-bk, .zs-push-change .zs-check, .zs-push-change-in").map((b) => b.disabled), [...Array(6).fill(false), true, true]);
     is("Push: the command, its check, Push on", [$(".zs-push-cmd").textContent, $(".zs-push-hint").textContent, push().disabled], ["jj git push", "Checking…", false]);
     push().click(); is("Push: it runs the shown command", ran, "jj git push");
     const before = tops(); await wait(1500);
     is("Push: then a Skeleton in each place with a move", $$(".zs-push-row").map((r) => r.querySelectorAll(".zs-skel").length), [2, 2, 3]);
     is("Push: no row moves", tops(), before);
+    const ticks = () => $$(".zs-push-row .zs-check").map((c) => [c.getAttribute("aria-checked"), c.disabled]);
+    draw(Z.PushDialog, { ...props, ticks: true, skeletons: true });
+    is("Push: the shown command's dry run ticks what it sends", ticks(), [["true", true], ["false", true], ["false", true]]);
+    is("Push: the kinds wait on, no row moves", [$$(".zs-push-row").map((r) => r.querySelectorAll(".zs-skel").length), tops()], [[1, 1, 2], before]);
+    draw(Z.PushDialog, { ...props, ticks: true, bulk: "deleted" });
+    is("Push: another mode's ticks", ticks(), [["false", true], ["true", true], ["false", true]]);
+    draw(Z.PushDialog, { ...props, preview: false, bulk: "deleted" });
+    is("Push: the mode chosen in the preview stays when the rows come", [ticks(), $(".zs-push-cmd").textContent], [[["false", false], ["true", false], ["false", true]], "jj git push --deleted"]);
     draw(Z.PushDialog, { ...props, preview: false, checking: true });
     is("Push: a changed command's check leaves Push on", [$(".zs-push-hint").textContent, push().disabled], ["Checking…", false]);
+    // the window with its choices kept, as an app keeps them
+    const keeps = (first) => () => {
+      const [s, set] = React.useState(first), up = (k) => (v) => set((p) => ({ ...p, [k]: v }));
+      return h(Z.PushDialog, { ...props, defaultRemotes: ["origin"], ...s, onRemote: up("remote"), onBulk: up("bulk"), onSelect: up("selected") });
+    };
+    const pick = async (text) => { $$(".zs-push-to button, .zs-push-bk").find((b) => b.textContent === text).click(); await null; };
+    draw(keeps({ selected: ["old"] }));
+    is("Push: a set picked by hand needs no dry run", [ticks(), $(".zs-push-cmd").textContent], [[["false", true], ["true", true], ["false", true]], "jj git push --bookmark old"]);
+    await pick("upstream"); is("Push: another remote keeps it", $(".zs-push-cmd").textContent, "jj git push --remote origin --remote upstream --bookmark old");
+    await pick("All"); push().click();
+    is("Push: the footer follows the remote and the mode, and Push runs it", [$(".zs-push-cmd").textContent, ran, ticks()], [...Array(2).fill("jj git push --remote origin --remote upstream --all"), []]);
+    await wait(1500); const skeletons = () => $$(".zs-push .zs-skel").length;
+    const filled = skeletons(); await pick("origin"); const anew = skeletons(); await wait(1500);
+    is("Push: another remote starts the 300 ms anew", [filled, anew, skeletons()], [7, 0, 2]);
+    const keys = []; let at = true;
+    draw(Z.PushDialog, { ...props, preview: false, onSelect: (k) => keys.push(k) });
+    await pick("All"); await pick("Deleted"); await pick("As jj git push");
+    is("Push: an owner that keeps no mode gets the keys a mode picks", keys, [["docs", "tag:v1"], ["old"], null]);
+    draw(Z.PushDialog, { ...props, change: { ...props.change, refused: undefined, on: true }, onChange: (c) => { at = c.on; } });
+    await pick("All"); is("Push: a mode unticks @", at, false);
   });
   await step("Card label", () => {
     const says = (name, p, want) => is("Card label: " + name, label(p), want);
@@ -206,6 +234,7 @@ const kit = async () => {
   const undo = async () => { key("z", window, { metaKey: true }); await wait(500); };
   const openPush = async () => { $('[aria-label="Push…"]').click(); await wait(100); };
   const pushButton = (text) => $$(".zs-push-btns button").find((b) => b.textContent === text);
+  const pick = async (text) => { $$(".zs-push-to button, .zs-push-bk").find((b) => b.textContent === text).click(); await null; };
   // the places that name a change only while something is done with it
   const peek = async (name, id) => { await settled(); hover("mouseover", card(id)); await wait(800); is(name, marks($(".zk-peek .zs-cid")), want(id)); hover("mouseout", card(id)); await wait(50); };
   const cardMenu = async (name, id) => { await menuOn(card(id)); is(name, marks($(".zk-menu .zs-cid")), want(id)); key("Escape"); await wait(100); };
@@ -287,6 +316,12 @@ const kit = async () => {
     const names = () => $$(".zs-push-name").map((n) => n.textContent), early = names();
     is("push: opens at 560 × 640", [$('.zs-win[aria-label="Push"]').offsetWidth, $('.zs-win[aria-label="Push"]').offsetHeight], [560, Math.min(640, innerHeight - 64)]);
     is("push: the early rows have no checkbox", [early.length > 5, $$(".zs-push-row .zs-check").length], [true, 0]);
+    const ticks = () => { const c = $$(".zs-push-row.is-preview .zs-check"); return [c.length, c.some((b) => b.getAttribute("aria-checked") === "true"), c.every((b) => b.disabled)]; };
+    const cmd = () => $(".zs-push-cmd").textContent;
+    for (let i = 0; i < 40 && !ticks()[0]; i++) await wait(50);
+    is("push: the bare dry run ticks the early rows, disabled", [ticks(), cmd()], [[early.length, true, true], "jj git push"]);
+    await pick("All"); is("push: All's dry run is out, the Skeletons are back", [ticks()[0], $$(".zs-push-place.is-check .zs-skel").length, cmd()], [0, early.length, "jj git push --all"]);
+    await pick("As jj git push"); is("push: back to the bare push, its ticks at once", [ticks(), cmd()], [[early.length, true, true], "jj git push"]);
     await wait(2000);
     is("push: the dry run's rows, in the same order, by name", [names(), $$(".zs-push-row .zs-check").length], [[...early].sort(), early.length]);
     const row = $$(".zs-push-row").find((r) => r.textContent.includes("exp/riverpod-3"));
@@ -297,6 +332,7 @@ const kit = async () => {
     // the list scrolls in a window of a fixed height
     is("push: no id is covered", ids.filter((x) => { x.scrollIntoView({ block: "nearest", behavior: "instant" }); const r = x.getBoundingClientRect(); return !x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map((x) => x.textContent), []);
     ids.forEach((x) => is("push " + idOf(x), marks(x), want(idOf(x))));
+    await pick("upstream"); is("push: another remote starts the preview again", [$$(".zs-push-row.is-preview").length, ticks()[0], cmd()], [early.length, 0, "jj git push --remote origin --remote upstream"]);
     pushButton("Cancel").click(); await wait(100);
     is("push: closed, the project window is key", [!!$(".zs-push"), $(".zk-win").dataset.window], [false, undefined]);
     await openPush(); key("w", window, { metaKey: true }); await wait(100);
@@ -388,9 +424,11 @@ const kit = async () => {
     await down(win);
     is("push: the graph stays usable beside it", [win.dataset.window, !!$(".zs-push"), !!$('.zs-win[aria-label="Push"].is-inactive')], [undefined, true, true]);
     await down($(".zs-push")); is("push: a click makes it key again", win.dataset.window, "inactive");
-    pushButton("Push").click(); await wait(1600);
+    // All sends every row but the deleted ones: an early one has no arrow, one of the dry run says it
+    const n = $$(".zs-push-row").filter((r) => r.textContent.includes("→") && !r.textContent.includes("deleted")).length;
+    await pick("All"); pushButton("Push").click(); await wait(1600);
     is("push: closed when done, the project window is key", [!!$(".zs-push"), win.dataset.window], [false, undefined]);
-    is("push: the toast", $$(".zk-toast").some((t) => /Pushed \d+ bookmarks? to origin/.test(t.textContent)), true);
+    is("push: the toast counts what the mode sent before its dry run answered", $$(".zk-toast").some((t) => t.textContent.includes("Pushed " + n + " bookmarks to origin")), true);
   });
   // the sample's clock is 14:00: 20 hours ago is yesterday, and the app counts everything before today in days
   for (const id of ["rsyntlvq", "sxmtvqno", "tqwmlnxz"]) await step("date " + id, async () => {

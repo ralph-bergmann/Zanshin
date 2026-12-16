@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show AsyncValueSetter;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/sync/push_sheet.dart';
@@ -114,6 +115,44 @@ void main() {
     expect(heads.first, heads.last);
     await rig.close();
   });
+
+  testWidgets('All chosen before the first dry runs answer: Push sends it at once, and the ticks that came meanwhile '
+      'named exactly what origin has then', (tester) async {
+    final rig = _Rig(tester);
+    // The bare push leaves `fresh` out, as origin is new to it; All leaves `wip` out, as its commit has no description.
+    await rig.open(
+      const <String, String>{},
+      waitsForPlans: false,
+      prepare: (repo) async {
+        final String? described = (await repo.bookmarks()).first.target;
+        await repo.bookmarkCreate(<String>['fresh'], revision: described);
+        await repo.bookmarkCreate(<String>['wip']);
+      },
+    );
+    final PushSheetModel model = rig.model;
+    final listed = <String>{};
+    final ticked = <String>{};
+    model.addListener(() {
+      for (final PushRowKey key in model.earlyRows.map((row) => row.key)) {
+        listed.add(key.name);
+        if (model.tickOf(key) ?? false) {
+          ticked.add(key.name);
+        }
+      }
+    });
+    await tester.tap(find.bySemanticsIdentifier('push-mode-all'));
+    await tester.pump();
+    expect((model.command, model.checking, ticked.length), ('jj git push --all', true, 0));
+    await tester.tap(find.bySemanticsIdentifier('push-submit'));
+    expect(model.phase, PushSheetPhase.pushing);
+    await rig.until(() => model.phase != PushSheetPhase.pushing || model.closing);
+
+    expect((model.pushError, model.closing), (null, true));
+    expect(listed, <String>{'fresh', 'main', 'wip'});
+    expect(ticked, <String>{'fresh', 'main'});
+    expect(await tester.runAsync(rig.originBranches), <String>['fresh', 'main']);
+    await rig.close();
+  });
 }
 
 /// The sheet of a new repository with one described commit on `main` and the remote `origin`.
@@ -130,8 +169,13 @@ class _Rig {
   late final RepoHandle _repo;
 
   /// Opens the sheet once the repository's own config sets [config]. Without [waitsForPlans] jj tracks `main` on
-  /// origin, where it is new, and the sheet has just sent its first dry runs: none of them can have answered.
-  Future<void> open(Map<String, String> config, {bool waitsForPlans = true}) async {
+  /// origin, where it is new, [prepare] changes the repository, and the sheet has just sent its first dry runs: none of
+  /// them can have answered.
+  Future<void> open(
+    Map<String, String> config, {
+    bool waitsForPlans = true,
+    AsyncValueSetter<RepoHandle>? prepare,
+  }) async {
     useShellWindow(tester);
     // In the test font every glyph is as wide as in mono.
     await loadAppFonts(tester);
@@ -158,7 +202,10 @@ class _Rig {
       await tester.pump();
       return;
     }
-    await tester.runAsync(() => _repo.bookmarkTrack(<String>['main@origin']));
+    await tester.runAsync(() async {
+      await _repo.bookmarkTrack(<String>['main@origin']);
+      await prepare?.call(_repo);
+    });
     unawaited(model.load());
     await until(() => model.canPush);
     await tester.pump();
@@ -179,6 +226,13 @@ class _Rig {
     for (final repository in <String>['repo', 'origin.git'])
       (await _git('${_dir.path}/$repository', <String>['rev-parse', '--verify', 'refs/heads/main'])).trim(),
   ];
+
+  /// The names of origin's branches, sorted.
+  Future<List<String>> originBranches() async => (await _git('${_dir.path}/origin.git', <String>[
+    'for-each-ref',
+    '--format=%(refname:short)',
+    'refs/heads',
+  ])).trim().split('\n');
 
   Future<void> close() async {
     await tester.pumpWidget(const SizedBox.shrink());

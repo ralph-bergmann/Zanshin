@@ -38,6 +38,9 @@ class FakeRemoteSync implements RemoteSync {
   /// What a poll of a remote listed here waits for, in place of [changesGate].
   final changesGates = <String, Completer<void>>{};
 
+  /// What a dry run logged as an entry listed here waits for, in place of [dryRunGate].
+  final dryRunGates = <String, Completer<void>>{};
+
   /// The calls and reads held back, in the order they were sent: whatever is sent after one of them waits behind it.
   final _waiting = Queue<_Turn>();
 
@@ -55,6 +58,9 @@ class FakeRemoteSync implements RemoteSync {
 
   /// The tags in jj's order.
   var tagRows = const <Tag>[];
+
+  /// While set, reading the bookmarks waits for it once its turn came.
+  Completer<void>? bookmarksGate;
 
   /// While set, reading the bookmarks fails with it.
   Object? bookmarksError;
@@ -186,6 +192,9 @@ class FakeRemoteSync implements RemoteSync {
   @override
   Future<List<Bookmark>> bookmarks() async {
     await handleFree;
+    if (bookmarksGate case final Completer<void> gate) {
+      await gate.future;
+    }
     if (bookmarksError case final error?) {
       throw error;
     }
@@ -281,7 +290,7 @@ class FakeRemoteSync implements RemoteSync {
       () async {
         if (!request.dryRun) {
           await pushGate?.future;
-        } else if (dryRunGate case final Completer<void> gate) {
+        } else if (dryRunGates[entry] ?? dryRunGate case final Completer<void> gate) {
           await gate.future;
         }
         return pushAnswer(request);
