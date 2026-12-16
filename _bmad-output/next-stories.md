@@ -231,6 +231,8 @@ Stories und in den Notes des Epics.
   (`remoteBookmarkSymbol` und `trunkChoice` zusammengelegt). Nicht eilig. Braucht 14.114.
 - [ ] **14.118** Das Push-Fenster öffnet ohne Pause, zeigt die Bookmarks sofort und kann pushen, bevor der Trockenlauf
   antwortet. Braucht 14.101 und Ralph am Mac für die Messung, also nicht im `/story-loop`.
+- [ ] **14.119** Eine Commit-ID sieht überall gleich aus (eindeutiger Anfang fett), wie die Change-ID seit 14.53. In den
+  Peeks an Karte, Stack-Liste und Parent-Link kopiert ein Klick auf eine ID sie; der Knopf „Copy change id“ entfällt.
 
 ### Block 4: Tests nachziehen
 

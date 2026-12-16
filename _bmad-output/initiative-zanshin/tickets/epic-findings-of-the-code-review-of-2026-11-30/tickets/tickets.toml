@@ -2862,3 +2862,15 @@ hitl = true
 risk = "medium"
 notes = ["Decided (Ralph, 2026-12-16): variant C, the real names with a Skeleton only where the dry run is needed; not a \"Checking…\" line in the list (it stands in the footer already) and not whole rows as a Skeleton.", "Decided (Ralph, 2026-12-16): pushing must be possible before the dry run has answered, because `jj git push` on the console needs none either.", "Consequence of that decision: who pushes before the dry run answers has not seen that a bookmark moves backwards or sideways or is deleted, nor how many commits the push signs. jj sends it as on the console.", "Risk medium: a push can go out without its preview.", "Assumption: bookmarks come first, then tags, each in alphabetical order.", "Assumption: the row \"Push @ as a new bookmark\" keeps its place while the window loads, with its checkbox off, because its name comes from a dry run.", "To settle in the refinement: how the push gets past the automatic check — it cancels the check, whose answers the push makes out of date anyway, or it runs beside it. Today a push waits in the worker's queue (`_NetworkScheduler` in `packages/zanshin_core/lib/src/worker/zanshin_worker.dart`).", "To settle in the refinement: whether the one size call that is left can hang as well. If the measurement shows it, the window opens at its last height and does not grow on its own.", "The early rows are the first thing in the Push window the app works out itself; until now every row came from a dry run. The rule to write down: the early rows are a preview, the dry run's rows count.", "Not measured: the time to read the bookmarks and tags. Similar reads took about 20 ms each in Story 14.101.", "Design: the loading state goes into the design system first (`PushDialog.prompt.md`, and the 300 ms as an exception to the 150 ms in `Skeleton.prompt.md`).", "Source: the section Proposal in the plan of Story 14.101 (`story-a-live-measurement-during-a-real-push-names-what-holds-up-th-plan.md`).", "hitl: Ralph at the Mac for the openings in the isolated copy (computer use, 1Password)."]
 refine = true
+
+[[entry]]
+id = 119
+type = "story"
+title = "A commit id looks the same everywhere, and a click on an id in a peek copies it [fix] [UI]"
+description = "*(Added 2026-12-16, Ralph — from a screenshot of the parent peek beside the inspector's header.)*\n\nCommit ids get a shared renderer, as change ids have since Story 14.53: unique prefix bold, the rest faint. The ids in all three peeks look and copy as in the inspector's header, and the parent peek's \"Copy change id\" button goes. The 12-character commit ids of jj's sentences and the Push window stay."
+verify = "In the inspector of a change, the parent peek's two ids look like the header's two ids, and a click on each puts the full id into the clipboard."
+covers = ["R5"]
+after = []
+hitl = false
+risk = "low"
+refine = true
