@@ -30,6 +30,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/copy_id.dart (_CopyIdState), app/lib/src/features/graph/graph_inspector.dart (_HeaderIds)
     severity: low
+    resolved: >-
+      2026-12-16 — fixed (plan-14-119-closing-run, commit c9856707): "Copied" ends for good in the frame in which another
+      full id takes the place, in the header and in the peeks.
 ---
 
 <intent-contract>
