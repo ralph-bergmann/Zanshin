@@ -2887,3 +2887,16 @@ hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-16): windows remember their size, so Settings does as well.", "To settle in the refinement: the first size (the width is 620 today, the height follows the tab up to 740).", "After 14.118 only Settings uses the code that makes a window's height follow its content (`SettingsHeightFollower`, `HeightFollowingWindow`, `NaturalHeight`) and the log record of a blocked size call. All of it goes with this story.", "Covers no requirement of this epic: added here by Ralph."]
 refine = true
+
+[[entry]]
+id = 121
+type = "bug"
+title = "Retry in the leave sheet pushes again after a Retry that could not; \"Copied\" goes with the command it was for [fix] [UI]"
+description = "*(Added 2026-12-16, Ralph — deferred by the closing runs of Stories 14.118 and 14.119.)*\n\n**Motivation.** Two small bugs, both older than those stories. They share no code; one ticket because each is small.\n\n**Scope.**\n1. **Leave sheet, Retry** (R18). Observed: a push from the Push window failed and the user leaves the project, so the leave sheet offers Retry. When a Retry cannot push because its dry runs fail, every later Retry does nothing, also once the dry runs work again. Expected: each Retry plans again, and pushes as soon as the window can push. One that cannot push shows the earlier failure, as today.\n2. **jj log Configurations, Copy** (R5). Observed: after a click on Copy the link says \"Copied\" for 1.2 s, also when another command stands beside it by then (another configuration selected, a rule edited). The clipboard holds the old command. Expected: \"Copied\" shows only beside the command that was copied. Once the command changes, the link says Copy again."
+verify = "1. Model test: a refused push, a Retry while the dry runs fail, the dry runs work again, Retry: one push goes out; the same after a partial push. 2. Widget test: click Copy, select another configuration within 1.2 s: the link says Copy. Both seen failing first."
+covers = ["R5", "R18"]
+after = []
+hitl = false
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-16): one ticket for both bugs.", "Source: `deferred:` in `plan-14-118-closing-run.md` (item 1) and `plan-14-119-closing-run.md` (item 2).", "Item 1, cause: `replanFailed` (`app/lib/src/features/sync/push_sheet_model.dart`) sets `_result` and `_pushError` to null before it knows whether Push can run. The next call finds neither and returns at its first check. Reproduced on 2026-12-16 with a throwaway test of the model after a refused push.", "Item 1: after a partial push `replanFailed` reports the result through `onPushed` before it clears it. With the fix, a second Retry must not report the same result again.", "Item 1, way around it today: push in the Push window itself.", "Item 2, cause: `_copy` (`app/lib/src/features/graph/revset_configs/revset_configs_window.dart`) sets the flag `_copied`, and only its timer takes it back; `_CountRow` does not compare the command. Read in the code, not seen in the app.", "Item 2: the two other places that show \"Copied\" for a moment end it already when what they show changes: the ids in the inspector's header and the peeks since Story 14.119 (`CopyId`), and the diff header's path (`_PathCopyController.reset`)."]
+refine = true

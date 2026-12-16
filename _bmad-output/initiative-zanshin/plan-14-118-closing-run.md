@@ -29,6 +29,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet_model.dart, replanFailed
     severity: low
+    resolved: >-
+      2026-12-16 — handed on (Ralph): Bug 14.121, item 1.
 ---
 
 <intent-contract>

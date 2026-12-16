@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/revset_configs/revset_configs_window.dart, _copy and _CountRow
     severity: low
+    resolved: >-
+      2026-12-16 — handed on (Ralph): Bug 14.121, item 2.
 ---
 
 <intent-contract>
