@@ -596,8 +596,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   /// Runs the failed [operation] again as it ran: the fetch from the same remotes, the push without the window with the
-  /// same request, the window's push once its sheet planned again ([PushSheetModel.replanFailed]). The new run, or null
-  /// when it cannot run now; a Retry of the window's push that cannot push ends with [operation]'s failure.
+  /// same request, the window's push as its sheet shows it once it planned again ([PushSheetModel.replanFailed]). The
+  /// new run, or null when it cannot run now; a Retry of the window's push that cannot push ends with [operation]'s
+  /// failure.
   SyncOperation? retryOperation(SyncOperation operation) {
     if (operation._request case final PushRequest request) {
       unawaited(pushNow(request));
@@ -967,6 +968,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
     if (sheet.phase == PushSheetPhase.pushing && !sheet.closing) {
       (_sheetOperation ??= SyncOperation(kind: SyncOperationKind.push, remotes: sheet.chosen))
+        // A Retry can have waited until the sheet had read other remotes.
+        .._remotes = sheet.chosen
         .._started = true
         .._progress = sheet.progress;
       return true;
@@ -989,7 +992,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   /// How the push that [sheet] just ended failed: in part, refused, or with nothing sent because jj would have pushed to
-  /// other remotes than shown. Null for a full success, which closes the sheet, and for a stop or a cancel.
+  /// other remotes than shown. Null for a full success, which closes the sheet, for an early push that found nothing to
+  /// send, and for a stop or a cancel.
   SyncFailure? _sheetFailure(PushSheetModel sheet) {
     if (sheet.closing) {
       return null;
@@ -1407,16 +1411,14 @@ enum SyncOperationKind {
 class SyncOperation extends LeaveOperation {
   /// A [kind] to or from [remotes] that runs at [progress], or that failed with [failure]; [SyncModel] makes the real
   /// ones, the catalogue such states.
-  SyncOperation({required this.kind, required this.remotes, this._progress, SyncFailure? failure})
+  SyncOperation({required this.kind, required this._remotes, this._progress, SyncFailure? failure})
     : _failure = failure,
       _ended = failure != null;
 
   /// A push or a fetch.
   final SyncOperationKind kind;
 
-  /// The remotes it pushes to or fetches from.
-  final List<String> remotes;
-
+  List<String> _remotes;
   double? _progress;
   SyncFailure? _failure;
   bool _ended;
@@ -1432,6 +1434,9 @@ class SyncOperation extends LeaveOperation {
 
   /// Whether the leave stopped the window's push.
   var _stopping = false;
+
+  /// The remotes it pushes to or fetches from.
+  List<String> get remotes => _remotes;
 
   @override
   double? get progress => _progress;

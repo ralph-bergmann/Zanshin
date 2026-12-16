@@ -642,6 +642,53 @@ void main() {
     );
   }
 
+  for (final changed in <bool>[false, true]) {
+    _rigTest(
+      'Retry while the Push window reads its remotes again after a refused push '
+      '${changed ? 'pushes nothing when they are others now, which nobody has said' : 'pushes the same again'}',
+      (tester, rig) async {
+        const command = 'jj git push --remote origin --remote upstream';
+        rig.sync.names = <String>['origin', 'upstream'];
+        var refuse = true;
+        final PushSheetModel window = await rig.holdWindowPush(
+          tester,
+          (request) => refuse ? throw _refused : _pushed(request),
+          choose: (window) => window.toggleRemote('upstream'),
+        );
+        expect(rig.sync.pushes, <String>[command]);
+        final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+        await tester.pump();
+        rig.sync.pushGate!.complete();
+        await tester.pump();
+        expect(rig.sheet.phase, LeavePhase.failed);
+
+        refuse = false;
+        final Completer<void> names = rig.sync.namesGate = Completer<void>();
+        rig.sync
+          ..pushGate = null
+          ..log.clear();
+        if (changed) {
+          rig.sync
+            ..names = <String>['backup', 'origin', 'upstream']
+            ..pushRemoteNames = <String>['backup'];
+        }
+        unawaited(window.reloadRemotes());
+        rig.sheet.retry();
+        await _settle(tester);
+        rig.sync.namesGate = null;
+        names.complete();
+        await _settle(tester);
+        expect(window.chosen, changed ? <String>['backup'] : <String>['origin', 'upstream']);
+        expect(rig.sync.pushes, <String>[if (!changed) command]);
+        expect(answer(), changed ? isNull : isTrue);
+        if (changed) {
+          expect(rig.sheet.phase, LeavePhase.failed);
+          expect(rig.sheet.operations.single.failure, (reason: 'no route to host', recorded: false));
+        }
+      },
+    );
+  }
+
   _rigTest('a push without the window that throws something other than a jj error turns the sheet to its failure', (
     tester,
     rig,

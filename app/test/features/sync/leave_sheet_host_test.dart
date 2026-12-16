@@ -419,23 +419,17 @@ void main() {
         : pushResult(<String, List<PushRef>>{
             for (final String remote in request.remotes ?? rig.sync.pushRemoteNames) remote: <PushRef>[pushRef('main')],
           });
-    Future<void> settle() async {
-      for (var frame = 0; frame < 8; frame++) {
-        await tester.pump();
-      }
-      await tester.pump(const Duration(milliseconds: 400));
-    }
 
     rig.model.openPush();
-    await settle();
+    await _settle(tester);
     rig.sync.pushGate = Completer<void>();
     unawaited(rig.model.pushSheet!.push());
     await tester.pump();
     unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
-    await settle();
+    await _settle(tester);
     await _click(tester, 'Wait and Close');
     rig.sync.pushGate!.complete();
-    await settle();
+    await _settle(tester);
     expect(find.text('no route to host'), findsOneWidget);
 
     refuse = false;
@@ -446,7 +440,7 @@ void main() {
       ..config = const PushConfig(gitPush: '"upstream"')
       ..log.clear();
     await _click(tester, 'Retry');
-    await settle();
+    await _settle(tester);
     expect(rig.sync.pushes, isEmpty);
     expect(rig.answer, isNull);
     expect(find.text('The push failed. Close anyway?'), findsOneWidget);
@@ -459,7 +453,7 @@ void main() {
     expect(rig.model.pushSheet!.chosen, <String>['upstream']);
 
     await _click(tester, 'Retry');
-    await settle();
+    await _settle(tester);
     expect(rig.sync.pushes, <String>['jj git push']);
     expect(rig.answer, isTrue);
   });
@@ -474,15 +468,9 @@ void main() {
     rig.sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
       for (final String remote in request.remotes ?? rig.sync.pushRemoteNames) remote: <PushRef>[pushRef('main')],
     });
-    Future<void> settle() async {
-      for (var frame = 0; frame < 8; frame++) {
-        await tester.pump();
-      }
-      await tester.pump(const Duration(milliseconds: 400));
-    }
 
     rig.model.openPush();
-    await settle();
+    await _settle(tester);
     final Completer<void> names = rig.sync.namesGate = Completer<void>();
     rig.sync
       ..names = <String>['origin', 'upstream']
@@ -496,14 +484,18 @@ void main() {
     expect(rig.model.pushSheet!.chosen, <String>['origin'], reason: 'the window still reads the remotes');
 
     await _click(tester, 'Retry');
-    await settle();
+    await _settle(tester);
     expect(rig.sync.pushes, isEmpty);
     expect(find.text('Waiting for the push to origin…'), findsOneWidget);
+    final Completer<void> push = rig.sync.pushGate = Completer<void>();
     rig.sync.namesGate = null;
     names.complete();
-    await settle();
+    await _settle(tester);
     expect(rig.sync.pushes, <String>['jj git push']);
-    expect(rig.model.pushSheet?.chosen ?? <String>['upstream'], <String>['upstream']);
+    expect(rig.model.pushSheet!.chosen, <String>['upstream']);
+    expect(find.text('Waiting for the push to upstream…'), findsOneWidget);
+    push.complete();
+    await _settle(tester);
     expect(rig.answer, isTrue);
   });
 
@@ -589,6 +581,14 @@ void main() {
     await _click(tester, 'Close Anyway');
     expect(rig.answer, isTrue, reason: 'the failed fetch has ended');
   });
+}
+
+/// Lets the reads and dry runs of the Push window run, then the sheet's animation.
+Future<void> _settle(WidgetTester tester) async {
+  for (var frame = 0; frame < 8; frame++) {
+    await tester.pump();
+  }
+  await tester.pump(const Duration(milliseconds: 400));
 }
 
 Future<void> _click(WidgetTester tester, String label) async {

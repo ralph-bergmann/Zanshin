@@ -655,8 +655,9 @@ class PushSheetModel extends ChangeNotifier {
   /// Gets a push that failed ready to run again (the leave sheet's Retry): leaves [PushSheetPhase.done] or the
   /// refusal, plans again and waits for the command's dry run. True when [push] can run then with a checked command;
   /// false when no push of this sheet failed, one runs, the sheet leaves, Push cannot run (the sheet shows why), failed
-  /// dry runs hide a row ticked by hand, or another choice replaced the command meanwhile. It pushes nothing itself. Dry
-  /// runs that fail leave the choice as it is, for the next call.
+  /// dry runs hide a row ticked by hand, another choice replaced the command meanwhile, or the remotes became others
+  /// meanwhile and the failure was not that they had ([wentElsewhere]). It pushes nothing itself. Dry runs that fail
+  /// leave the choice as it is, for the next call.
   Future<bool> replanFailed() async {
     if (!_pushHasFailed || _pushing || _closing) {
       return false;
@@ -667,12 +668,15 @@ class PushSheetModel extends ChangeNotifier {
     }
     _result = null;
     _pushError = null;
+    final List<String> remotes = _chosen;
     // A load that still reads the remotes would replace a plan for the old ones.
     await (_reading == null ? _replan() : load());
     await _checkRun;
+    // A push cannot be taken back: it goes to other remotes only after a failure told the user so.
+    final bool known = _wentElsewhere || listEquals(remotes, _chosen);
     // Failed dry runs leave no rows, and a tick without its row is not in the command: the rest (the change, say) is
     // not the push that failed.
-    return canPush && !checking && _custom.every(_rows.contains);
+    return known && canPush && !checking && _custom.every(_rows.contains);
   }
 
   /// Done: closes the sheet after a partial push and reports it.

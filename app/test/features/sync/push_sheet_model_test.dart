@@ -468,14 +468,23 @@ void main() {
       expect(model.stopped, <String>['origin', 'upstream']);
     });
 
-    test('a stop while the default push remotes are read: the push never starts, nothing was sent', () async {
-      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
-      final Future<void> push = model.push();
-      model.cancel();
-      await push;
-      expect(sync.pushes, isEmpty);
-      expect((model.phase, model.pushError, model.stopped), (PushSheetPhase.ready, null, const <String>[]));
-    });
+    for (final changed in <bool>[false, true]) {
+      test('a stop while the default push remotes are read${changed ? ', which changed' : ''}: the push never starts, '
+          'nothing was sent', () async {
+        final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+        if (changed) {
+          sync
+            ..names = <String>['origin', 'upstream']
+            ..pushRemoteNames = <String>['upstream'];
+        }
+        final Future<void> push = model.push();
+        model.cancel();
+        await push;
+        expect(sync.pushes, isEmpty);
+        expect((model.phase, model.pushError, model.stopped), (PushSheetPhase.ready, null, const <String>[]));
+        expect(model.wentElsewhere, isFalse, reason: 'a stop is no failure');
+      });
+    }
 
     test('a stop while a Track runs: the push never starts, nothing was sent', () async {
       final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
