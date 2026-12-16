@@ -976,25 +976,31 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       return false;
     }
     _sheetOperation = null;
-    // A full success closes the sheet; a partial push shows its result, a refusal its error; a stop or a cancel is no
-    // failure.
-    final GitPushResult? result = sheet.closing || sheet.phase != PushSheetPhase.done ? null : sheet.result;
-    final PushFailure? partial = result?.failure;
-    final ZanshinFfiException? refused = sheet.closing ? null : sheet.pushError;
-    final SyncFailure? failed = partial != null
-        ? (reason: _pushFailureText(partial), recorded: result?.recorded ?? false)
-        : refused == null
-        ? null
-        : _failureOf(refused);
+    final SyncFailure? failed = _sheetFailure(sheet);
     operation._end(failed);
     if (failed != null && operation.watched) {
-      // The window shows it too, but the project may be left once the user answers.
+      // The project may be left once the user answers, and the window with it.
       _show(_pushFailedEntry((_) => failed.reason));
     }
     if (sheet.stopped case final List<String> reached when operation._stopping) {
       _show(_pushStoppedEntry(reached));
     }
     return true;
+  }
+
+  /// How the push that [sheet] just ended failed: in part, refused, or with nothing sent because jj would have pushed to
+  /// other remotes than shown. Null for a full success, which closes the sheet, and for a stop or a cancel.
+  SyncFailure? _sheetFailure(PushSheetModel sheet) {
+    if (sheet.closing) {
+      return null;
+    }
+    if (sheet.result case GitPushResult(:final PushFailure failure, :final bool recorded)) {
+      return (reason: _pushFailureText(failure), recorded: recorded);
+    }
+    if (sheet.pushError case final ZanshinFfiException refused) {
+      return _failureOf(refused);
+    }
+    return sheet.wentElsewhere ? (reason: platformStrings().pushRemotesChanged, recorded: false) : null;
   }
 
   /// Keeps [operation] in [_running] until it ends.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-/// How an operation the leave sheet watches failed: git's or jj's `reason`, and whether jj `recorded` what it did (a
-/// push that reached some remotes).
+/// How an operation the leave sheet watches failed: the `reason`, git's or jj's words or the app's own, and whether jj
+/// `recorded` what it did (a push that reached some remotes).
 typedef SyncFailure = ({String reason, bool recorded});
 
 /// Something that runs while the user leaves (a push, a fetch, a clone or a creation), which the leave sheet waits for

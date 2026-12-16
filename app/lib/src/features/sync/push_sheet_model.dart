@@ -44,7 +44,8 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 ///   not wait for it, as `jj git push` on the console needs no dry run first.
 /// - **Push** runs the command; a full success closes the sheet and reports through `onPushed`, a partial one stays as
 ///   [PushSheetPhase.done] until [done]. A refusal before the network keeps the sheet ready with jj's text ([pushError]),
-///   which a re-plan leaves and the user's next choice or fix-it removes.
+///   which a re-plan leaves and the user's next choice or fix-it removes. One that would go to other default remotes than
+///   shown sends nothing, shows the new ones and counts as failed ([wentElsewhere]).
 /// - **Early push:** one pressed while a dry run is out. When jj refuses it or it sends nothing, the sheet plans again,
 ///   as it has not yet shown what that push would do.
 /// - **Stop:** [cancel] while the push runs stops it. Once it ended cancelled, the sheet is ready, plans again (signing
@@ -115,9 +116,10 @@ class PushSheetModel extends ChangeNotifier {
   GitPushResult? _result;
   ZanshinFfiException? _pushError;
 
-  /// Whether a push of this sheet was refused or failed in part: what the user pressed may run again ([replanFailed]).
-  /// It stays set, as a Retry that cannot push leaves no other trace of that push.
+  /// Whether a push of this sheet was refused, failed in part or [wentElsewhere]: what the user pressed may run again
+  /// ([replanFailed]). It stays set, as a Retry that cannot push leaves no other trace of that push.
   var _pushHasFailed = false;
+  var _wentElsewhere = false;
   var _closing = false;
   var _disposed = false;
   var _planSerial = 0;
@@ -202,6 +204,9 @@ class PushSheetModel extends ChangeNotifier {
   /// A refusal of the last push before the network; null again after a Retry ([replanFailed]), the user's next choice, or
   /// a fix-it without a [fixErrorOf] (a failed Fetch has none: the project's toast reports it).
   ZanshinFfiException? get pushError => _pushError;
+
+  /// Whether the last push sent nothing because jj's default push remotes were no longer the ones the sheet showed.
+  bool get wentElsewhere => _wentElsewhere;
 
   /// The remotes the push the user stopped reached, in its order; empty when it reached none, null without a stop.
   List<String>? get stopped => _stopped;
@@ -593,8 +598,8 @@ class PushSheetModel extends ChangeNotifier {
   /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
   /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
   /// ready with [pushError] — tracking that ran stays. A command without `--remote` runs only while jj's default push
-  /// remotes are the ones the sheet shows; else nothing runs and the sheet [load]s. An early push that is refused or
-  /// sends nothing plans again, and `onPushed` does not hear of it unless the project was left.
+  /// remotes are the ones the sheet shows; else nothing runs, the push [wentElsewhere] and the sheet [load]s. An early
+  /// push that is refused or sends nothing plans again, and `onPushed` does not hear of it unless the project was left.
   Future<void> push() async {
     if (!canPush) {
       return;
@@ -608,6 +613,7 @@ class PushSheetModel extends ChangeNotifier {
     _stopped = null;
     _progress = null;
     _pushError = null;
+    _wentElsewhere = false;
     _notify();
     final GitPushResult result;
     StreamSubscription<ProgressEvent>? progress;
@@ -616,8 +622,7 @@ class PushSheetModel extends ChangeNotifier {
       final bool elsewhere = await _goesElsewhere(run, early: early);
       _throwIfCancelled();
       if (elsewhere) {
-        _pushing = false;
-        await load();
+        await _endElsewhere();
         return;
       }
       for (final track in tracks) {
@@ -662,7 +667,8 @@ class PushSheetModel extends ChangeNotifier {
     }
     _result = null;
     _pushError = null;
-    await _replan();
+    // A load that still reads the remotes would replace a plan for the old ones.
+    await (_reading == null ? _replan() : load());
     await _checkRun;
     // Failed dry runs leave no rows, and a tick without its row is not in the command: the rest (the change, say) is
     // not the push that failed.
@@ -735,6 +741,14 @@ class PushSheetModel extends ChangeNotifier {
       (early
           ? (await _sync.pushConfig()).gitPush != _config.gitPush
           : !listEquals(_defaults, await _sync.pushRemotes()));
+
+  /// Leaves the pushing state of a push that [wentElsewhere] and shows the remotes it would go to now.
+  Future<void> _endElsewhere() async {
+    _wentElsewhere = true;
+    _pushHasFailed = true;
+    _pushing = false;
+    await load();
+  }
 
   /// Ends [read]'s reading; false when a newer [load] reads or the sheet is gone: [read] then changes nothing.
   bool _endsRead(Object read) {

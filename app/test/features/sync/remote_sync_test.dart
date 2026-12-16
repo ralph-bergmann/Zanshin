@@ -195,10 +195,12 @@ void main() {
     await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.push', 'mirror', workspaceRoot: path);
     await model.push();
     expect(await pushedTo(), isEmpty);
+    expect(model.wentElsewhere, isTrue);
     expect(<String>[...model.chosen, model.command], <String>['mirror', 'jj git push --all']);
 
     await checked();
     await model.push();
+    expect(model.wentElsewhere, isFalse);
     expect(results.single.failure, isNull);
     expect(await pushedTo(), <String>['mirror']);
   });

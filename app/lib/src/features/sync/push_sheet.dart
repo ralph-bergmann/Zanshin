@@ -178,27 +178,32 @@ class _SheetWindow extends StatelessWidget {
       title: context.l10n.pushSheetTitle,
       // The remotes may take three quarters of the header beside the title.
       header: <Widget>[Flexible(flex: 3, child: _Remotes(model: model))],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(
-            child: ZsScrollArea(
-              controller: sheet.scroll,
-              child: SingleChildScrollView(
-                controller: sheet.scroll,
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-                child: _Body(
-                  model: model,
-                  name: sheet.name,
-                  nameFocus: sheet.nameFocus,
-                  onRename: sheet.rename.open,
-                  skeletons: skeletons,
+      body: LayoutBuilder(
+        builder: (context, body) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, list) => ZsScrollArea(
+                  controller: sheet.scroll,
+                  child: SingleChildScrollView(
+                    controller: sheet.scroll,
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                    child: _Body(
+                      model: model,
+                      name: sheet.name,
+                      nameFocus: sheet.nameFocus,
+                      onRename: sheet.rename.open,
+                      skeletons: skeletons,
+                      footer: body.maxHeight - list.maxHeight,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          _Footer(model: model, push: sheet.push),
-        ],
+            _Footer(model: model, push: sheet.push),
+          ],
+        ),
       ),
     ),
   );
@@ -388,8 +393,8 @@ class _RemoteChip extends StatelessWidget {
   }
 }
 
-/// jj's errors and the note after a push, the rows (or after pushing, the results), the change row, the quiet lines, and
-/// last the notes about signing: every dry run can change them, and above the rows they would move them.
+/// jj's errors and the note after a push, the rows (or after pushing, the results), the change row, and last what every
+/// dry run can change: above the rows it would move them.
 class _Body extends StatelessWidget {
   const _Body({
     required this.model,
@@ -397,6 +402,7 @@ class _Body extends StatelessWidget {
     required this.nameFocus,
     required this.onRename,
     required this.skeletons,
+    required this.footer,
   });
 
   final PushSheetModel model;
@@ -405,46 +411,47 @@ class _Body extends StatelessWidget {
   final _RenameAt onRename;
   final bool skeletons;
 
+  /// The footer's height.
+  final double footer;
+
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
     final done = model.phase == PushSheetPhase.done;
-    final List<String> remotes = model.chosen;
     final bool hasTags = <PushRowKey>[
       ...model.rows,
       for (final PushEarlyRow row in model.earlyRows) row.key,
     ].any((key) => key.kind == PushRefKind.tag);
-    final List<String> emptyRemotes = model.emptyRemotes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
       children: <Widget>[
-        if (model.planError case final ZanshinFfiException error)
-          _Note(text: _errorText(error), tone: _NoteTone.error, identifier: 'push-plan-error'),
-        if (model.pushError case final ZanshinFfiException error)
-          _Note(text: _errorText(error), tone: _NoteTone.error, identifier: 'push-error'),
-        if (done) _DoneNote(model: model),
-        // Keyed: notes above and below them can go in one frame, and a control the user is in must keep the focus.
-        _Rows(
-          key: const ValueKey<String>('push-rows'),
-          model: model,
-          hasTags: hasTags,
-          done: done,
-          onRename: onRename,
-          skeletons: skeletons,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: <Widget>[
+            if (model.planError case final ZanshinFfiException error)
+              _Note(text: _errorText(error), tone: _NoteTone.error, identifier: 'push-plan-error'),
+            if (model.pushError case final ZanshinFfiException error)
+              _Note(text: _errorText(error), tone: _NoteTone.error, identifier: 'push-error'),
+            if (done) _DoneNote(model: model),
+            // Keyed: a control the user is in must keep the focus, whatever comes or goes around it.
+            _Rows(
+              key: const ValueKey<String>('push-rows'),
+              model: model,
+              hasTags: hasTags,
+              done: done,
+              onRename: onRename,
+              skeletons: skeletons,
+            ),
+            if (model.change != null && !done)
+              _ChangeRow(
+                key: const ValueKey<String>('push-change-row'),
+                model: model,
+                name: name,
+                nameFocus: nameFocus,
+              ),
+          ],
         ),
-        if (model.change != null && !done)
-          _ChangeRow(
-            key: const ValueKey<String>('push-change-row'),
-            model: model,
-            name: name,
-            nameFocus: nameFocus,
-          ),
-        if (!done && emptyRemotes.isNotEmpty)
-          _Note(text: strings.pushSheetEmptyRemotes(emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
-        if (!done && model.phase == PushSheetPhase.ready && model.empty && remotes.isNotEmpty)
-          _NothingToPush(model: model, hasTags: hasTags),
-        if (model.config.signOnPush) _SigningNotes(signPlan: model.signPlan),
+        _NotesBelow(model: model, hasTags: hasTags, footer: footer),
       ],
     );
   }
@@ -458,56 +465,94 @@ String pushStoppedText(AppLocalizations strings, List<String> reached) =>
 /// jj's text of [error]: its context (else its code), then its hints, one per line.
 String _errorText(ZanshinFfiException error) => <String>[error.context ?? error.code, ...error.hints].join('\n');
 
-/// The notes while sign-on-push is set: how many commits the push signs, once the dry run says, with what signing does,
-/// and the commits it skips. They keep the room they once took, so that no row moves when they get shorter.
-class _SigningNotes extends StatelessWidget {
-  const _SigningNotes({required this.signPlan});
+/// What every dry run can change: the remotes that get nothing or that there is nothing to push, then, while sign-on-push
+/// is set, how many commits the push signs, once the dry run says, with what signing does, and the commits it skips.
+/// Together with the [footer] they keep the room they once took, so that no row moves when one of them gets shorter or
+/// goes, or the footer's command does.
+class _NotesBelow extends StatelessWidget {
+  const _NotesBelow({required this.model, required this.hasTags, required this.footer});
 
-  final PushSignPlan? signPlan;
+  final PushSheetModel model;
+  final bool hasTags;
+
+  /// The footer's height.
+  final double footer;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
+    final done = model.phase == PushSheetPhase.done;
+    final List<String> emptyRemotes = model.emptyRemotes;
+    final PushSignPlan? signPlan = model.signPlan;
     final List<UnsignedCommit> skipped = signPlan?.skipped ?? const <UnsignedCommit>[];
+    final notes = <Widget>[
+      if (!done && emptyRemotes.isNotEmpty)
+        _Note(text: strings.pushSheetEmptyRemotes(emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
+      if (model.phase == PushSheetPhase.ready && model.empty && model.chosen.isNotEmpty)
+        _NothingToPush(model: model, hasTags: hasTags),
+      if (model.config.signOnPush) ...<Widget>[
+        _Note(
+          // Keyed: it must not take over the live region of a note that goes above it.
+          key: const ValueKey<String>('push-signing'),
+          text: <String>[
+            switch (signPlan) {
+              null => strings.pushSheetSigning,
+              final PushSignPlan plan => strings.pushSheetSigningPlan(plan.toSign.length),
+            },
+            strings.pushHelpSigning,
+          ].join('\n'),
+          identifier: 'push-signing',
+        ),
+        if (skipped.isNotEmpty)
+          _Note(
+            text: strings.pushSheetSigningSkipped(skipped.length),
+            identifier: 'push-signing-skipped',
+            details: _SkippedCommits(commits: skipped),
+          ),
+      ],
+    ];
     return _KeptHeight(
+      footer: footer,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
         children: <Widget>[
-          _Note(
-            text: <String>[
-              switch (signPlan) {
-                null => strings.pushSheetSigning,
-                final PushSignPlan plan => strings.pushSheetSigningPlan(plan.toSign.length),
-              },
-              strings.pushHelpSigning,
-            ].join('\n'),
-            identifier: 'push-signing',
-          ),
-          if (skipped.isNotEmpty)
-            _Note(
-              text: strings.pushSheetSigningSkipped(skipped.length),
-              identifier: 'push-signing-skipped',
-              details: _SkippedCommits(commits: skipped),
-            ),
+          // The gap goes with its note: without one there is no gap below the rows.
+          for (final Widget note in notes) Padding(key: note.key, padding: const EdgeInsets.only(top: 14), child: note),
         ],
       ),
     );
   }
 }
 
-/// Keeps the greatest height its child had at the same width. A scroll view at its end moves its content as soon as that
-/// gets shorter, so the rows would jump by what the child loses.
+/// Keeps the greatest height its child and the [footer] below the scroll view had together at the same width. A scroll
+/// view at its end moves its content as soon as that gets shorter or the view gets higher, so the rows would jump by
+/// what the child or the footer loses.
 class _KeptHeight extends SingleChildRenderObjectWidget {
-  const _KeptHeight({required Widget super.child});
+  const _KeptHeight({required this.footer, required Widget super.child});
+
+  final double footer;
 
   @override
-  _RenderKeptHeight createRenderObject(BuildContext context) => _RenderKeptHeight();
+  _RenderKeptHeight createRenderObject(BuildContext context) => _RenderKeptHeight(footer);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderKeptHeight renderObject) => renderObject.footer = footer;
 }
 
 class _RenderKeptHeight extends RenderProxyBox {
+  _RenderKeptHeight(this._footer);
+
+  double _footer;
   double? _width;
   double _tallest = 0;
+
+  double get footer => _footer;
+  set footer(double value) {
+    if (value != _footer) {
+      _footer = value;
+      markNeedsLayout();
+    }
+  }
 
   @override
   void performLayout() {
@@ -517,8 +562,8 @@ class _RenderKeptHeight extends RenderProxyBox {
       _tallest = 0;
     }
     final Size wanted = (child!..layout(constraints, parentUsesSize: true)).size;
-    _tallest = math.max(_tallest, wanted.height);
-    size = constraints.constrain(Size(wanted.width, _tallest));
+    _tallest = math.max(_tallest, wanted.height + _footer);
+    size = constraints.constrain(Size(wanted.width, _tallest - _footer));
   }
 }
 
@@ -2035,7 +2080,7 @@ class _Sentence extends StatelessWidget {
 
 /// A note in the warn or error tone (DS push.css:60-65), announced.
 class _Note extends StatelessWidget {
-  const _Note({required this.text, this.tone = _NoteTone.warn, this.identifier, this.details});
+  const _Note({required this.text, this.tone = _NoteTone.warn, this.identifier, this.details, super.key});
 
   final String text;
   final _NoteTone tone;

@@ -4551,6 +4551,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushStoppedNothing => 'Push stopped. Nothing was sent.';
 
   @override
+  String get pushRemotesChanged =>
+      'jj\'s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.';
+
+  @override
   String leaveTitle(String kind, String operation, int count) {
     String _temp0 = intl.Intl.selectLogic(
       kind,

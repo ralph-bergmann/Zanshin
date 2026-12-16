@@ -112,6 +112,10 @@ const _refused = ZanshinFfiException('jj.network_error', 'no route to host');
 /// jj's refusal of every dry run while the config has a broken template.
 const _broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
 
+/// Why a push sent nothing: another program changed the remotes it would go to.
+const _remotesChanged =
+    "jj's default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.";
+
 const _request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
 
 void main() {
@@ -591,6 +595,52 @@ void main() {
     expect(rig.sync.pushes, isEmpty);
     expect(answer(), isTrue);
   });
+
+  for (final early in <bool>[false, true]) {
+    _rigTest(
+      "a push that finds jj's default push remotes changed pushes nothing and turns the sheet to its failure; Retry "
+      'pushes to the new default (pressed ${early ? 'while the dry runs are out' : 'on a checked command'})',
+      (
+        tester,
+        rig,
+      ) async {
+        rig.sync
+          ..config = const PushConfig(gitPush: '"origin"')
+          ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            for (final String remote in request.remotes ?? rig.sync.pushRemoteNames) remote: <PushRef>[pushRef('main')],
+          });
+        await tester.pump();
+        final Completer<void>? dryRuns = rig.sync.dryRunGate = early ? Completer<void>() : null;
+        rig.model.openPush();
+        await _settle(tester);
+        final PushSheetModel window = rig.model.pushSheet!;
+        expect((window.canPush, window.checking), (true, early));
+
+        rig.sync
+          ..names = <String>['origin', 'upstream']
+          ..pushRemoteNames = <String>['upstream']
+          ..config = const PushConfig(gitPush: '"upstream"');
+        unawaited(window.push());
+        final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+        expect(rig.sheet.operations.single, _kind(SyncOperationKind.push));
+        rig.sheet.wait();
+        rig.sync.dryRunGate = null;
+        dryRuns?.complete();
+        await _settle(tester);
+        expect(rig.sync.pushes, isEmpty);
+        expect((rig.sheet.phase, answer()), (LeavePhase.failed, null));
+        expect(rig.sheet.operations.single.failure, (reason: _remotesChanged, recorded: false));
+        expect(rig.toastKinds, <ShellToastKind>[ShellToastKind.syncPushFailed]);
+        expect(window.phase, PushSheetPhase.ready);
+        expect(window.chosen, <String>['upstream']);
+
+        rig.sheet.retry();
+        await _settle(tester);
+        expect(rig.sync.pushes, <String>['jj git push']);
+        expect(answer(), isTrue);
+      },
+    );
+  }
 
   _rigTest('a push without the window that throws something other than a jj error turns the sheet to its failure', (
     tester,

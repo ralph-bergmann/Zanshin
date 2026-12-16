@@ -406,6 +406,107 @@ void main() {
     expect(find.text('jj recorded nothing.'), findsNothing);
   });
 
+  _sheetTest("Retry after jj's default push remotes changed pushes nothing and says so; the next Retry pushes there", (
+    tester,
+    rig,
+  ) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+    await tester.pump();
+    var refuse = true;
+    rig.sync.pushAnswer = (request) => !request.dryRun && refuse
+        ? throw const ZanshinFfiException('jj.network_error', 'no route to host')
+        : pushResult(<String, List<PushRef>>{
+            for (final String remote in request.remotes ?? rig.sync.pushRemoteNames) remote: <PushRef>[pushRef('main')],
+          });
+    Future<void> settle() async {
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    rig.model.openPush();
+    await settle();
+    rig.sync.pushGate = Completer<void>();
+    unawaited(rig.model.pushSheet!.push());
+    await tester.pump();
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await settle();
+    await _click(tester, 'Wait and Close');
+    rig.sync.pushGate!.complete();
+    await settle();
+    expect(find.text('no route to host'), findsOneWidget);
+
+    refuse = false;
+    rig.sync
+      ..pushGate = null
+      ..names = <String>['origin', 'upstream']
+      ..pushRemoteNames = <String>['upstream']
+      ..config = const PushConfig(gitPush: '"upstream"')
+      ..log.clear();
+    await _click(tester, 'Retry');
+    await settle();
+    expect(rig.sync.pushes, isEmpty);
+    expect(rig.answer, isNull);
+    expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+    expect(
+      find.text("jj's default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones."),
+      findsOneWidget,
+    );
+    expect(find.text('jj recorded nothing.'), findsOneWidget);
+    expect(rig.buttons(tester), <String>['Keep Open', 'Retry', 'Close Anyway']);
+    expect(rig.model.pushSheet!.chosen, <String>['upstream']);
+
+    await _click(tester, 'Retry');
+    await settle();
+    expect(rig.sync.pushes, <String>['jj git push']);
+    expect(rig.answer, isTrue);
+  });
+
+  _sheetTest("Retry while the Push window still reads jj's new default push remotes waits for them and pushes there", (
+    tester,
+    rig,
+  ) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+    await tester.pump();
+    rig.sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+      for (final String remote in request.remotes ?? rig.sync.pushRemoteNames) remote: <PushRef>[pushRef('main')],
+    });
+    Future<void> settle() async {
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    rig.model.openPush();
+    await settle();
+    final Completer<void> names = rig.sync.namesGate = Completer<void>();
+    rig.sync
+      ..names = <String>['origin', 'upstream']
+      ..pushRemoteNames = <String>['upstream']
+      ..config = const PushConfig(gitPush: '"upstream"');
+    unawaited(rig.model.pushSheet!.push());
+    unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+    expect(rig.model.pushSheet!.chosen, <String>['origin'], reason: 'the window still reads the remotes');
+
+    await _click(tester, 'Retry');
+    await settle();
+    expect(rig.sync.pushes, isEmpty);
+    expect(find.text('Waiting for the push to origin…'), findsOneWidget);
+    rig.sync.namesGate = null;
+    names.complete();
+    await settle();
+    expect(rig.sync.pushes, <String>['jj git push']);
+    expect(rig.model.pushSheet?.chosen ?? <String>['upstream'], <String>['upstream']);
+    expect(rig.answer, isTrue);
+  });
+
   _sheetTest("a fetch that starts while the sheet shows a push's failure leaves the failure; its end closes nothing", (
     tester,
     rig,

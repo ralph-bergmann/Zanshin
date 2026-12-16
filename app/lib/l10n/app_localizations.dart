@@ -6520,6 +6520,12 @@ abstract class AppLocalizations {
   /// **'Push stopped. Nothing was sent.'**
   String get pushStoppedNothing;
 
+  /// Why the Push window's push sent nothing: another program changed the remotes jj pushes to by default. Two lines in the leave sheet once a push it waited for failed; shown inside toastPushFailed too.
+  ///
+  /// In en, this message translates to:
+  /// **'jj\'s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.'**
+  String get pushRemotesChanged;
+
   /// Title of the sheet that asks, before the project window or the Projects window closes, the app switches to another project, the Projects window opens a project or the app quits, whether to wait for the running push, fetch, clone or creation or stop it. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many run.
   ///
   /// In en, this message translates to:

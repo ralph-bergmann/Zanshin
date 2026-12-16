@@ -1731,7 +1731,7 @@ void main() {
       semantics.dispose();
     });
 
-    group('the notes about signing are last', () {
+    group('the notes below the rows', () {
       final movable = RegExp(r'^push-((early|row)-bookmark-b\d+|change)$');
 
       /// The top of each part that [parts] names, in order from top to bottom; a row has one name, early or not.
@@ -1759,6 +1759,16 @@ void main() {
         }
       }
 
+      /// Scrolls the list to its end, where the part [above] shows, and says where the rows stand then. The drag starts
+      /// on the row [from].
+      Future<Map<String, double>> scrollToEnd(WidgetTester tester, {required String above, String from = 'b1'}) async {
+        await tester.drag(find.text(from), const Offset(0, -3000));
+        await tester.pump();
+        final ScrollPosition position = Scrollable.of(tester.element(_id(above))).position;
+        expect((position.extentBefore > 0, position.extentAfter), (true, 0));
+        return tops(tester, movable);
+      }
+
       /// A plan that signs a commit and skips [skipped].
       PushSignPlan signing(int skipped) => PushSignPlan(
         toSign: <UnsignedCommit>[unsigned('z', 'f')],
@@ -1767,28 +1777,32 @@ void main() {
         ],
       );
 
-      /// The window's content at its first size with sign-on-push set, its dry runs held out. `jj git push` sends the
-      /// first of the [bookmarks] bookmarks `b0`, `b1`, …; the others are sent once ticked. The dry runs sign as [plan]
-      /// says; [push] answers the real push.
+      /// The window's content at its first size, its dry runs held out. `jj git push` sends the first of the
+      /// [bookmarks] bookmarks `b0`, `b1`, … to the first of the [remotes], all of them defaults; the other bookmarks
+      /// are sent there once ticked. With a [plan] sign-on-push is set and the dry runs sign as it says; [push] answers
+      /// the real push.
       Future<FakeRemoteSync> opening(
         WidgetTester tester, {
         required int bookmarks,
-        required ValueGetter<PushSignPlan> plan,
+        ValueGetter<PushSignPlan>? plan,
         PushChangeTarget? change = const (shown: ZsChangeId('@'), rev: '@'),
         PushAnswer push = _bare,
         ValueListenable<double>? width,
+        List<String> remotes = const <String>['origin'],
       }) async {
         useShellWindow(tester);
         await loadAppFonts(tester);
         final all = <String>[for (var i = 0; i < bookmarks; i++) 'b$i'];
         final sync = FakeRemoteSync()
+          ..names = remotes
+          ..pushRemoteNames = remotes
           ..dryRunGate = Completer<void>()
-          ..config = const PushConfig(signOnPushRevset: '~signed() & mine()')
+          ..config = PushConfig(signOnPushRevset: plan == null ? null : '~signed() & mine()')
           ..bookmarkRows = <Bookmark>[for (final String name in all) localRow(name, 'new', synced: false)]
           ..pushAnswer = (request) => !request.dryRun
               ? push(request)
               : pushResult(<String, List<PushRef>>{
-                  'origin': <PushRef>[
+                  remotes.first: <PushRef>[
                     for (final String name in switch (request.mode) {
                       PushMode.bare || PushMode.tracked => all.take(1),
                       PushMode.all => all,
@@ -1797,7 +1811,8 @@ void main() {
                     })
                       pushRef(name),
                   ],
-                }, signPlan: plan());
+                  for (final String remote in remotes.skip(1)) remote: const <PushRef>[],
+                }, signPlan: plan?.call());
         final model = PushSheetModel(sync: sync, change: change, onPushed: (_) {}, fetch: ({remotes}) async {});
         addTearDown(model.dispose);
         await tester.pumpWidget(
@@ -1858,11 +1873,7 @@ void main() {
         for (var frame = 0; frame < 8; frame++) {
           await tester.pump();
         }
-        await tester.drag(find.text('b1'), const Offset(0, -3000));
-        await tester.pump();
-        final ScrollPosition position = Scrollable.of(tester.element(_id('push-signing'))).position;
-        expect((position.extentBefore > 0, position.extentAfter), (true, 0));
-        final Map<String, double> before = tops(tester, movable);
+        final Map<String, double> before = await scrollToEnd(tester, above: 'push-signing');
 
         sync.dryRunGate = Completer<void>();
         await tester.tap(_id('push-row-bookmark-b28-check'));
@@ -1872,6 +1883,110 @@ void main() {
         answer(sync);
         await expectStill(tester, before);
         expect(_id('push-signing-skipped'), findsOneWidget);
+      });
+
+      testWidgets(
+        'in a list scrolled to its end no row moves when a tick takes the note about empty remotes away and the '
+        'dry run brings it back',
+        (tester) async {
+          final FakeRemoteSync sync = await opening(
+            tester,
+            bookmarks: 30,
+            change: null,
+            remotes: const <String>['origin', 'upstream'],
+          );
+          answer(sync);
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump();
+          }
+          final Map<String, double> before = await scrollToEnd(tester, above: 'push-empty-remotes');
+
+          // The first tick turns the mode custom.
+          for (final name in <String>['b28', 'b27']) {
+            sync.dryRunGate = Completer<void>();
+            await tester.tap(_id('push-row-bookmark-$name-check'));
+            await expectStill(tester, before);
+            expect(_id('push-empty-remotes'), findsNothing);
+            answer(sync);
+            await expectStill(tester, before);
+            expect(_id('push-empty-remotes'), findsOneWidget);
+          }
+        },
+      );
+
+      testWidgets('in a list scrolled to its end no row moves when a tick takes "Nothing to push" away', (
+        tester,
+      ) async {
+        final FakeRemoteSync sync = await opening(tester, bookmarks: 30, change: null);
+        answer(sync);
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump();
+        }
+        await tester.tap(_id('push-row-bookmark-b0-check'));
+        await tester.pump();
+        final Map<String, double> before = await scrollToEnd(tester, above: 'push-nothing');
+
+        for (final nothing in <bool>[false, true]) {
+          await tester.tap(_id('push-row-bookmark-b28-check'));
+          await expectStill(tester, before);
+          expect(_id('push-nothing'), nothing ? findsOneWidget : findsNothing);
+        }
+      });
+
+      for (final (what, ticked) in <(String, List<String>)>[
+        ('takes the command out of the footer', <String>['b28']),
+        ('makes the command a line shorter', <String>['b25', 'b26', 'b27', 'b29', 'b28']),
+      ]) {
+        testWidgets('in a list scrolled to its end no row moves when an untick $what', (tester) async {
+          final FakeRemoteSync sync = await opening(tester, bookmarks: 30, change: null);
+          answer(sync);
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump();
+          }
+          // "Nothing to push" showed once: its room is there already and does not make up for the lower footer.
+          await tester.tap(_id('push-row-bookmark-b0-check'));
+          await tester.pump();
+          await scrollToEnd(tester, above: 'push-nothing');
+          for (final name in ticked) {
+            await tester.tap(_id('push-row-bookmark-$name-check'));
+            await tester.pump();
+          }
+          final Map<String, double> before = await scrollToEnd(tester, above: 'push-row-bookmark-b29', from: 'b27');
+          final double footer = tester.getSize(_id('push-command')).height;
+
+          await tester.tap(_id('push-row-bookmark-${ticked.last}-check'));
+          await expectStill(tester, before);
+          final Finder command = _id('push-command');
+          expect(command.evaluate().isEmpty ? 0 : tester.getSize(command).height, lessThan(footer));
+        });
+      }
+
+      testWidgets('a tick that takes the note about empty remotes away leaves the note about signing as it is', (
+        tester,
+      ) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final FakeRemoteSync sync = await opening(
+          tester,
+          bookmarks: 2,
+          plan: () => signing(0),
+          remotes: const <String>['origin', 'upstream'],
+        );
+        answer(sync);
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump();
+        }
+        expect(_id('push-empty-remotes'), findsOneWidget);
+        final int note = tester.getSemantics(_id('push-signing')).id;
+
+        sync.dryRunGate = Completer<void>();
+        await tester.tap(_id('push-row-bookmark-b1-check'));
+        await tester.pump();
+        expect(_id('push-empty-remotes'), findsNothing);
+        // A live region that takes over another note's node is a change VoiceOver may read out.
+        expect(tester.getSemantics(_id('push-signing')).id, note);
+        answer(sync);
+        await tester.pump();
+        semantics.dispose();
       });
 
       testWidgets('the room they keep when they get shorter goes once the window has another width', (tester) async {
