@@ -66,20 +66,6 @@ void main() {
       expect(calls.single.arguments, <String, Object>{'window': 7});
     });
 
-    testWidgets("follow hands on the runner's answer, whether it moved the window; without one it is false", (
-      tester,
-    ) async {
-      bool? answer;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, (call) async => answer);
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, null));
-
-      expect(await sendFollow(window: 7), isFalse);
-      answer = false;
-      expect(await sendFollow(window: 7), isFalse);
-      answer = true;
-      expect(await sendFollow(window: 7), isTrue);
-    });
-
     testWidgets("placeButtons sends the window handle and the traffic lights' new line", (tester) async {
       final List<MethodCall> calls = recordCalls(tester);
 
@@ -103,16 +89,16 @@ void main() {
     });
   });
 
-  test("a dialog window's restore names the secondary chrome, the position-only frame and the floating level", () {
+  test("a dialog window's restore names the secondary chrome, the full frame and the normal or the floating level", () {
     expect(
       restoreArguments(
         window: 7,
         key: 'settings',
         chrome: WindowChromeKind.secondary,
-        frame: WindowFrameMode.position,
+        frame: WindowFrameMode.full,
         level: WindowLevel.normal,
       ),
-      <String, Object>{'window': 7, 'key': 'settings', 'chrome': 'secondary', 'frame': 'position', 'level': 'normal'},
+      <String, Object>{'window': 7, 'key': 'settings', 'chrome': 'secondary', 'frame': 'full', 'level': 'normal'},
     );
     expect(
       restoreArguments(

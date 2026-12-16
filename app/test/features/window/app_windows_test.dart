@@ -88,14 +88,14 @@ void main() {
       <BoxConstraints>[
         defaultWindowConstraints,
         const BoxConstraints(minWidth: 680, minHeight: 440),
-        const BoxConstraints(maxWidth: 620, maxHeight: 740),
+        const BoxConstraints(minWidth: 620, minHeight: 420),
         const BoxConstraints(minWidth: 820, minHeight: 460),
       ],
     );
     expect(factory.requests.map((request) => request.size), <Size?>[
       defaultWindowSize,
       const Size(900, 640),
-      null,
+      const Size(620, 740),
       const Size(880, 580),
     ]);
     expect(registry.windows.first.controller, isA<WindowController>());
@@ -199,18 +199,16 @@ void main() {
     expect(
       settings,
       dialogPlan
-          .having((plan) => plan.size, 'size', isNull)
-          .having((plan) => plan.constraints, 'constraints', const BoxConstraints(maxWidth: 620, maxHeight: 740))
+          .having((plan) => plan.size, 'size', const Size(620, 740))
+          .having((plan) => plan.constraints, 'constraints', const BoxConstraints(minWidth: 620, minHeight: 420))
           .having((plan) => plan.resizable, 'resizable', isTrue),
-      reason: 'content-sized, resizable (Story 11.19)',
     );
     expect(settingsWindowSpec.keepsAppAlive, isFalse);
-    expect(settingsWindowMinimum, const Size(620, 420), reason: 'set after the first frame');
     expect(settings.runnerArguments(window: 3), <String, Object>{
       'window': 3,
       'key': 'settings',
       'chrome': 'secondary',
-      'frame': 'position',
+      'frame': 'full',
       'level': 'normal',
     });
 
@@ -352,10 +350,7 @@ void main() {
       tester,
     ) async {
       final followed = <(DialogWindowController, bool)>[];
-      final AppWindows windows = followingWindows((dialog) async {
-        followed.add((dialog, dialog.isActivated));
-        return true;
-      });
+      final AppWindows windows = followingWindows((dialog) async => followed.add((dialog, dialog.isActivated)));
       await openThree(windows);
       expect(followed, isEmpty, reason: 'a first open places the window natively');
       final projects = windows.controllerOf(projectsWindowKey)! as DialogWindowController;
@@ -372,10 +367,7 @@ void main() {
 
     testWidgets('a dialog closed during the follow is not activated', (tester) async {
       late AppWindows windows;
-      windows = followingWindows((dialog) async {
-        windows.close(projectsWindowKey);
-        return true;
-      });
+      windows = followingWindows((dialog) async => windows.close(projectsWindowKey));
       await openThree(windows);
       final settings = windows.controllerOf(settingsWindowKey)! as DialogWindowController;
 
@@ -385,63 +377,20 @@ void main() {
       expect(settings.isActivated, isTrue, reason: 'nothing else came to the front');
     });
 
-    testWidgets("the dialog's move handler hears that the follow starts, then whether the window moved or stayed", (
-      tester,
-    ) async {
-      final log = <Object>[];
-      var moves = true;
-      var fails = false;
-      final AppWindows windows = followingWindows((dialog) async {
-        log.add('follow');
-        await null;
-        log.add('answer');
-        if (fails) {
-          throw StateError('no runner');
-        }
-        return moves;
-      });
-      await openThree(windows);
-      windows
-        ..setMoveHandler(projectsWindowKey, log.add)
-        ..setMoveHandler(settingsWindowKey, (_) => log.add('settings'));
-
-      await openProjects(windows);
-      expect(log, <Object>[DialogMove.started, 'follow', 'answer', DialogMove.moved]);
-
-      log.clear();
-      moves = false;
-      await openProjects(windows);
-      expect(log, <Object>[DialogMove.started, 'follow', 'answer', DialogMove.stayed]);
-
-      log.clear();
-      (moves, fails) = (true, true);
-      await openProjects(windows);
-      expect(log, <Object>[DialogMove.started, 'follow', 'answer', DialogMove.stayed], reason: 'a failed move is over');
-
-      log.clear();
-      windows.setMoveHandler(projectsWindowKey, null);
-      await openProjects(windows);
-      expect(log, <Object>['follow', 'answer']);
-    });
-
-    testWidgets('a dialog closed during the follow hears nothing more, nor does one opened in its place', (
-      tester,
-    ) async {
-      final moves = <DialogMove>[];
+    testWidgets('a dialog closed and opened again during the follow: the new window stays in front', (tester) async {
       late AppWindows windows;
       windows = followingWindows((dialog) async {
         windows.close(projectsWindowKey);
         await openProjects(windows);
-        return true;
       });
       await openThree(windows);
-      windows.setMoveHandler(projectsWindowKey, moves.add);
       final BaseWindowController first = windows.controllerOf(projectsWindowKey)!;
 
       await openProjects(windows);
 
-      expect(windows.controllerOf(projectsWindowKey), isNot(same(first)), reason: 'a new window under the same key');
-      expect(moves, <DialogMove>[DialogMove.started]);
+      final second = windows.controllerOf(projectsWindowKey)! as DialogWindowController;
+      expect(second, isNot(same(first)), reason: 'a new window under the same key');
+      expect(second.isActivated, isTrue, reason: 'the closed one is not activated');
     });
 
     testWidgets('a failing follow is logged and the dialog still comes to the front', (tester) async {
@@ -473,7 +422,7 @@ void main() {
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, null));
 
-    expect(await followRememberedDialog(windows.controllerOf(projectsWindowKey)! as DialogWindowController), isFalse);
+    await followRememberedDialog(windows.controllerOf(projectsWindowKey)! as DialogWindowController);
     await placeRememberedWindowButtons(windows.controllerOf(mainWindowKey)! as WindowController, 30);
     await markRememberedWindowEdited(windows.controllerOf(projectsWindowKey)!, true);
 
@@ -555,9 +504,9 @@ void main() {
     });
   });
 
-  test('the real follower moves a dialog that follows the project window and hands on its answer', () async {
+  test('the real follower moves a dialog that follows the project window', () async {
     final dialog = _FollowingDialog();
-    expect(await followRememberedDialog(dialog), isTrue);
+    await followRememberedDialog(dialog);
     expect(dialog.follows, 1);
   });
 
@@ -1149,8 +1098,8 @@ void main() {
     final [AppWindowRequest main, AppWindowRequest settings, AppWindowRequest configs] = factory.requests;
     expect(main.constraints, const BoxConstraints(minWidth: 1320, minHeight: 840));
     expect(main.size, const Size(1320, 840), reason: '1200 × 800 is below the zoomed minimum');
-    expect(settings.constraints, const BoxConstraints(maxWidth: 930, maxHeight: 1110));
-    expect(settings.size, isNull, reason: 'still sized to its content');
+    expect(settings.constraints, const BoxConstraints(minWidth: 930, minHeight: 630));
+    expect(settings.size, const Size(930, 740), reason: 'wider than its first size, 620 × 740');
     expect(configs.constraints, const BoxConstraints(minWidth: 1230, minHeight: 690));
     expect(configs.size, const Size(1230, 690));
     expect(planNativeWindow(configs).constraints, configs.constraints, reason: 'the plan takes the zoomed values');
@@ -1205,9 +1154,7 @@ void main() {
     expect(placed.map((call) => call.$2), <Matcher>[moreOrLessEquals(37.4), moreOrLessEquals(51)]);
   });
 
-  testWidgets('a zoom change grows a window below its new minimum, keeps a larger one and skips Settings', (
-    tester,
-  ) async {
+  testWidgets('a zoom change grows a window below its new minimum and keeps a larger one', (tester) async {
     final (_, AppWindows windows, _, _) = newWindows();
     await windows.openOrActivate(
       key: mainWindowKey,
@@ -1225,7 +1172,6 @@ void main() {
     // A zoom change resizes these windows; it never replaces their controllers.
     final BaseWindowController main = windows.controllerOf(mainWindowKey)!;
     final BaseWindowController settings = windows.controllerOf(settingsWindowKey)!;
-    final Size settingsBefore = settings.contentSize;
 
     windows.zoom = 1.1;
 
@@ -1235,7 +1181,11 @@ void main() {
       reason: 'grown to 880 × 560 × 1.1',
     );
     expect(windows.controllerOf(projectsWindowKey)!.contentSize, const Size(900, 640), reason: 'above 748 × 484');
-    expect(settings.contentSize, settingsBefore, reason: 'its follower scales it');
+    expect(
+      settings.contentSize,
+      within(distance: 1e-6, from: const Size(682, 740)),
+      reason: 'grown to 620 × 1.1 wide, above 462 high',
+    );
 
     windows.zoom = 1.25;
     expect(main.contentSize, const Size(1100, 700));
@@ -1281,10 +1231,7 @@ class _FollowingDialog implements DialogWindowController, FollowsProjectWindow {
   var follows = 0;
 
   @override
-  Future<bool> follow() async {
-    follows++;
-    return true;
-  }
+  Future<void> follow() async => follows++;
 
   @override
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

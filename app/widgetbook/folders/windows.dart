@@ -257,8 +257,8 @@ enum _ScaffoldKind {
     ),
   ),
 
-  /// Titled | Closable, 620 wide, the height following the content up to 740, only the position remembered with
-  /// its top edge held (Settings' shape, DS readme.md:189). No minimum (see `DialogWindowSpec.size`): the scaffold's
+  /// Titled | Closable, 620 wide, the height following the content up to 740 with the top edge held, nothing of its
+  /// frame remembered, as for a confirmation's window. No minimum (see `DialogWindowSpec.size`): the scaffold's
   /// stretched column takes the 620.
   contentSized(
     title: 'Content-sized',
@@ -510,9 +510,9 @@ class _OpenProjectsWindow extends StatelessWidget {
 }
 
 /// Opens the Settings window over the demo project (a temp-folder settings store, an in-memory jj config, two remotes, a
-/// few bookmarks) in a real dialog window with the app's spec ([settingsWindowSpec]: 620 wide, the height following the
-/// tab up to 740) on the content-sized root; with [brokenFile] on the config file of [demoBrokenConfigFile], a project
-/// that is not open; with [unreadableRemotes] on the Project tab while jj refuses to read the remotes.
+/// few bookmarks) in a real dialog window with the app's spec ([settingsWindowSpec]: 620 × 740, resizable down to
+/// 620 × 420); with [brokenFile] on the config file of [demoBrokenConfigFile], a project that is not open; with
+/// [unreadableRemotes] on the Project tab while jj refuses to read the remotes.
 class _OpenSettingsWindow extends StatelessWidget {
   const _OpenSettingsWindow({this.brokenFile = false, this.unreadableRemotes = false});
 

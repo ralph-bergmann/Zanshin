@@ -59,13 +59,13 @@ class RememberedDialogWindowController extends DialogWindowControllerMacOS imple
   final String key;
 
   @override
-  Future<bool> follow() => sendFollow(window: windowHandle.address);
+  Future<void> follow() => sendFollow(window: windowHandle.address);
 }
 
 /// A dialog window the runner moves over the visible project window ([RememberedDialogWindowController]); an
 /// interface, so a test controller without a native window can stand in for one.
 abstract interface class FollowsProjectWindow {
   /// Asks the runner to move this open window over the visible project window when it sits on another display, limited
-  /// to the visible area there, and answers whether it moved; on the project window's display it stays as it is.
-  Future<bool> follow();
+  /// to the visible area there; on the project window's display it stays as it is.
+  Future<void> follow();
 }

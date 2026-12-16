@@ -32,7 +32,7 @@ part 'zanshin_window_root.factory.dart';
 /// The boot-loaded icons are provided above everything in the window ([IconRegistryScope]; decision 16.32), so every
 /// window shares the one registry.
 ///
-/// A window sized to its content (Settings, Story 11.7) passes [sizeToContent]: a navigator's overlay takes the largest
+/// A window sized to its content (a confirmation) passes [sizeToContent]: a navigator's overlay takes the largest
 /// size its constraints allow, so the child then sits in an `Overlay.wrap(alwaysSizeToContent: true)` under the
 /// builder, with no `home` and no navigator, as the catalogue's `catalogueAppBuilder` does.
 ///

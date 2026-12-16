@@ -255,7 +255,7 @@ void main() {
       Align(
         alignment: Alignment.topLeft,
         child: graph.rootFactory.create(
-          windowKey: 'settings',
+          windowKey: 'confirm-1',
           sizeToContent: true,
           child: const SizedBox(key: ValueKey<String>('content'), width: 300, height: 200),
         ),
@@ -273,8 +273,8 @@ void main() {
     final SettingsStore store = await pumpContentSized(tester, '{"appearance": {"density": "comfy"}}');
 
     expect(find.byType(Navigator), findsNothing);
-    expect(find.byKey(const ValueKey<String>('window:settings')), findsOneWidget);
-    expect(tester.getSize(find.byKey(const ValueKey<String>('window:settings'))), const Size(300, 200));
+    expect(find.byKey(const ValueKey<String>('window:confirm-1')), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey<String>('window:confirm-1'))), const Size(300, 200));
     expect(MediaQuery.textScalerOf(content(tester)).scale(12.5), 12.5, reason: 'text keeps its size');
     final metrics = ZsMetrics.of(content(tester));
     expect((metrics.rowStep, metrics.cardHDetailed, metrics.graphGapY), (6, 74, 60));

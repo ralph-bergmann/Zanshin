@@ -109,8 +109,8 @@ class AppWindows {
   final WindowButtonPlacer placeButtons;
 
   /// Moves the open dialog, called again, over the visible project window when it sits on another display, limited to
-  /// the visible area there, and answers whether it moved it; a test records the calls instead (the real follower,
-  /// [followRememberedDialog], needs the runner).
+  /// the visible area there; a test records the calls instead (the real follower, [followRememberedDialog], needs the
+  /// runner).
   final DialogFollower followDialog;
 
   /// Answers the keys of the open windows front to back, for the order a quit asks the guards in; a test answers a
@@ -132,7 +132,6 @@ class AppWindows {
   final _creating = <String, ({Future<WindowEntry> future, bool keepsAppAlive})>{};
 
   final _closeHandlers = <String, CloseHandler>{};
-  final _moveHandlers = <String, MoveHandler>{};
   final _guards = <_GuardEntry>[];
   final _leaveGuards = <({LeaveGuard guard, LeaveGuardWindow? window})>[];
 
@@ -143,8 +142,8 @@ class AppWindows {
   /// The app-wide zoom factor (Story 11.20; 1 is Actual Size): every window's minimum is its spec's × the zoom.
   double get zoom => _zoom;
 
-  /// Sets the zoom: every open window with a minimum, except one sized to its content (whose content scales its own),
-  /// gets its spec's constraints × [value]; a window below its new minimum grows to it, a larger one keeps its frame.
+  /// Sets the zoom: every open window, except one sized to its content (it has no minimum), gets its spec's
+  /// constraints × [value]; a window below its new minimum grows to it, a larger one keeps its frame.
   /// The project window's traffic lights move to [projectButtonMidY] at [value]; dialog windows keep the system's.
   set zoom(double value) {
     if (value == _zoom) {
@@ -269,17 +268,14 @@ class AppWindows {
     }
     if (_open[key]?.entry.controller case final BaseWindowController open) {
       if (open is DialogWindowController) {
-        _moveHandlers[key]?.call(DialogMove.started);
-        var moved = false;
         try {
-          moved = await followDialog(open);
+          await followDialog(open);
         } catch (error, stackTrace) {
           _log.warning('Moving the window $key to the project window failed', error, stackTrace);
         }
         if (!identical(controllerOf(key), open)) {
           return;
         }
-        _moveHandlers[key]?.call(moved ? DialogMove.moved : DialogMove.stayed);
       }
       _activate(open);
       return;
@@ -337,17 +333,6 @@ class AppWindows {
       _closeHandlers.remove(key);
     } else {
       _closeHandlers[key] = handler;
-    }
-  }
-
-  /// Tells [handler] when the open dialog window [key] is called again: [DialogMove.started] before [followDialog] runs,
-  /// then by its answer [DialogMove.moved] or [DialogMove.stayed], which a window that closed meanwhile does not hear.
-  /// A size the window takes in between is the runner's, not the user's. Null removes the handler.
-  void setMoveHandler(String key, MoveHandler? handler) {
-    if (handler == null) {
-      _moveHandlers.remove(key);
-    } else {
-      _moveHandlers[key] = handler;
     }
   }
 
@@ -617,19 +602,13 @@ const projectsWindowSpec = DialogWindowSpec(
   keepsAppAlive: true,
 );
 
-/// The Settings window (DS readme.md:189, Window.prompt.md): sized to its content at 620 wide
-/// and at most 740 high, resizable (and zoomable), opening centred over the project window (nothing of its frame
-/// remembered), and it does not keep the app alive.
-/// No minimum at creation: a window sized to its content takes none (see [DialogWindowSpec.size]); the content sets
-/// [settingsWindowMinimum] once its first frame is up and keeps its height following the shown tab until the user
-/// resizes it (`SettingsHeightFollower`).
+/// The Settings window (DS readme.md, Window.prompt.md): 620 × 740, resizable down to 620 × 420, its size remembered (it
+/// opens centred over the project window), the normal level, and it does not keep the app alive. Its content never
+/// sizes it: a size the user chose would be gone with the next tab.
 const settingsWindowSpec = DialogWindowSpec(
-  constraints: BoxConstraints(maxWidth: 620, maxHeight: 740),
-  frame: WindowFrameMode.position,
+  size: Size(620, 740),
+  constraints: BoxConstraints(minWidth: 620, minHeight: 420),
 );
-
-/// The Settings window's smallest content size (Story 11.19), set after its first frame.
-const settingsWindowMinimum = Size(620, 420);
 
 /// The jj log Configurations window (DS RevsetDialog.prompt.md, its 820 px minimum): 880 × 580,
 /// resizable down to 820 × 460, its size remembered (it opens centred over the project window), floating above the
@@ -772,17 +751,18 @@ Future<void> placeRememberedWindowButtons(WindowController window, double button
 typedef WindowButtonPlacer = Future<void> Function(WindowController window, double buttonMidY);
 
 /// The real [AppWindows.followDialog]: tells the runner through a [FollowsProjectWindow] (a
-/// [RememberedDialogWindowController]) and hands on its answer; any other controller has no runner frame to move: false.
-Future<bool> followRememberedDialog(DialogWindowController dialog) async => switch (dialog) {
-  final FollowsProjectWindow following => await following.follow(),
-  _ => false,
-};
+/// [RememberedDialogWindowController]); any other controller has no runner frame to move.
+Future<void> followRememberedDialog(DialogWindowController dialog) async {
+  if (dialog case final FollowsProjectWindow following) {
+    await following.follow();
+  }
+}
 
 /// Moves an open dialog, called again, over the visible project window when it sits on another display, limited to the
-/// visible area there; answers whether it moved it.
+/// visible area there.
 ///
 /// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
-typedef DialogFollower = Future<bool> Function(DialogWindowController dialog);
+typedef DialogFollower = Future<void> Function(DialogWindowController dialog);
 
 /// The real [AppWindows.markEdited]: tells the runner through the NSWindow handle of [window]; a controller without a
 /// native window has nothing to mark.
@@ -800,21 +780,6 @@ typedef WindowEditedMarker = Future<void> Function(BaseWindowController window, 
 /// Runs instead of destroying a window when the user asks to close it (the red button, ⌘W); see
 /// [AppWindows.setCloseHandler].
 typedef CloseHandler = AsyncCallback;
-
-/// The steps of an open dialog window called again; see [AppWindows.setMoveHandler].
-enum DialogMove {
-  /// The runner is asked to move the window to the project window's display.
-  started,
-
-  /// The runner moved it.
-  moved,
-
-  /// The window stayed: it was on that display already, or the move failed.
-  stayed,
-}
-
-/// Hears the steps of an open dialog window called again; see [AppWindows.setMoveHandler].
-typedef MoveHandler = ValueChanged<DialogMove>;
 
 /// Answers whether a window may close, the app may quit or the open project may be left; false refuses.
 /// [AppWindows.mayClose] asks every guard added with [AppWindows.addCloseGuard].
@@ -855,8 +820,8 @@ int? _handleOf(BaseWindowController? controller) => switch (controller) {
 };
 
 /// A window this instance keys: its `entry`, whether it keeps the process running, its spec `constraints` at Actual
-/// Size, whether it is sized to its content (which scales its own minimum), and the key of its `owner`, the window a
-/// dialog was created over.
+/// Size, whether it is sized to its content (it has no minimum), and the key of its `owner`, the window a dialog was
+/// created over.
 typedef _OpenWindow = ({
   WindowEntry entry,
   bool keepsAppAlive,

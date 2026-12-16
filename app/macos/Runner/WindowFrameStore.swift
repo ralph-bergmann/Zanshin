@@ -60,12 +60,11 @@ enum WindowLevelMode: String {
 ///
 /// `follow {window}` moves an open dialog to centre over the visible project
 /// window when it sits on another display (or on none), and does nothing
-/// otherwise; Dart sends it when the user calls an open dialog again. A dialog
-/// of any kind that is too large for the visible frame there is limited to it,
-/// never below its content minimum, so its footer buttons stay on the screen. It
-/// answers whether it moved the window: after a move Dart asks once more for the
-/// height the content needs, which only Dart knows. A window that has closed in
-/// the meantime is skipped (false).
+/// otherwise; Dart sends it when the user calls an open dialog again. A `full`
+/// dialog that is too large for the visible frame there is limited to it, never
+/// below its content minimum, so its footer buttons stay on the screen, and
+/// keeps that size when it is called back to a higher display. A window that has
+/// closed in the meantime is skipped.
 ///
 /// Every window's frame is saved on each move and resize; `restore` reads back:
 /// - **The project window** (`main` chrome): the saved size and origin, or the
@@ -91,11 +90,6 @@ enum WindowLevelMode: String {
 ///   buttons stay on the screen (`fitted`). Only when the visible frame is too low
 ///   for the whole window is its height limited to it; the content then scrolls.
 ///   A window that does not grow stays where the user moved it, also beyond the edge.
-/// - **The user's frame**: once the user resized (a live resize) or zoomed a
-///   position-only dialog, it keeps the frame they gave it (Settings), past the
-///   bottom too, until `follow` moves it to another display. One that `follow`
-///   limited keeps the lower height when it is called back to a higher display, as
-///   a `full` dialog does.
 /// - **Level `floating`**: `.floating` while `NSApp.isActive`, `.normal` once it
 ///   resigns, as the splash does (decisions 16.19, 16.42 b).
 /// - **Level `modal`**: `.modalPanel` while `NSApp.isActive`, `.normal` once it
@@ -139,10 +133,6 @@ final class WindowFrameStore {
 
         /// A dialog is centred until it first becomes key, or is seen, moved or resized on screen before that.
         var centring = false
-
-        /// The user resized or zoomed the window (Story 11.19): a position-only
-        /// window then keeps the frame they gave it instead of its top edge.
-        var userSized = false
 
         init(key: String, mode: WindowFrameMode, window: NSWindow) {
             self.key = key
@@ -286,22 +276,18 @@ final class WindowFrameStore {
     }
 
     /// Moves the open dialog over the visible project window when it sits on
-    /// another display, limited to the visible frame there; a dialog on no screen
-    /// counts as another display. Answers whether it moved it. Found among the
-    /// open placements by its address, as in `handlePlaceButtons`.
+    /// another display; a dialog on no screen counts as another display. Found
+    /// among the open placements by its address, as in `handlePlaceButtons`.
     private func handleFollow(_ arguments: Any?, result: @escaping FlutterResult) {
         guard let args = arguments as? [String: Any], let handle = args["window"] as? Int else {
             result(FlutterError(code: "bad-args", message: "expected a window handle", details: nil))
             return
         }
-        guard let placement = placement(of: handle), let window = placement.window,
-            let project = projectWindow, project.isVisible, window.screen != project.screen
-        else {
-            result(false)
-            return
+        if let placement = placement(of: handle), let window = placement.window,
+            let project = projectWindow, project.isVisible, window.screen != project.screen {
+            centre(window, placement)
         }
-        centre(window, placement, limited: true)
-        result(true)
+        result(nil)
     }
 
     /// Sets whether the open window holds unsaved edits; AppKit then draws the dot in its close button and marks it in
@@ -405,20 +391,13 @@ final class WindowFrameStore {
             center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) {
                 [weak self, weak window] _ in
                 guard let self = self, let window = window else { return }
-                // A live resize starts with willStartLiveResize; a zoom ends zoomed. `isZoomed` is also true without a
-                // zoom by the user: for a window that is not resizable (a confirmation), and for one at its maximum
-                // size, which Settings can have when it is created, still hidden.
-                if window.inLiveResize
-                    || (window.isVisible && window.styleMask.contains(.resizable) && window.isZoomed) {
-                    placement.userSized = true
-                }
                 if window.isVisible {
                     // A dialog that grows before it ever became key is on screen already.
                     placement.centring = false
                 }
                 if placement.centring {
                     self.centre(window, placement)
-                } else if !placement.userSized, let last = placement.frame {
+                } else if let last = placement.frame {
                     let fitted = Self.fitted(
                         window.frame, from: last, displays: NSScreen.screens.map { ($0.frame, $0.visibleFrame) })
                     // Before the window takes it: AppKit posts that move and resize inside the call.
@@ -428,10 +407,6 @@ final class WindowFrameStore {
                     }
                 }
                 self.save(window, key: placement.key)
-            },
-            center.addObserver(forName: NSWindow.willStartLiveResizeNotification, object: window, queue: .main) {
-                _ in
-                placement.userSized = true
             },
             // The user sees the dialog: it stays put, also when its project window moves before it becomes key. AppKit
             // was seen to post this on a later turn than the one that shows the window, so a dialog that opens key is
@@ -522,9 +497,9 @@ final class WindowFrameStore {
     /// Centres a dialog over its visible `over` window, else the visible project
     /// window, else in its screen's visible frame, and keeps it inside that visible frame — its title bar
     /// first when it is taller (Claude's proposal). The size stays the
-    /// dialog's own; a frame-`full` dialog, and with `limited` any dialog,
-    /// shrinks to the visible frame, never below its content minimum.
-    private func centre(_ window: NSWindow, _ placement: Placement, limited: Bool = false) {
+    /// dialog's own; a frame-`full` dialog shrinks to the visible frame, never
+    /// below its content minimum.
+    private func centre(_ window: NSWindow, _ placement: Placement) {
         let over = [placement.over, projectWindow].lazy.compactMap { $0 }.first { $0.isVisible }
         guard let screen = over?.screen ?? window.screen ?? NSScreen.main ?? NSScreen.screens.first else {
             window.center()
@@ -533,10 +508,10 @@ final class WindowFrameStore {
         let visible = screen.visibleFrame
         let anchor = over?.frame ?? visible
         var size = window.frame.size
-        if placement.mode == .full || limited {
+        if placement.mode == .full {
             // A size saved on a larger display, or brought from one by `follow`, shrinks to this visible frame. Not a
-            // content-sized window at its first placement: the engine has limited its content to the display already,
-            // and a change of size inside its first frame crashes the engine.
+            // content-sized window: the engine has limited its content to the display already, and a change of size
+            // inside its first frame crashes the engine.
             size = Self.atLeastMinimum(
                 NSSize(width: min(size.width, visible.width), height: min(size.height, visible.height)), of: window)
         }
@@ -545,13 +520,7 @@ final class WindowFrameStore {
         if size == window.frame.size {
             window.setFrameOrigin(NSPoint(x: x, y: y))
         } else {
-            let frame = NSRect(origin: NSPoint(x: x, y: y), size: size)
-            if placement.mode == .position {
-                // Before the window takes it: the resize observer runs inside the call and would put the window back at
-                // the top edge it had on the other display.
-                placement.frame = frame
-            }
-            window.setFrame(frame, display: true)
+            window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
         }
         if placement.mode == .position {
             placement.frame = window.frame

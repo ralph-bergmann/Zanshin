@@ -249,8 +249,8 @@ function ZKSettings({ tab, setTab, page, setPage, imm, setImm, trunk, setTrunk, 
   // the window title says whose settings show (Window menu, Mission Control): "‹project› Settings" on a project's tab and its pages, else "Settings"; no Esc, no ✕ — changes apply at once (the config file on Save)
   return (
     <div onMouseDown={onFocus} style={style}>
-      <Window title={tab === "project" && project ? project.name + " Settings" : "Settings"} titleHidden active={active} buttons={{ close: true, zoom: true }} onClose={() => leave(onClose)} width={620} headerAlign="center"
-        style={sub === "config" ? { height: 680, maxHeight: 740 } : { maxHeight: 740 }}
+      <Window title={tab === "project" && project ? project.name + " Settings" : "Settings"} titleHidden active={active} buttons={{ close: true, zoom: true }} onClose={() => leave(onClose)} width={620} height={740} headerAlign="center"
+        style={{ maxHeight: "calc(100vh - 64px)" }}
         header={<Segmented variant="tabs" label="Settings" value={tab} onChange={(v) => leave(() => { setTab(v); setPage(null); })} options={[{ value: "general", label: "General", icon: "settings" },
           project ? { value: "project", label: project.name, icon: <span className="zk-set-mark"><NamiMark size={14}/></span> } : { value: "project", label: "Project", icon: "folder", disabled: true, title: "Open a project first" }]}/>}>
         <div className="zk-set-scope">

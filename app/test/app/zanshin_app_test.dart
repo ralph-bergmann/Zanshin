@@ -222,14 +222,14 @@ void main() {
     expect(sync.pushes, hasLength(1));
   });
 
-  testWidgets('the graph builds Settings under its content-sized root over the session and the graph', (tester) async {
+  testWidgets('the graph builds Settings under its root over the session and the graph', (tester) async {
     final windows = AppWindows(exitProcess: () async {});
     final TestComponent graph = await component(tester, windows: windows);
 
     final Widget root = graph.coordinator.buildSettings();
 
     expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', settingsWindowKey));
-    expect((root as ZanshinWindowRoot).sizeToContent, isTrue);
+    expect((root as ZanshinWindowRoot).sizeToContent, isNull, reason: 'the content never sizes the window');
     final Widget content = root.child;
     expect(content, isA<SettingsWindow>());
     expect((content as SettingsWindow).state, same(graph.coordinator.settingsState));
@@ -272,7 +272,7 @@ void main() {
     expect(<Object>{configurations.settings, settings.viewModel.store}, <Object>{graph.settings});
     expect(projects.registry, same(graph.session.registry), reason: "the Projects content's registry over that store");
     expect(<Object>{host.activeGraph, configurations.graph, settings.viewModel.graph}, <Object>{graph.activeGraph});
-    expect((settingsRoot.windowKey, settingsRoot.sizeToContent), (settingsWindowKey, true));
+    expect(settingsRoot.windowKey, settingsWindowKey);
   });
 
   testWidgets("a switch away from the open project asks the windows' close guards: refused, the project stays", (

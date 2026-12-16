@@ -32,8 +32,8 @@ class AppModule {
   /// root, its `onOpened` handed through and [leave]'s sheet over it when it asks there, and jj log Configurations
   /// its window under the `window:revset-configs` root, and Push its window under the `window:push` root.
   ///
-  /// Settings (Story 11.7) shows its window under the content-sized `window:settings` root; the Projects window's
-  /// Settings… and Set identity… open it through the coordinator's window actions.
+  /// Settings shows its window under the `window:settings` root; the Projects window's Settings… and Set identity…
+  /// open it through the coordinator's window actions.
   @provides
   @singleton
   AppWindowCoordinator coordinator(
@@ -70,7 +70,6 @@ class AppModule {
     ),
     buildSettings: () => roots.create(
       windowKey: settingsWindowKey,
-      sizeToContent: true,
       child: settings.create(),
     ),
   );

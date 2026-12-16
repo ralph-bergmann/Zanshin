@@ -288,7 +288,7 @@ void main() {
     ];
 
     test(
-      'openSettings twice: one content-sized window, built once, activated the second time, tab and page kept',
+      'openSettings twice: one window of its first size, built once, activated the second time, tab and page kept',
       () async {
         final _Rig rig = await launched();
         await rig.coordinator.openSettings(target: SettingsTarget.immutableCommits);
@@ -299,11 +299,11 @@ void main() {
         expect(requests, hasLength(1));
         expect(requests.single.title, 'zanshin Settings');
         expect(requests.single.dialog, same(settingsWindowSpec));
-        expect(settingsWindowSpec.constraints, const BoxConstraints(maxWidth: 620, maxHeight: 740));
-        expect(settingsWindowSpec.constraints.smallest, Size.zero, reason: 'no minimum');
-        expect(settingsWindowSpec.size, isNull);
-        expect(settingsWindowSpec.resizable, isTrue, reason: 'Story 11.19');
-        expect(settingsWindowSpec.frame, WindowFrameMode.position);
+        expect(settingsWindowSpec.size, const Size(620, 740));
+        expect(settingsWindowSpec.constraints, const BoxConstraints(minWidth: 620, minHeight: 420));
+        expect(settingsWindowSpec.resizable, isTrue);
+        expect(settingsWindowSpec.frame, WindowFrameMode.full, reason: 'its size is remembered');
+        expect(settingsWindowSpec.level, WindowLevel.normal);
         expect(settingsWindowSpec.keepsAppAlive, isFalse);
         expect(rig.settingsContents, 1);
         expect((rig.windows.controllerOf(settingsWindowKey)! as DialogWindowController).isActivated, isTrue);

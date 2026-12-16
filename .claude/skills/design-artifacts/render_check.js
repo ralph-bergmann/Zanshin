@@ -2,8 +2,8 @@
 // Renders Menu, PeekCard, CopyId, PushDialog, ChangeCard, a Select, a MenuButton and a SplitButton in a ConfirmDialog and in a
 // Dialog, and the desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so run bundle_check.js
 // first), and checks what they show: change ids with their unique prefix and /n, commit ids with theirs, what a click on an id
-// copies, ChangeCard's spoken label, the lists of the three controls, the kit's operations, and the rows of its drop menu and
-// the way there.
+// copies, ChangeCard's spoken label, the lists of the three controls, the kit's operations, that its Settings window has one
+// size on every tab and page, and the rows of its drop menu and the way there.
 // The checks take three to five minutes and go on in the page. A call returns within 40 s: with the report, or with the line
 // that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
 // The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
@@ -301,6 +301,21 @@ const kit = async () => {
     is("push: closed, the project window is key", [!!$(".zs-push"), $(".zk-win").dataset.window], [false, undefined]);
     await openPush(); key("w", window, { metaKey: true }); await wait(100);
     is("push: ⌘W closes it alone", [!!$(".zs-push"), !!$(".zk-winlayer .zs-win"), $(".zk-win").dataset.window], [false, false, undefined]);
+  });
+  await step("settings", async () => {
+    key(",", window, { metaKey: true }); await wait(100);
+    const win = $('.zk-winlayer .zs-win[aria-label$="Settings"]'), w = win.getBoundingClientRect();
+    const box = (q) => $(q, win).getBoundingClientRect(), tabs = () => { const r = box(".zs-win-hd .zs-seg"); return r.height > 0 && r.top >= w.top && r.bottom <= w.bottom; };
+    // at the bottom edge also under a page lower than the window
+    const footer = () => { const r = box(".zk-set-ft"); return r.height > 0 && Math.abs(w.bottom - r.bottom) <= 1; };
+    const shows = (page, q) => is("settings: " + page + " at 620 × 740, with the tabs and the footer", [!!$(q, win), win.offsetWidth, win.offsetHeight, tabs(), footer()], [true, 620, Math.min(740, innerHeight - 64), true, true]);
+    const click = async (q, text = "") => { $$(q, win).find((b) => b.textContent.includes(text)).click(); await wait(100); };
+    shows("General", ".zk-set-bd"); await click(".zk-set-scope .zs-link"); shows("the user's Config file", ".zs-cfg"); await click(".zs-setpage-back");
+    await click(".zs-win-hd .zs-seg-btn:not(.is-on)"); shows("Project", ".zs-rem");
+    await click("button.zs-setrow", "Immutable commits"); shows("Immutable commits", ".zs-setpage"); await click(".zs-setpage-back");
+    await click(".zk-set-scope .zs-link"); shows("the project's Config file", ".zs-cfg"); await click(".zs-setpage-back");
+    await click(".zs-win-hd .zs-seg-btn", "General"); key("w", window, { metaKey: true }); await wait(100);
+    is("settings: ⌘W closes it", !!$(".zk-winlayer .zs-win"), false);
   });
   await step("inspector", async () => {
     const got = clipboard();

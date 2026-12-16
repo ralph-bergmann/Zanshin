@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// The windowing API is experimental and only reachable through implementation imports
-// (https://github.com/flutter/flutter/issues/30701): the dialog controller.
-// ignore_for_file: implementation_imports
-
 import 'dart:async';
 
-import 'package:flutter/src/widgets/_window.dart' show DialogWindowController;
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ConfigScope;
@@ -18,10 +13,8 @@ import '../projects/project_window_title.dart';
 import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import '../window/app_window_actions.dart' show ProjectConfigFile;
 import '../window/app_windows.dart';
-import 'height_following_window.dart';
 import 'settings_config_file_page.dart';
 import 'settings_general_tab.dart';
-import 'settings_height_follower.dart';
 import 'settings_immutable_page.dart';
 import 'settings_page.dart' show settingsNameSpan;
 import 'settings_project_tab.dart';
@@ -30,8 +23,8 @@ import 'settings_window_state.dart';
 
 part 'settings_window.factory.dart';
 
-/// The Settings window's content (Story 11.7; DS ui_kits/desktop/dialogs.jsx:206-261, components/window): window-agnostic,
-/// hosted by the coordinator in the parentless, content-sized `settings` dialog window.
+/// The Settings window's content (DS ui_kits/desktop/dialogs.jsx, components/window): window-agnostic, hosted by the
+/// coordinator in the parentless `settings` dialog window.
 ///
 /// - **Header:** the tabs `[⚙ General | <project>]` centred, the title hidden; the window's title (Window menu,
 ///   Mission Control) is "‹project› Settings" while a project's settings show, else "Settings". Project is disabled
@@ -39,9 +32,8 @@ part 'settings_window.factory.dart';
 /// - **Body:** the scope line (where the tab's jj settings go, from `jj config path`, and " · Edit…" opening the tab's
 ///   Config file page, Story 11.19), the tab's groups — or its page — scrolling, then the footer pointing at View
 ///   options. The Config file page takes the window's height and scrolls inside its editor.
-/// - **Size** (Story 11.19): the window is resizable; until the user resizes or zooms it, its height follows the shown
-///   tab (at most 740, at least 420; [SettingsHeightFollower]); on a display too low for that the footer stays in the
-///   window and the body scrolls. Afterwards it keeps its size and the body fills it.
+/// - **Size:** the window's, at every tab and page ([settingsWindowSpec]): the body fills it and what does not fit
+///   scrolls, so the tabs and the footer stay in the window.
 /// - **Leaving:** the red button and ⌘W run the close handler, which asks first while the Config file page has edits
 ///   (the Discard sheet; also on closing the project or quitting, an [AppWindows] close guard), then writes a pending
 ///   valid text field; Esc does nothing (changes apply at once).
@@ -168,25 +160,20 @@ class _SettingsContent extends StatelessWidget {
         container: true,
         child: KeyedSubtree(
           key: const ValueKey<String>('settings-window'),
-          child: NaturalHeight(
-            measuring: controller.measuring,
-            limited: controller.limited,
-            onHeight: controller.contentHeight,
-            child: _SettingsStack(
-              controller: controller,
-              vm: vm,
-              state: state,
-              title: title,
-              project: project,
-              onProject: onProject,
-              lead: scopeProject == null
-                  ? settingsNameSpan(context, s.settingsScopeGeneral(toastSlot(0)), mainWindowTitle)
-                  : settingsNameSpan(context, s.settingsScopeProject(toastSlot(0)), scopeProject),
-              path: filePath,
-              onConfig: onConfig,
-              scroll: scroll,
-              page: page,
-            ),
+          child: _SettingsStack(
+            controller: controller,
+            vm: vm,
+            state: state,
+            title: title,
+            project: project,
+            onProject: onProject,
+            lead: scopeProject == null
+                ? settingsNameSpan(context, s.settingsScopeGeneral(toastSlot(0)), mainWindowTitle)
+                : settingsNameSpan(context, s.settingsScopeProject(toastSlot(0)), scopeProject),
+            path: filePath,
+            onConfig: onConfig,
+            scroll: scroll,
+            page: page,
           ),
         ),
       ),
@@ -287,8 +274,6 @@ class _SettingsStack extends StatelessWidget {
             lead: lead,
             path: path,
             onConfig: onConfig,
-            // Until the user resizes the window its height follows the tab; afterwards the body fills it.
-            following: controller.following,
             scroll: scroll,
             page: page,
           ),
@@ -344,14 +329,14 @@ class _SettingsTabs extends StatelessWidget {
   }
 }
 
-/// The body: the scope line, the [page] — filling the window on the Config file page, else scrolling — and the footer.
+/// The body, filling the window: the scope line, the [page] in the height between — itself on the Config file page, else
+/// scrolling — and the footer.
 class _SettingsBody extends StatelessWidget {
   const _SettingsBody({
     required this.state,
     required this.lead,
     required this.path,
     required this.onConfig,
-    required this.following,
     required this.scroll,
     required this.page,
   });
@@ -364,54 +349,44 @@ class _SettingsBody extends StatelessWidget {
   /// The config file of the tab or of the project whose file shows, or null while unknown.
   final String? path;
   final bool onConfig;
-
-  /// Whether the window's height follows the tab.
-  final bool following;
   final ScrollController scroll;
   final Widget page;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: following ? MainAxisSize.min : MainAxisSize.max,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: <Widget>[
-      _ScopeLine(
-        lead: lead,
-        path: path,
-        onEdit: onConfig ? null : () => state.openPage(SettingsPage.configFile),
-      ),
-      // The config page takes the window's height and scrolls inside its editor.
-      if (onConfig)
-        Expanded(
-          child: Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 18), child: page),
-        )
-      else
-        Flexible(
-          fit: following ? FlexFit.loose : FlexFit.tight,
-          child: ZsScrollArea(
-            controller: scroll,
-            child: SingleChildScrollView(
-              controller: scroll,
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
-              child: page,
-            ),
-          ),
+  Widget build(BuildContext context) {
+    const padding = EdgeInsets.fromLTRB(24, 12, 24, 18);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _ScopeLine(
+          lead: lead,
+          path: path,
+          onEdit: onConfig ? null : () => state.openPage(SettingsPage.configFile),
         ),
-      const _Footer(),
-    ],
-  );
+        Expanded(
+          // The config page takes the window's height and scrolls inside its editor.
+          child: onConfig
+              ? Padding(padding: padding, child: page)
+              : ZsScrollArea(
+                  controller: scroll,
+                  child: SingleChildScrollView(controller: scroll, padding: padding, child: page),
+                ),
+        ),
+        const _Footer(),
+      ],
+    );
+  }
 }
 
 /// What keys the content's page: the tab, the page, the project or config file it is of, and the edits let go so far.
 typedef _PageShown = ({SettingsTab tab, SettingsPage? page, Object? of, int discards});
 
 /// What the Settings window's content does beside showing it: the close handler and close guard, the Discard sheet's
-/// question, the window's height follower, and the page's choices starting over when the tab, the page or the project
-/// changes. Notifies when the sheet or the follower changes, so the content rebuilds; lives and dies with the content's
-/// [State].
-class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserver, HeightFollowingWindow {
+/// question, and the page's choices starting over when the tab, the page or the project changes. Notifies when the sheet
+/// changes, so the content rebuilds; lives and dies with the content's [State].
+class SettingsWindowController extends ChangeNotifier {
   /// Starts [viewModel], follows its session, registers the close handler and the close guard of [windowKey] with
-  /// [windows], follows [state]'s page, and binds the window after the first frame.
+  /// [windows], and follows [state]'s page.
   SettingsWindowController._({
     required this.windows,
     required this.windowKey,
@@ -426,7 +401,6 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     _removeGuard = windows.addCloseGuard(_guard, window: windowKey);
     _shown = _pageShown;
     _pageInputs.addListener(_pageInputsChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _bindWindow());
   }
 
   /// The app's windows (the close handler).
@@ -475,7 +449,6 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     }
     await viewModel.flushPending();
     state.windowClosed();
-    unbindFollowedWindow();
     windows.close(windowKey);
   }
 
@@ -491,7 +464,6 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     if (_asking case _Discard(:final Completer<bool> result) when !result.isCompleted) {
       result.complete(true);
     }
-    unbindFollowedWindow();
     viewModel.dispose();
     _disposed = true;
     super.dispose();
@@ -548,15 +520,6 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     final Completer<bool> result = asking.result;
     if (!result.isCompleted) {
       result.complete(asking.confirmed);
-    }
-  }
-
-  void _bindWindow() {
-    if (_disposed || windowBound) {
-      return;
-    }
-    if (windows.controllerOf(windowKey) case final DialogWindowController window) {
-      bindFollowedWindow(window, windows: windows, key: windowKey, settings: viewModel.store);
     }
   }
 }

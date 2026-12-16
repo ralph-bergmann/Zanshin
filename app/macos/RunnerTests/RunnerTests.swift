@@ -498,9 +498,9 @@ class RunnerTests: XCTestCase {
     Int(bitPattern: Unmanaged.passUnretained(window).toOpaque())
   }
 
-  /// Calls the dialog `window` again; answers whether the runner moved it.
-  private func follow(_ messenger: FakeMessenger, _ window: NSWindow) -> Bool? {
-    call(messenger, "follow", ["window": handle(of: window)]) as? Bool
+  /// Calls the dialog `window` again.
+  private func follow(_ messenger: FakeMessenger, _ window: NSWindow, line: UInt = #line) {
+    XCTAssertNil(call(messenger, "follow", ["window": handle(of: window)]), line: line)
   }
 
   func testTheStoreTakesTheLineWithRestoreAndPlaceButtons() {
@@ -648,6 +648,42 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  /// Starts Zanshin (a store of its own, only the saved frames stay) and opens the Settings window, which the engine
+  /// creates at its first size, 620 × 740, with the minimum 620 × 420; the user leaves it at `left`. Answers the size it
+  /// opened at.
+  private func openSettings(frame: String = "full", leaving left: NSSize) throws -> NSSize {
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: "xctest-settings-project")
+    let window = plainWindow()
+    window.contentMinSize = NSSize(width: 620, height: 420)
+    window.setContentSize(NSSize(width: 620, height: 740))
+    XCTAssertNil(restore(messenger, window, key: "xctest-settings", chrome: "secondary", frame: frame))
+    let opened = window.contentRect(forFrameRect: window.frame).size
+    assertCentred(window, over: project, "centred over the project window")
+    XCTAssertEqual(window.level, .normal)
+    window.orderFront(nil)
+    window.setContentSize(left)
+    withExtendedLifetime(store) {
+      window.close()
+      project.close()
+    }
+    return opened
+  }
+
+  func testTheSettingsWindowOpensAtTheSizeItLastHadAlsoAfterARestart() throws {
+    defer { ["xctest-settings-project", "xctest-settings"].forEach(frames.removeObject(forKey:)) }
+    let first = NSSize(width: 620, height: min(740, try primaryScreen().visibleFrame.height))
+    let (left, small) = (NSSize(width: 800, height: 650), NSSize(width: 500, height: 300))
+
+    XCTAssertEqual(try openSettings(leaving: left), first, "no saved size: its first size")
+    XCTAssertEqual(try openSettings(leaving: small), left, "the size it last had")
+    XCTAssertEqual(try openSettings(leaving: left), NSSize(width: 620, height: 420), "at least its minimum")
+    _ = try openSettings(frame: "position", leaving: NSSize(width: 620, height: 500))
+    XCTAssertEqual(
+      try openSettings(leaving: left), NSSize(width: 620, height: 500), "saved while its content decided its height")
+  }
+
   func testAFullDialogSavedLargerThanTheScreenOpensInsideItsVisibleFrame() throws {
     let projectKey = "xctest-story-11-33-large-project"
     let key = "xctest-story-11-33-large"
@@ -714,7 +750,7 @@ class RunnerTests: XCTestCase {
 
   /// Runs `body` for each kind of dialog window, with the chrome, frame mode and level Dart asks for: restored and
   /// resized while hidden, as the engine does on the first frame of a window sized to its content; not shown yet. All
-  /// take one size here, though Projects and Configurations open at a size of their own. `owner` is the window the
+  /// take one size here, though only the confirmation is sized to its content. `owner` is the window the
   /// dialog opens centred over: the project window, or for the confirmation another dialog in front of it. `messenger`
   /// reaches the store that holds them.
   private func forEachDialog(
@@ -722,7 +758,7 @@ class RunnerTests: XCTestCase {
   ) throws {
     let keys = ["xctest-first-key-project", "xctest-first-key-owner", "xctest-first-key-dialog"]
     let kinds = [
-      ("Push", "secondary", "full", "floating"), ("Settings", "secondary", "position", "normal"),
+      ("Push", "secondary", "full", "floating"), ("Settings", "secondary", "full", "normal"),
       ("Projects", "secondary", "full", "normal"), ("Configurations", "secondary", "full", "floating"),
       ("confirmation", "alert", "position", "modal"),
     ]
@@ -783,43 +819,22 @@ class RunnerTests: XCTestCase {
     }
   }
 
-  /// Runs `body` for each dialog window sized to its content, on each connected display: on screen, 560 × 279 at
-  /// `bottom` above the bottom edge of `visible`, the display's visible frame.
+  /// Runs `body` for the dialog window sized to its content, the confirmation, on each connected display: on screen,
+  /// 560 × 279 at `bottom` above the bottom edge of `visible`, the display's visible frame.
   private func forEachContentSizedDialog(
     bottom: CGFloat, _ body: (_ name: String, _ dialog: NSWindow, _ visible: NSRect) -> Void
   ) throws {
-    let names = ["Settings", "confirmation"]
     for screen in NSScreen.screens {
       let visible = screen.visibleFrame
-      var ran: [String] = []
+      var ran = false
       try forEachDialog { name, dialog, _, _ in
-        guard names.contains(name) else { return }
-        ran.append(name)
+        guard name == "confirmation" else { return }
+        ran = true
         dialog.orderFront(nil)
         dialog.setFrameOrigin(NSPoint(x: visible.midX - 280, y: visible.minY + bottom))
         body("\(name) on \(screen.localizedName)", dialog, visible)
       }
-      XCTAssertEqual(ran, names, "each dialog sized to its content ran on \(screen.localizedName)")
-    }
-  }
-
-  func testADialogThatOpensAtItsMaximumSizeStillMovesUpWhenItGrows() throws {
-    let visible = try primaryScreen().visibleFrame
-    try forEachDialog { name, dialog, _, _ in
-      guard name == "Settings" else { return }
-      // AppKit calls a resizable window at its maximum size zoomed, though no user zoomed it.
-      dialog.contentMaxSize = NSSize(width: 620, height: 740)
-      dialog.setContentSize(NSSize(width: 620, height: 740))
-      XCTAssertTrue(dialog.isZoomed, "\(name): at its maximum, still hidden")
-      dialog.orderFront(nil)
-      dialog.contentMaxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-      dialog.setContentSize(NSSize(width: 620, height: 279))
-      dialog.setFrameOrigin(NSPoint(x: visible.midX - 310, y: visible.minY + 20))
-
-      dialog.setContentSize(NSSize(width: 620, height: 563))
-
-      XCTAssertEqual(dialog.frame.height, 563, "\(name): at the height it asks for")
-      XCTAssertTrue(visible.contains(dialog.frame), "\(name): \(dialog.frame) inside \(visible)")
+      XCTAssertTrue(ran, "the confirmation ran on \(screen.localizedName)")
     }
   }
 
@@ -863,29 +878,6 @@ class RunnerTests: XCTestCase {
       dialog.setContentSize(NSSize(width: 560, height: 563))
       XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name): grows downwards")
       XCTAssertEqual(dialog.frame.height, 563, "\(name): at the height it asks for")
-    }
-  }
-
-  func testADialogTheUserResizedOrZoomedGrowsPastTheBottomWhereItIs() throws {
-    try forEachContentSizedDialog(bottom: 20) { name, dialog, visible in
-      guard dialog.styleMask.contains(.resizable) else { return }
-      NotificationCenter.default.post(name: NSWindow.willStartLiveResizeNotification, object: dialog)
-      let top = dialog.frame.maxY
-      dialog.setContentSize(NSSize(width: 560, height: 563))
-      XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name), resized: its top edge stays")
-      XCTAssertLessThan(dialog.frame.minY, visible.minY, "\(name), resized: past the bottom")
-    }
-    try forEachContentSizedDialog(bottom: 20) { name, dialog, visible in
-      guard dialog.styleMask.contains(.resizable) else { return }
-      dialog.zoom(nil)
-      XCTAssertTrue(dialog.isZoomed, "\(name): zoomed")
-      // As high as the display now; made lower and moved down, it has room to grow past the bottom.
-      dialog.setContentSize(NSSize(width: 560, height: 279))
-      dialog.setFrameOrigin(NSPoint(x: visible.midX - 280, y: visible.minY + 20))
-      let top = dialog.frame.maxY
-      dialog.setContentSize(NSSize(width: 560, height: 563))
-      XCTAssertEqual(dialog.frame.maxY, top, accuracy: 1, "\(name), zoomed: its top edge stays")
-      XCTAssertLessThan(dialog.frame.minY, visible.minY, "\(name), zoomed: past the bottom")
     }
   }
 
@@ -947,25 +939,25 @@ class RunnerTests: XCTestCase {
     // On no screen counts as another display. Kept hidden: the window server keeps part of a shown window on a screen.
     dialog.setFrameOrigin(NSPoint(x: -100000, y: -100000))
     XCTAssertNil(dialog.screen)
-    XCTAssertEqual(follow(messenger, dialog), true, "answers that it moved")
+    follow(messenger, dialog)
     assertCentred(dialog, over: project, "moved over the project window")
 
     let corner = NSPoint(x: visible.minX + 10, y: visible.minY + 10)
     dialog.setFrameOrigin(corner)
-    XCTAssertEqual(follow(messenger, dialog), false, "answers that it stayed")
+    follow(messenger, dialog)
     XCTAssertEqual(dialog.frame.origin, corner, "on the project window's display it stays")
 
     // A window the store does not hold (one closed meanwhile) is skipped, never dereferenced.
     let other = plainWindow()
     let away = NSPoint(x: -100000, y: -100000)
     other.setFrameOrigin(away)
-    XCTAssertEqual(follow(messenger, other), false, "a closed window did not move")
+    follow(messenger, other)
     XCTAssertEqual(other.frame.origin, away)
 
     // Without a visible project window the dialog stays where it is.
     project.orderOut(nil)
     dialog.setFrameOrigin(away)
-    XCTAssertEqual(follow(messenger, dialog), false, "nor did this one")
+    follow(messenger, dialog)
     XCTAssertEqual(dialog.frame.origin, away, "no visible project window to follow")
 
     XCTAssertEqual((call(messenger, "follow", [:]) as? FlutterError)?.code, "bad-args")
@@ -977,25 +969,17 @@ class RunnerTests: XCTestCase {
     other.close()
   }
 
-  /// Runs `body` for each dialog window sized to its content: called again from no screen, which counts as another
-  /// display, after it was on screen and then took `height`, resized by the user before that or not. `visible` is the
-  /// visible frame of the project window's display.
+  /// Runs `body` for each dialog window: called again from no screen, which counts as another display, after it was on
+  /// screen and then took `height`. `visible` is the visible frame of the project window's display.
   private func forEachFollowedDialog(
-    height: (_ visible: NSRect) -> CGFloat, userSized: Bool = false,
+    height: (_ visible: NSRect) -> CGFloat,
     _ body: (_ name: String, _ dialog: NSWindow, _ owner: NSWindow, _ visible: NSRect) -> Void
   ) throws {
     let visible = try primaryScreen().visibleFrame
-    let names = ["Settings", "confirmation"]
-    var ran: [String] = []
     try forEachDialog { name, dialog, owner, messenger in
-      guard names.contains(name) else { return }
-      ran.append(name)
       dialog.orderFront(nil)
       // AppKit posts this on a later turn, and not at all while the display sleeps.
       NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: dialog)
-      if userSized {
-        NotificationCenter.default.post(name: NSWindow.willStartLiveResizeNotification, object: dialog)
-      }
       // Hidden again: the window server keeps part of a shown window on a screen.
       dialog.orderOut(nil)
       dialog.setFrameOrigin(NSPoint(x: -100000, y: -100000))
@@ -1003,36 +987,18 @@ class RunnerTests: XCTestCase {
       XCTAssertNil(dialog.screen, "\(name): on no screen")
       XCTAssertEqual(dialog.frame.height, height(visible), "\(name): at its height there")
 
-      XCTAssertEqual(follow(messenger, dialog), true, "\(name): moved")
+      follow(messenger, dialog)
 
       body(name, dialog, owner, visible)
     }
-    XCTAssertEqual(ran, names, "each dialog sized to its content ran")
   }
 
-  func testFollowLimitsADialogTooHighForTheProjectWindowsDisplayWhichThenGoesOnFollowingItsContent() throws {
+  func testFollowLimitsADialogTooHighForTheProjectWindowsDisplay() throws {
     try forEachFollowedDialog(height: { $0.height + 200 }) { name, dialog, _, visible in
+      // Never called again: the app opens a confirmation anew each time.
+      guard name != "confirmation" else { return }
       XCTAssertEqual(dialog.frame.height, visible.height, accuracy: 1, "\(name): as high as the visible frame")
       XCTAssertTrue(visible.contains(dialog.frame), "\(name): \(dialog.frame) inside \(visible)")
-
-      dialog.setContentSize(NSSize(width: 560, height: 400))
-      XCTAssertEqual(dialog.frame.height, 400, "\(name): shrinks to its content")
-      XCTAssertEqual(dialog.frame.maxY, visible.maxY, accuracy: 1, "\(name): at the top edge it has on that display")
-    }
-  }
-
-  func testFollowLimitsADialogTheUserResizedToo() throws {
-    try forEachFollowedDialog(height: { $0.height + 200 }, userSized: true) { name, dialog, _, visible in
-      XCTAssertEqual(dialog.frame.height, visible.height, accuracy: 1, "\(name): as high as the visible frame")
-      XCTAssertTrue(visible.contains(dialog.frame), "\(name): \(dialog.frame) inside \(visible)")
-
-      // After a press on the window's edge Dart still follows and asks once more. The store leaves such a window alone
-      // then, AppKit limits the resizable ones.
-      guard dialog.styleMask.contains(.resizable) else { return }
-      dialog.orderFront(nil)
-      let limited = dialog.frame
-      dialog.setContentSize(NSSize(width: 560, height: visible.height + 200))
-      XCTAssertEqual(dialog.frame, limited, "\(name): asking again changes nothing there")
     }
   }
 
@@ -1044,49 +1010,38 @@ class RunnerTests: XCTestCase {
   }
 
   /// On connected displays of different heights only; without them the tests above check the limit on one display.
-  func testFollowBetweenTwoDisplaysLimitsAShownDialogAndLeavesRoomForItsFullHeightOnTheHigherOne() throws {
+  func testFollowBetweenTwoDisplaysLimitsAShownDialogWhichKeepsThatSizeOnTheHigherOne() throws {
     let heights = NSScreen.screens.map(\.visibleFrame.height)
     try XCTSkipUnless(
       (heights.min() ?? 0) + 100 < (heights.max() ?? 0), "needs two displays that differ in height by over 100 points")
     for high in NSScreen.screens {
       for low in NSScreen.screens where low.visibleFrame.height + 100 < high.visibleFrame.height {
-        for edgeClicked in [false, true] {
-          try forEachDialog { kind, dialog, project, messenger in
-            guard kind == "Settings" else { return }
-            let name = "\(kind), \(high.localizedName) to \(low.localizedName), edge clicked: \(edgeClicked)"
-            let (upper, lower) = (high.visibleFrame, low.visibleFrame)
-            let asked = NSSize(width: 560, height: lower.height + 60)
-            dialog.orderFront(nil)
-            dialog.setFrameOrigin(NSPoint(x: upper.midX - 280, y: upper.maxY - 279))
-            dialog.setContentSize(asked)
-            XCTAssertEqual(dialog.frame.size, asked, "\(name): fits the higher display")
-            if edgeClicked {
-              // The store reads a press on the window's edge as a resize, Dart only a change of size.
-              NotificationCenter.default.post(name: NSWindow.willStartLiveResizeNotification, object: dialog)
-            }
+        try forEachDialog { kind, dialog, project, messenger in
+          guard kind == "Settings" else { return }
+          let name = "\(kind), \(high.localizedName) to \(low.localizedName)"
+          let (upper, lower) = (high.visibleFrame, low.visibleFrame)
+          let left = NSSize(width: 560, height: lower.height + 60)
+          dialog.orderFront(nil)
+          dialog.setFrameOrigin(NSPoint(x: upper.midX - 280, y: upper.maxY - 279))
+          dialog.setContentSize(left)
+          XCTAssertEqual(dialog.frame.size, left, "\(name): fits the higher display")
 
-            project.setFrameOrigin(NSPoint(x: lower.midX - 500, y: lower.midY - 350))
-            XCTAssertEqual(follow(messenger, dialog), true, "\(name): moved to the lower display")
-            let limited = dialog.frame
-            XCTAssertEqual(limited.height, lower.height, accuracy: 1, "\(name): as high as the visible frame")
-            XCTAssertTrue(lower.contains(limited), "\(name): \(limited) inside \(lower)")
+          project.setFrameOrigin(NSPoint(x: lower.midX - 500, y: lower.midY - 350))
+          follow(messenger, dialog)
+          let limited = dialog.frame
+          XCTAssertEqual(limited.height, lower.height, accuracy: 1, "\(name): as high as the visible frame")
+          XCTAssertTrue(lower.contains(limited), "\(name): \(limited) inside \(lower)")
 
-            // After a move Dart asks a limited window for the height of its content once more.
-            dialog.setContentSize(asked)
-            XCTAssertEqual(dialog.frame, limited, "\(name): asking again changes nothing there")
+          // Partly below the screen, as the user may drag it.
+          dialog.setFrameOrigin(NSPoint(x: limited.minX, y: limited.minY - 100))
+          let dragged = dialog.frame
+          follow(messenger, dialog)
+          XCTAssertEqual(dialog.frame, dragged, "\(name): on the project window's display it stays where it is")
 
-            // Partly below the screen, as the user may drag it.
-            dialog.setFrameOrigin(NSPoint(x: limited.minX, y: limited.minY - 100))
-            let dragged = dialog.frame
-            XCTAssertEqual(follow(messenger, dialog), false, "\(name): on the project window's display already")
-            XCTAssertEqual(dialog.frame, dragged, "\(name): it stays where the user dragged it")
-
-            project.setFrameOrigin(NSPoint(x: upper.midX - 500, y: upper.midY - 350))
-            XCTAssertEqual(follow(messenger, dialog), true, "\(name): moved back to the higher display")
-            dialog.setContentSize(asked)
-            XCTAssertEqual(dialog.frame.size, asked, "\(name): its full height back on the higher display")
-            XCTAssertTrue(upper.contains(dialog.frame), "\(name): \(dialog.frame) inside \(upper)")
-          }
+          project.setFrameOrigin(NSPoint(x: upper.midX - 500, y: upper.midY - 350))
+          follow(messenger, dialog)
+          XCTAssertEqual(dialog.frame.size, limited.size, "\(name): back on the higher display at that size")
+          XCTAssertTrue(upper.contains(dialog.frame), "\(name): \(dialog.frame) inside \(upper)")
         }
       }
     }

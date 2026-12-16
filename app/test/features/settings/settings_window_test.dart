@@ -5,14 +5,13 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 import 'dart:async';
-import 'dart:io' show sleep;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphBookmarkTrack;
 import 'package:zanshin/src/features/graph/project_files.dart' show DetectEditors;
@@ -24,13 +23,24 @@ import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
+import 'package:zanshin/src/features/window/window_zoom_box.dart' show bindWindowZoom;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart'
-    show ZI, ZanshinIcon, ZsAppearance, ZsChangeId, ZsDensity, ZsNamiMark, ZsRoot, ZsSwitch, ZsTooltip, ZsType;
+    show
+        ZI,
+        ZanshinIcon,
+        ZsAppearance,
+        ZsChangeId,
+        ZsDensity,
+        ZsNamiMark,
+        ZsRoot,
+        ZsScrollArea,
+        ZsSwitch,
+        ZsTooltip,
+        ZsType;
 
 import '../../helpers/bold_marks.dart';
-import '../../helpers/fake_windows.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
 import '../../helpers/settings_rig.dart';
@@ -206,246 +216,6 @@ void main() {
       expect(shows('settings-tooltip-hide', 'Never'), findsOneWidget, reason: 'a hide below 0 is Never');
       await store(hide: 4000);
       expect(shows('settings-tooltip-hide', '—'), findsOneWidget, reason: 'a hand-edited off-list hide');
-    });
-
-    testWidgets('a zoom change reaches the open window: its minimum becomes 620 × 420 × the zoom', (tester) async {
-      final bool windowingWasEnabled = isWindowingEnabled;
-      isWindowingEnabled = true;
-      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
-      final rig = _Rig(tester);
-      final registry = WindowRegistry();
-      addTearDown(registry.dispose);
-      rig.windows.attach(registry);
-      final WindowEntry entry = await rig.windows.create(
-        key: settingsWindowKey,
-        title: 'General',
-        builder: (_) => const SizedBox(),
-        dialog: settingsWindowSpec,
-      );
-      addTearDown(entry.controller.destroy);
-      await rig.pump(project: false);
-      // The window's first size waits for an event-loop task of its own.
-      await tester.pump(Duration.zero);
-      final window = entry.controller as DialogWindowController;
-
-      await tester.runAsync(() => rig.store.update((s) => s.copyWith.appearance(zoom: 125)));
-      await rig.settle();
-
-      // The test controller keeps its constraints private; a request below them shows the minimum.
-      window.setSize(Size.zero);
-      expect(window.contentSize, const Size(775, 525));
-    });
-
-    testWidgets('on a display too low for the tab the window shows its footer and the tab scrolls', (tester) async {
-      final bool windowingWasEnabled = isWindowingEnabled;
-      isWindowingEnabled = true;
-      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
-      final rig = _Rig(tester);
-      final registry = WindowRegistry();
-      addTearDown(registry.dispose);
-      rig.windows.attach(registry);
-      final WindowEntry entry = await rig.windows.create(
-        key: settingsWindowKey,
-        title: 'General',
-        builder: (_) => const SizedBox(),
-        dialog: settingsWindowSpec,
-      );
-      addTearDown(entry.controller.destroy);
-      final window = entry.controller as DialogWindowController;
-      rig.windowController = window;
-      await rig.pump(project: false);
-      limitWindowHeight(window, 500);
-      // The window's first size waits for an event-loop task of its own.
-      await tester.pump(Duration.zero);
-      await rig.settle();
-      expect(window.contentSize, const Size(620, 500), reason: 'the runner limits the height');
-      expect(rig.content.following, isTrue, reason: 'the limit is no resize by the user');
-
-      // The view is as high as the window.
-      tester.view.physicalSize = window.contentSize;
-      await tester.pumpAndSettle();
-      final Finder footer = find.textContaining('How the graph looks', findRichText: true);
-      expect(tester.getRect(footer).bottom, lessThan(500), reason: 'the footer is in the window');
-      final Finder marks = rig.id('settings-diff-marks');
-      expect(tester.getRect(marks).top, greaterThan(500), reason: 'below the fold');
-      await tester.ensureVisible(marks);
-      await tester.pumpAndSettle();
-      await rig.tap('settings-diff-marks');
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      expect(rig.store.value.general.diffWordMarks, isFalse, reason: 'the tab scrolls to its lower rows');
-    });
-
-    testWidgets('called again while the project window is on a display too low for it, the window shows its footer and '
-        'goes on following the tab; called back, it is as high as before', (tester) async {
-      final bool windowingWasEnabled = isWindowingEnabled;
-      isWindowingEnabled = true;
-      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
-      final display = FakeProjectDisplay();
-      final rig = _Rig(
-        tester,
-        windows: AppWindows(
-          createController: FakeWindowFactory().call,
-          exitProcess: () async {},
-          followDialog: display.follow,
-        ),
-      );
-      final registry = WindowRegistry();
-      addTearDown(registry.dispose);
-      rig.windows.attach(registry);
-      final WindowEntry entry = await rig.windows.create(
-        key: settingsWindowKey,
-        title: 'General',
-        builder: (_) => const SizedBox(),
-        dialog: settingsWindowSpec,
-      );
-      addTearDown(entry.controller.destroy);
-      final window = entry.controller as DialogWindowController;
-      rig.windowController = window;
-      await rig.pump(project: false);
-      // The window's first size waits for an event-loop task of its own.
-      await tester.pump(Duration.zero);
-      await rig.settle();
-      final Size tall = window.contentSize;
-      expect(tall.height, greaterThan(500));
-
-      Future<void> callAgain({required double displayHeight}) async {
-        display.height = displayHeight;
-        await rig.windows.openOrActivate(
-          key: settingsWindowKey,
-          title: 'General',
-          builder: (_) => const SizedBox(),
-          dialog: settingsWindowSpec,
-        );
-        await rig.settle();
-        // The view is as high as the window.
-        tester.view.physicalSize = window.contentSize;
-        await tester.pumpAndSettle();
-      }
-
-      await callAgain(displayHeight: 500);
-      expect(window.contentSize, const Size(620, 500), reason: 'the runner limits the height');
-      expect(rig.content.following, isTrue, reason: 'the move is no resize by the user');
-      final Finder footer = find.textContaining('How the graph looks', findRichText: true);
-      expect(tester.getRect(footer).bottom, lessThan(500), reason: 'the footer is in the window');
-
-      await callAgain(displayHeight: 1000);
-      expect(window.contentSize, tall);
-    });
-
-    testWidgets('the first size waits for an event-loop task: only then does the window get its minimum', (
-      tester,
-    ) async {
-      final bool windowingWasEnabled = isWindowingEnabled;
-      isWindowingEnabled = true;
-      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
-      final rig = _Rig(tester);
-      final registry = WindowRegistry();
-      addTearDown(registry.dispose);
-      rig.windows.attach(registry);
-      final WindowEntry entry = await rig.windows.create(
-        key: settingsWindowKey,
-        title: 'General',
-        builder: (_) => const SizedBox(),
-        dialog: settingsWindowSpec,
-      );
-      addTearDown(entry.controller.destroy);
-      await rig.pump(project: false);
-
-      final window = (entry.controller as DialogWindowController)..setSize(Size.zero);
-      expect(window.contentSize, Size.zero, reason: 'a resize inside the first-frame callback crashes the engine');
-
-      await tester.pump(Duration.zero);
-      window.setSize(Size.zero);
-      expect(window.contentSize, settingsWindowMinimum);
-    });
-
-    testWidgets('a window that never became key follows its tab from its first frame on, with its minimum', (
-      tester,
-    ) async {
-      final bool windowingWasEnabled = isWindowingEnabled;
-      isWindowingEnabled = true;
-      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
-      final rig = _Rig(tester);
-      final registry = WindowRegistry();
-      addTearDown(registry.dispose);
-      rig.windows.attach(registry);
-      final WindowEntry entry = await rig.windows.create(
-        key: settingsWindowKey,
-        title: 'General',
-        builder: (_) => const SizedBox(),
-        dialog: settingsWindowSpec,
-      );
-      addTearDown(entry.controller.destroy);
-      final WindowEntry confirmation = await rig.windows.create(
-        key: 'confirm-1',
-        title: 'Confirm',
-        builder: (_) => const SizedBox(),
-        dialog: confirmWindowSpec,
-      );
-      addTearDown(confirmation.controller.destroy);
-      final window = entry.controller as DialogWindowController;
-      await rig.pump(project: false);
-      expect(window.isActivated, isFalse, reason: 'the confirmation took the key');
-
-      // The engine sizes the window to its first frame's content.
-      window.setSize(const Size(620, 279));
-      await tester.pump(Duration.zero);
-      await rig.settle();
-      expect(window.contentSize.width, 620);
-      expect(window.contentSize.height, inInclusiveRange(421, 740), reason: 'the minimum, then the height of the tab');
-    });
-
-    testWidgets('a size call that blocks for 500 ms or longer leaves one record: its time and the heights, no name', (
-      tester,
-    ) async {
-      final bool windowingWasEnabled = isWindowingEnabled;
-      isWindowingEnabled = true;
-      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
-      final rig = _Rig(tester);
-      final registry = WindowRegistry();
-      addTearDown(registry.dispose);
-      rig.windows.attach(registry);
-      final WindowEntry entry = await rig.windows.create(
-        key: settingsWindowKey,
-        title: 'General',
-        builder: (_) => const SizedBox(),
-        dialog: settingsWindowSpec,
-      );
-      addTearDown(entry.controller.destroy);
-      final window = entry.controller as DialogWindowController;
-      await rig.pump(project: false);
-      // The window's first size waits for an event-loop task of its own.
-      await tester.pump(Duration.zero);
-      await rig.settle();
-      final records = <LogRecord>[];
-      final StreamSubscription<LogRecord> logs = Logger.root.onRecord
-          .where((record) => record.loggerName == 'zanshin.window')
-          .listen(records.add);
-      addTearDown(logs.cancel);
-      Future<void> zoom(int percent) async {
-        await tester.runAsync(() => rig.store.update((s) => s.copyWith.appearance(zoom: percent)));
-        await rig.settle();
-      }
-
-      final double first = window.contentSize.height;
-      await zoom(110);
-      expect(window.contentSize.height, isNot(first));
-      expect(records, isEmpty, reason: 'a quick call');
-
-      // As the engine does while it waits for a frame of the new size.
-      final double before = window.contentSize.height;
-      var blocks = true;
-      window.addListener(() {
-        if (blocks && window.contentSize.height != before) {
-          blocks = false;
-          sleep(const Duration(milliseconds: 500));
-        }
-      });
-      await zoom(125);
-      final double after = window.contentSize.height;
-      final LogRecord record = records.single;
-      expect(record.level, Level.INFO);
-      expect(record.message, matches('^a size call blocked for \\d+ ms: ${before.round()} to ${after.round()} high\$'));
     });
 
     testWidgets('a settings row gains the density step: its minimum and half the step above and below', (tester) async {
@@ -1627,6 +1397,153 @@ void main() {
     expect(rig.state.tab, SettingsTab.general);
   });
 
+  Future<void> tapTab(WidgetTester tester, _Rig rig, String label) async {
+    await tester.tap(find.descendant(of: rig.id('settings-tabs'), matching: find.text(label)));
+    await rig.settle();
+  }
+
+  group("the window's size", () {
+    /// The footer's text, 15 above the window's bottom edge.
+    final Finder footer = find.textContaining('How the graph looks', findRichText: true);
+
+    /// The Settings window of the app's spec in [size], which the runner read back (null: its first size), and every
+    /// size it takes from then on; the view is always as large as the window.
+    Future<(_Rig, DialogWindowController, Set<Size>)> opened(WidgetTester tester, {Size? size}) async {
+      final bool windowingWasEnabled = isWindowingEnabled;
+      isWindowingEnabled = true;
+      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+      final rig = _Rig(tester);
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      rig.windows.attach(registry);
+      final WindowEntry entry = await rig.windows.create(
+        key: settingsWindowKey,
+        title: 'Settings',
+        builder: (_) => const SizedBox(),
+        dialog: settingsWindowSpec,
+      );
+      addTearDown(entry.controller.destroy);
+      final window = entry.controller as DialogWindowController;
+      if (size != null) {
+        window.setSize(size);
+      }
+      final sizes = <Size>{window.contentSize};
+      void fit() {
+        sizes.add(window.contentSize);
+        tester.view.physicalSize = window.contentSize;
+      }
+
+      rig.windowController = window..addListener(fit);
+      for (final path in <String>['config.toml', 'repos/r-zanshin/config.toml']) {
+        rig.env.configFileTexts['/Users/me/.config/jj/$path'] = 'a = 1\n' * 60;
+      }
+      await rig.pump();
+      fit();
+      await rig.settle();
+      return (rig, window, sizes);
+    }
+
+    /// Taps from General through every tab and page and back, and runs [onPage] on each with its lowest row.
+    Future<void> visitAll(WidgetTester tester, _Rig rig, _OnPage onPage) async {
+      Future<void> visit(String page, Finder last) async {
+        // As a trackpad scrolls; on the Config file page it is the editor that scrolls.
+        final pointer = TestPointer(1, PointerDeviceKind.mouse)
+          ..hover(tester.getCenter(find.byType(ZsScrollArea).first));
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 5000)));
+        await tester.pumpAndSettle();
+        onPage(page, last);
+      }
+
+      final Finder editor = rig.id('settings-config-editor');
+      await visit('General', _group('Identity'));
+      await rig.tap('settings-config-edit');
+      await visit("the user's config file", editor);
+      await rig.tap('settings-page-back');
+      await tapTab(tester, rig, 'zanshin');
+      await visit('Project', _group('View state'));
+      await tester.ensureVisible(rig.id('settings-immutable-commits'));
+      await rig.settle();
+      await rig.tap('settings-immutable-commits');
+      await visit('Immutable commits', find.byKey(const ValueKey<String>('settings-immutable-toml')));
+      await rig.tap('settings-config-edit');
+      await visit("the project's config file", editor);
+      await rig.tap('settings-page-back');
+      await tapTab(tester, rig, 'General');
+      await visit('General again', _group('Identity'));
+    }
+
+    for (final size in <Size?>[null, const Size(620, 420), const Size(900, 1000)]) {
+      testWidgets('no tab and no page changes it: ${size ?? 'the first size'}', (tester) async {
+        final (_Rig rig, DialogWindowController window, Set<Size> sizes) = await opened(tester, size: size);
+        final Size kept = size ?? const Size(620, 740);
+        expect(window.contentSize, kept, reason: 'as it opens');
+
+        await visitAll(tester, rig, (page, _) => expect(sizes, <Size>{kept}, reason: page));
+      });
+    }
+
+    testWidgets('at 620 × 420 every page scrolls to its lowest row between the tabs and the footer, which stay in the '
+        'window', (tester) async {
+      final (_Rig rig, DialogWindowController window, _) = await opened(tester, size: const Size(620, 420));
+
+      await visitAll(tester, rig, (page, last) {
+        final Rect shown = Offset.zero & window.contentSize;
+        expect(shown.size, const Size(620, 420), reason: page);
+        final Rect tabs = tester.getRect(rig.id('settings-tabs'));
+        final Rect foot = tester.getRect(footer);
+        expect(shown.contains(tabs.topLeft) && shown.contains(tabs.bottomRight), isTrue, reason: '$page: $tabs');
+        expect(shown.contains(foot.topLeft) && shown.contains(foot.bottomRight), isTrue, reason: '$page: $foot');
+        expect(tester.getRect(last).bottom, inExclusiveRange(tabs.bottom, foot.top), reason: page);
+      });
+    });
+
+    testWidgets("in a window higher than its page the footer is at the window's bottom edge", (tester) async {
+      final (_Rig rig, _, _) = await opened(tester, size: const Size(620, 1000));
+
+      await visitAll(tester, rig, (page, _) {
+        expect(tester.getRect(footer).bottom, 1000 - 15, reason: page);
+      });
+
+      await tapTab(tester, rig, 'zanshin');
+      expect(
+        tester.getRect(footer).top - tester.getRect(_group('View state')).bottom,
+        greaterThan(50),
+        reason: 'the Project tab is lower than the window',
+      );
+    });
+
+    testWidgets('the Config file page gives its editor all the height: 480 more in a window 480 higher', (
+      tester,
+    ) async {
+      final (_Rig rig, DialogWindowController window, _) = await opened(tester, size: const Size(620, 420));
+      await rig.tap('settings-config-edit');
+      double height() => tester.getSize(find.byType(ZsScrollArea)).height;
+      final double low = height();
+      expect(low, greaterThan(0));
+
+      window.setSize(const Size(620, 900));
+      await rig.settle();
+      expect(height() - low, 480);
+    });
+
+    testWidgets("a pick in the Zoom row scales the open window's minimum", (tester) async {
+      final (_Rig rig, DialogWindowController window, _) = await opened(tester);
+      addTearDown(bindWindowZoom(rig.store, rig.windows));
+      // A touch would drag the page, which scrolls at this height, and so close the list.
+      await tester.tap(rig.id('settings-zoom'), kind: PointerDeviceKind.mouse);
+      await rig.settle();
+      await tester.tap(find.text('125%'), kind: PointerDeviceKind.mouse);
+      // The picked row blinks before it applies.
+      await tester.pump(const Duration(seconds: 1));
+      await rig.settle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+
+      // The test controller keeps its constraints private; a request below them shows the minimum.
+      window.setSize(Size.zero);
+      expect(window.contentSize, const Size(775, 525));
+    });
+  });
+
   group("the window's title says whose settings it shows (Window menu, Mission Control)", () {
     late DialogWindowController window;
 
@@ -1643,11 +1560,6 @@ void main() {
       final rig = _Rig(tester)..windowController = window;
       await rig.pump();
       return rig;
-    }
-
-    Future<void> tapTab(WidgetTester tester, _Rig rig, String label) async {
-      await tester.tap(find.descendant(of: rig.id('settings-tabs'), matching: find.text(label)));
-      await rig.settle();
     }
 
     testWidgets("General and the user's config file read Settings; the project's tab and pages read "
@@ -1701,6 +1613,9 @@ void main() {
 }
 
 typedef _Rig = SettingsRig;
+
+/// Checks the shown [page], scrolled to its end, whose lowest row is [last].
+typedef _OnPage = void Function(String page, Finder last);
 
 TopologyRef _ref(String name, {TopologyRefKind kind = TopologyRefKind.bookmark, String? remote, bool synced = false}) =>
     // A synced remote entry is tracked (synced = tracked AND agrees).
