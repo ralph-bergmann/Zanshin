@@ -240,6 +240,8 @@ Stories und in den Notes des Epics.
   springt die Liste nicht mehr, wenn der Trockenlauf antwortet. Nicht eilig.
 - [ ] **14.122** Im Push-Fenster sind Ziel und Modus sofort wählbar, und die Haken erscheinen mit dem ersten
   Trockenlauf statt nach allen fünf. Nicht eilig. Braucht 14.118.
+- [ ] **14.123** Im Push-Fenster steht „new on origin, at …“ statt „add to …“ und „delete on origin, was at …“ statt
+  „delete from …“. Nicht eilig.
 
 ### Block 4: Tests nachziehen
 
