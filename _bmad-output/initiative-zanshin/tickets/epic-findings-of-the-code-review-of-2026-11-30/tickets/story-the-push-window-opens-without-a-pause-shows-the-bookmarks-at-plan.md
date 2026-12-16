@@ -41,6 +41,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/sync/push_sheet_model.dart, `_pushError`
     severity: low
+    resolved: >-
+      2026-12-16 — fixed (plan-14-118-closing-run, commit 1aa2fe9d): the text goes with the user's next choice in the
+      window and with a fix-it that landed; it stays when only the preview reads again.
   - summary: >-
       `project-context.md` still says that a poll holds all network calls of its handle; the story loop changes the
       sentence after its gate.
