@@ -164,7 +164,9 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   VoidCallback? _removeGuard;
   GraphMenuBinding? _bound;
   Timer? _copiedTimer;
-  var _copied = false;
+
+  /// The command that Copy copied, while its note shows; another command in the preview shows no note.
+  String? _copied;
 
   /// The entry that takes the window's first focus (the selection it opened with; DS: focus starts there).
   String? _initialFocus;
@@ -435,11 +437,11 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   void _copy(String command, Duration copiedFor) {
     unawaited(Clipboard.setData(ClipboardData(text: command)));
     _copiedTimer?.cancel();
-    _copied = true;
+    _copied = command;
     notifyListeners();
     _copiedTimer = Timer(copiedFor, () {
       if (!_disposed) {
-        _copied = false;
+        _copied = null;
         notifyListeners();
       }
     });
@@ -1601,7 +1603,7 @@ class _CountRow extends StatelessWidget {
               ),
             ),
             ZsLink(
-              label: controller._copied ? s.revsetConfigsCopied : s.revsetConfigsCopy,
+              label: controller._copied == command ? s.revsetConfigsCopied : s.revsetConfigsCopy,
               quiet: true,
               onPressed: command.isEmpty ? null : () => controller._copy(command, ZsMotion.of(context).durCopied),
               identifier: 'revset-configs-copy',

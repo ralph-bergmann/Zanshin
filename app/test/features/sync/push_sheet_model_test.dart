@@ -1248,6 +1248,65 @@ void main() {
     await _answer(sync);
   });
 
+  test(
+    'replanFailed answers false while failed dry runs hide rows ticked by hand: the change alone was not pushed',
+    () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+      model
+        ..setAllow(PushAllow.emptyDescription, true)
+        ..setChange(true);
+      await pumpEventQueue();
+      const command = 'jj git push --bookmark main --bookmark wip --tag v1 --change @ --allow-empty-description';
+      expect(model.command, command);
+      var broken = true;
+      sync.pushAnswer = (request) => !request.dryRun
+          ? throw const ZanshinFfiException('jj.git_push_failed', 'hung up')
+          : broken && request.mode != PushMode.custom
+          ? throw const ZanshinFfiException('jj.revset_parse_error', 'revsets.git-push does not parse')
+          : _plans(request);
+      await model.push();
+      expect(await model.replanFailed(), isFalse);
+      broken = false;
+      expect(await model.replanFailed(), isTrue);
+      expect(model.command, command);
+    },
+  );
+
+  test('a re-plan whose dry runs fail hides the rows, and the next one shows them with the same ticks', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    model.toggle(_main);
+    await pumpEventQueue();
+    const command = 'jj git push --tag v1';
+    expect(model.command, command);
+    sync.pushAnswer = (_) => throw const ZanshinFfiException('jj.config_error', 'Failed to parse template');
+    await model.replan();
+    expect((model.rows.length, model.canPush), (0, false));
+    sync.pushAnswer = _plans;
+    await model.replan();
+    expect(model.command, command);
+  });
+
+  test('a Retry repeats the command the window showed, without the ticks that failed dry runs hid then', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    model
+      ..setAllow(PushAllow.emptyDescription, true)
+      ..setChange(true);
+    await pumpEventQueue();
+    var broken = true;
+    sync.pushAnswer = (request) => !request.dryRun
+        ? throw const ZanshinFfiException('jj.git_push_failed', 'hung up')
+        : broken && request.mode != PushMode.custom
+        ? throw const ZanshinFfiException('jj.revset_parse_error', 'revsets.git-push does not parse')
+        : _plans(request);
+    await model.replan();
+    const command = 'jj git push --change @ --allow-empty-description';
+    expect(model.command, command);
+    await model.push();
+    for (broken in <bool>[true, false]) {
+      expect((await model.replanFailed(), model.command), (true, command), reason: 'the bulk dry runs fail: $broken');
+    }
+  });
+
   test('a push that is not early and sends nothing finishes as before', () async {
     final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet();
     sync.pushAnswer = (request) =>

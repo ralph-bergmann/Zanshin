@@ -250,12 +250,30 @@ void main() {
     expect(find.textContaining(command), findsOneWidget);
     expect(find.textContaining('2 of 3 changes match'), findsOneWidget);
 
+    // 80 ms of the 1.2 s go by in the tap.
     await rig.tap(tester, 'revset-configs-copy');
     expect(copied, command);
+    await tester.pump(const Duration(milliseconds: 1119));
     expect(find.text('Copied'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(find.text('Copied'), findsNothing);
     expect(find.text('Copy'), findsOneWidget);
   });
+
+  for (final (String how, Future<void> Function(WidgetTester tester, _Rig rig) change)
+      in <(String, Future<void> Function(WidgetTester, _Rig))>[
+        ('another configuration', (tester, rig) => rig.tap(tester, 'revset-configs-item-c1')),
+        ('an edited rule', (tester, rig) => rig.type(tester, 'revset-configs-rule-0-value', 'fixed')),
+      ]) {
+    _testWindow('"Copied" goes at once when $how gives the preview another command', (tester, rig) async {
+      await rig.setUp(tester, view: const GraphConfigView('c2'));
+      await rig.tap(tester, 'revset-configs-copy');
+      expect(find.text('Copied'), findsOneWidget);
+      await change(tester, rig);
+      expect(find.text('Copied'), findsNothing);
+      expect(find.text('Copy'), findsOneWidget);
+    });
+  }
 
   _testWindow('a count error names jj\'s message and marks the rule whose term holds its span', (tester, rig) async {
     // The span sits inside rule 2's term: `author(…)` after `description(substring:"fix") & `.

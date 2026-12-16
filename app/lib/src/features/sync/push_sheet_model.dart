@@ -51,7 +51,8 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 ///   or tracking before the stop may have written an operation) and keeps [stopped], the remotes it reached, until the
 ///   next push; [fetchStopped] fetches from them. A push that ends without the cancel was stopped too late and ends as
 ///   any other.
-/// - **Retry** (the leave sheet's): [replanFailed] leaves a failed push's state and plans again; the caller pushes.
+/// - **Retry** (the leave sheet's): once a push of this sheet failed, every [replanFailed] plans again, also after one
+///   whose dry runs failed, which keeps the ticks; the caller pushes.
 /// - **Leaving** the project does nothing to the sheet: its dry runs answer their plans as usual, and the push runs on.
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
@@ -114,8 +115,9 @@ class PushSheetModel extends ChangeNotifier {
   GitPushResult? _result;
   ZanshinFfiException? _pushError;
 
-  /// Whether a choice or a fix-it came after [_pushError]: it no longer shows, but [replanFailed] still needs it.
-  var _pushErrorOutdated = false;
+  /// Whether a push of this sheet was refused or failed in part: what the user pressed may run again ([replanFailed]).
+  /// It stays set, as a Retry that cannot push leaves no other trace of that push.
+  var _pushHasFailed = false;
   var _closing = false;
   var _disposed = false;
   var _planSerial = 0;
@@ -197,9 +199,9 @@ class PushSheetModel extends ChangeNotifier {
   /// The result of a push that failed in part.
   GitPushResult? get result => _result;
 
-  /// A refusal of the last push before the network; null again after the user's next choice, or a fix-it without a
-  /// [fixErrorOf] (a failed Fetch has none: the project's toast reports it).
-  ZanshinFfiException? get pushError => _pushErrorOutdated ? null : _pushError;
+  /// A refusal of the last push before the network; null again after a Retry ([replanFailed]), the user's next choice, or
+  /// a fix-it without a [fixErrorOf] (a failed Fetch has none: the project's toast reports it).
+  ZanshinFfiException? get pushError => _pushError;
 
   /// The remotes the push the user stopped reached, in its order; empty when it reached none, null without a stop.
   List<String>? get stopped => _stopped;
@@ -419,7 +421,7 @@ class PushSheetModel extends ChangeNotifier {
       for (final String name in _remoteNames)
         if (name == remote ? !on : _chosen.contains(name)) name,
     ];
-    _pushErrorOutdated = true;
+    _pushError = null;
     unawaited(_replan());
   }
 
@@ -597,7 +599,7 @@ class PushSheetModel extends ChangeNotifier {
     if (!canPush) {
       return;
     }
-    final PushRequest run = request.asPush;
+    final PushRequest run = _takeRequest();
     final List<PushTrack> tracks = this.tracks;
     final bool early = checking;
     _pushing = true;
@@ -647,10 +649,11 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Gets a push that failed ready to run again (the leave sheet's Retry): leaves [PushSheetPhase.done] or the
   /// refusal, plans again and waits for the command's dry run. True when [push] can run then with a checked command;
-  /// false when nothing failed, the sheet leaves, Push cannot run (the sheet shows why), or another choice replaced the
-  /// command meanwhile. It pushes nothing itself.
+  /// false when no push of this sheet failed, one runs, the sheet leaves, Push cannot run (the sheet shows why), failed
+  /// dry runs hide a row ticked by hand, or another choice replaced the command meanwhile. It pushes nothing itself. Dry
+  /// runs that fail leave the choice as it is, for the next call.
   Future<bool> replanFailed() async {
-    if ((phase != PushSheetPhase.done && _pushError == null) || _closing) {
+    if (!_pushHasFailed || _pushing || _closing) {
       return false;
     }
     // A push that jj recorded in part reports as Done would, before the new plan replaces it.
@@ -661,7 +664,9 @@ class PushSheetModel extends ChangeNotifier {
     _pushError = null;
     await _replan();
     await _checkRun;
-    return canPush && !checking;
+    // Failed dry runs leave no rows, and a tick without its row is not in the command: the rest (the change, say) is
+    // not the push that failed.
+    return canPush && !checking && _custom.every(_rows.contains);
   }
 
   /// Done: closes the sheet after a partial push and reports it.
@@ -767,7 +772,7 @@ class PushSheetModel extends ChangeNotifier {
     if (!closed) {
       _logPushFailure(error, stack);
       _pushError = error is ZanshinFfiException ? error : ZanshinFfiException('ffi.unknown', '$error');
-      _pushErrorOutdated = false;
+      _pushHasFailed = true;
     }
     _pushing = false;
     _notify();
@@ -797,6 +802,7 @@ class PushSheetModel extends ChangeNotifier {
       return;
     }
     _result = result;
+    _pushHasFailed = true;
     _pushing = false;
     _notify();
   }
@@ -815,6 +821,12 @@ class PushSheetModel extends ChangeNotifier {
     _pushing = false;
     _notify();
     await (_reloadDue ? load() : _replan());
+  }
+
+  /// The push of the shown command. The ticks that failed plans hide are not in it and go: a Retry must not add them.
+  PushRequest _takeRequest() {
+    _custom.removeWhere((key) => !_rows.contains(key));
+    return request.asPush;
   }
 
   /// Starts [request], kept in [_running] until it ends, and tells `onPush` its remotes.
@@ -948,7 +960,7 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   /// Takes the new [plans] and the change row's plan, and derives the rows from the plans; ticks of rows that left
-  /// go.
+  /// go. Without plans the rows are unknown, not gone: every tick stays for the next ones.
   void _applyPlans(
     Map<PushMode, GitPushResult> plans, {
     required ZanshinFfiException? planError,
@@ -967,7 +979,9 @@ class PushSheetModel extends ChangeNotifier {
         for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[])
           for (final PushRef ref in remote.refs) (kind: ref.kind, name: ref.name),
     });
-    _custom.removeWhere((key) => !_rows.contains(key));
+    if (plans.isNotEmpty) {
+      _custom.removeWhere((key) => !_rows.contains(key));
+    }
   }
 
   /// [keys] as the window lists them: bookmarks before tags, each in the order of jj's list, and then those the list
@@ -1033,7 +1047,7 @@ class PushSheetModel extends ChangeNotifier {
     _notify();
     try {
       await run();
-      _pushErrorOutdated = true;
+      _pushError = null;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
       return;
@@ -1057,7 +1071,7 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Ends a choice of the user: jj's text of the push before is not about it.
   void _chose() {
-    _pushErrorOutdated = true;
+    _pushError = null;
     _changed();
   }
 

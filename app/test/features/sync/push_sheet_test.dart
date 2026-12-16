@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:ui' show CheckedState, Tristate;
 
-import 'package:flutter/foundation.dart' show AsyncCallback;
+import 'package:flutter/foundation.dart' show AsyncCallback, ValueListenable;
 import 'package:flutter/rendering.dart' show RenderParagraph, SemanticsData, SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -1689,6 +1689,21 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('without revsets.git-sign-on-push there is no note about signing, whatever plan the dry run brings', (
+      tester,
+    ) async {
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('main')],
+        }, signPlan: PushSignPlan(toSign: const <UnsignedCommit>[], skipped: <UnsignedCommit>[unsigned('q', 'c')])),
+      );
+      expect(_id('push-row-bookmark-main'), findsOneWidget);
+      expect(_id('push-signing'), findsNothing);
+      expect(_id('push-signing-skipped'), findsNothing);
+      rig.dispose();
+    });
+
     testWidgets('Story 11.30: the skipped list shows 10 commits and how many more', (tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       final letters = <String>[for (var i = 0; i < 12; i++) String.fromCharCode(0x61 + i)];
@@ -1714,6 +1729,231 @@ void main() {
       expect(find.descendant(of: skipped, matching: find.text('and 2 more')), findsOneWidget);
       rig.dispose();
       semantics.dispose();
+    });
+
+    group('the notes about signing are last', () {
+      final movable = RegExp(r'^push-((early|row)-bookmark-b\d+|change)$');
+
+      /// The top of each part that [parts] names, in order from top to bottom; a row has one name, early or not.
+      Map<String, double> tops(WidgetTester tester, RegExp parts) {
+        final found = <(String, double)>[
+          for (final Element element
+              in find
+                  .byWidgetPredicate(
+                    (widget) => widget is Semantics && parts.hasMatch(widget.properties.identifier ?? ''),
+                  )
+                  .evaluate())
+            (
+              (element.widget as Semantics).properties.identifier!.replaceFirst('-early-', '-row-'),
+              (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+            ),
+        ]..sort((a, b) => a.$2.compareTo(b.$2));
+        return <String, double>{for (final (String id, double top) in found) id: top};
+      }
+
+      /// Shows the next frames; in each of them the rows and the change row stand where [before] has them.
+      Future<void> expectStill(WidgetTester tester, Map<String, double> before) async {
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump();
+          expect(tops(tester, movable), before, reason: 'frame $frame');
+        }
+      }
+
+      /// A plan that signs a commit and skips [skipped].
+      PushSignPlan signing(int skipped) => PushSignPlan(
+        toSign: <UnsignedCommit>[unsigned('z', 'f')],
+        skipped: <UnsignedCommit>[
+          for (final String letter in 'klmnopqr'.split('').take(skipped)) unsigned(letter, 'a'),
+        ],
+      );
+
+      /// The window's content at its first size with sign-on-push set, its dry runs held out. `jj git push` sends the
+      /// first of the [bookmarks] bookmarks `b0`, `b1`, …; the others are sent once ticked. The dry runs sign as [plan]
+      /// says; [push] answers the real push.
+      Future<FakeRemoteSync> opening(
+        WidgetTester tester, {
+        required int bookmarks,
+        required ValueGetter<PushSignPlan> plan,
+        PushChangeTarget? change = const (shown: ZsChangeId('@'), rev: '@'),
+        PushAnswer push = _bare,
+        ValueListenable<double>? width,
+      }) async {
+        useShellWindow(tester);
+        await loadAppFonts(tester);
+        final all = <String>[for (var i = 0; i < bookmarks; i++) 'b$i'];
+        final sync = FakeRemoteSync()
+          ..dryRunGate = Completer<void>()
+          ..config = const PushConfig(signOnPushRevset: '~signed() & mine()')
+          ..bookmarkRows = <Bookmark>[for (final String name in all) localRow(name, 'new', synced: false)]
+          ..pushAnswer = (request) => !request.dryRun
+              ? push(request)
+              : pushResult(<String, List<PushRef>>{
+                  'origin': <PushRef>[
+                    for (final String name in switch (request.mode) {
+                      PushMode.bare || PushMode.tracked => all.take(1),
+                      PushMode.all => all,
+                      PushMode.deleted => const <String>[],
+                      PushMode.custom => request.bookmarks,
+                    })
+                      pushRef(name),
+                  ],
+                }, signPlan: plan());
+        final model = PushSheetModel(sync: sync, change: change, onPushed: (_) {}, fetch: ({remotes}) async {});
+        addTearDown(model.dispose);
+        await tester.pumpWidget(
+          shellHost(
+            Align(
+              alignment: Alignment.topLeft,
+              child: ValueListenableBuilder<double>(
+                valueListenable: width ?? AlwaysStoppedAnimation<double>(pushWindowSpec.size!.width),
+                builder: (context, width, child) =>
+                    SizedBox(width: width, height: pushWindowSpec.size!.height, child: child),
+                child: PushSheet(model: model),
+              ),
+            ),
+          ),
+        );
+        unawaited(model.load());
+        return sync;
+      }
+
+      void answer(FakeRemoteSync sync) {
+        sync.dryRunGate!.complete();
+        sync.dryRunGate = null;
+      }
+
+      for (final skipped in <int>[0, 3]) {
+        testWidgets(
+          'no row moves from the first frame on when the dry runs answer, also after a tick ($skipped commits '
+          'stay unsigned)',
+          (tester) async {
+            final FakeRemoteSync sync = await opening(tester, bookmarks: 3, plan: () => signing(skipped));
+            Map<String, double> rows() => tops(tester, movable);
+            for (var frame = 0; frame < 8 && rows().length < 4; frame++) {
+              await tester.pump();
+            }
+            final Map<String, double> before = rows();
+            expect(before.keys, <String>[for (var i = 0; i < 3; i++) 'push-row-bookmark-b$i', 'push-change']);
+            await expectStill(tester, before);
+            answer(sync);
+            await expectStill(tester, before);
+            expect(_id('push-signing-skipped'), skipped == 0 ? findsNothing : findsOneWidget);
+
+            sync.dryRunGate = Completer<void>();
+            await tester.tap(_id('push-row-bookmark-b1-check'));
+            await expectStill(tester, before);
+            expect(_command(tester), 'jj git push --bookmark b0 --bookmark b1');
+            expect(_id('push-signing-skipped'), findsNothing, reason: 'the dry run of the new command is out');
+            answer(sync);
+            await expectStill(tester, before);
+            expect(_id('push-signing-skipped'), skipped == 0 ? findsNothing : findsOneWidget);
+          },
+        );
+      }
+
+      testWidgets('in a list scrolled to its end no row moves when the notes get shorter, then longer', (tester) async {
+        var skipped = 3;
+        final FakeRemoteSync sync = await opening(tester, bookmarks: 30, plan: () => signing(skipped), change: null);
+        answer(sync);
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump();
+        }
+        await tester.drag(find.text('b1'), const Offset(0, -3000));
+        await tester.pump();
+        final ScrollPosition position = Scrollable.of(tester.element(_id('push-signing'))).position;
+        expect((position.extentBefore > 0, position.extentAfter), (true, 0));
+        final Map<String, double> before = tops(tester, movable);
+
+        sync.dryRunGate = Completer<void>();
+        await tester.tap(_id('push-row-bookmark-b28-check'));
+        await expectStill(tester, before);
+        expect(_id('push-signing-skipped'), findsNothing);
+        skipped = 8;
+        answer(sync);
+        await expectStill(tester, before);
+        expect(_id('push-signing-skipped'), findsOneWidget);
+      });
+
+      testWidgets('the room they keep when they get shorter goes once the window has another width', (tester) async {
+        final width = ValueNotifier<double>(pushWindowSpec.size!.width);
+        addTearDown(width.dispose);
+        final FakeRemoteSync sync = await opening(tester, bookmarks: 2, plan: () => signing(3), width: width);
+
+        /// The height left empty below the notes.
+        double room() {
+          final RenderBox notes = tester.renderObject(
+            find.ancestor(of: _id('push-signing'), matching: find.byType(Column)).first,
+          );
+          return (notes.parent! as RenderBox).size.height - notes.size.height;
+        }
+
+        answer(sync);
+        await tester.pump();
+        await tester.pump();
+        expect(_id('push-signing-skipped'), findsOneWidget);
+        expect(room(), 0);
+        sync.dryRunGate = Completer<void>();
+        await tester.tap(_id('push-row-bookmark-b1-check'));
+        await tester.pump();
+        expect(_id('push-signing-skipped'), findsNothing);
+        expect(room(), greaterThan(0));
+
+        width.value += 100;
+        await tester.pump();
+        expect(room(), 0);
+        answer(sync);
+        await tester.pump();
+      });
+
+      testWidgets("they stand below the rows and the change row; jj's text and the note after a push stay above", (
+        tester,
+      ) async {
+        final parts = RegExp(
+          r'^push-(error|done-note|(row|result)-bookmark-b\d+|change|signing|signing-skipped)$',
+        );
+        var refuse = true;
+        final FakeRemoteSync sync = await opening(
+          tester,
+          bookmarks: 2,
+          plan: () => signing(3),
+          push: (_) => refuse
+              ? throw _broken
+              : pushResult(
+                  <String, List<PushRef>>{
+                    'origin': <PushRef>[pushRef('b0', status: PushRefStatus.remoteRejected)],
+                  },
+                  failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push some bookmarks'),
+                ),
+        );
+        Future<void> settle() async {
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump();
+          }
+        }
+
+        answer(sync);
+        await settle();
+        await tester.tap(_id('push-submit'));
+        await settle();
+        expect(tops(tester, parts).keys, <String>[
+          'push-error',
+          'push-row-bookmark-b0',
+          'push-row-bookmark-b1',
+          'push-change',
+          'push-signing',
+          'push-signing-skipped',
+        ]);
+
+        refuse = false;
+        await tester.tap(_id('push-submit'));
+        await settle();
+        expect(tops(tester, parts).keys, <String>[
+          'push-done-note',
+          'push-result-bookmark-b0',
+          'push-signing',
+          'push-signing-skipped',
+        ]);
+      });
     });
 
     /// One refused row per refusal kind and one rejected row per reason kind: each shows its explanation.

@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -387,7 +388,8 @@ class _RemoteChip extends StatelessWidget {
   }
 }
 
-/// The notes, the rows (or after pushing, the results), the change row and the quiet lines.
+/// jj's errors and the note after a push, the rows (or after pushing, the results), the change row, the quiet lines, and
+/// last the notes about signing: every dry run can change them, and above the rows they would move them.
 class _Body extends StatelessWidget {
   const _Body({
     required this.model,
@@ -412,9 +414,7 @@ class _Body extends StatelessWidget {
       ...model.rows,
       for (final PushEarlyRow row in model.earlyRows) row.key,
     ].any((key) => key.kind == PushRefKind.tag);
-    final bool signOnPush = model.config.signOnPush;
     final List<String> emptyRemotes = model.emptyRemotes;
-    final PushSignPlan? signPlan = model.signPlan;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
@@ -424,13 +424,6 @@ class _Body extends StatelessWidget {
         if (model.pushError case final ZanshinFfiException error)
           _Note(text: _errorText(error), tone: _NoteTone.error, identifier: 'push-error'),
         if (done) _DoneNote(model: model),
-        if (signOnPush) _SigningNote(signPlan: signPlan),
-        if (signPlan case PushSignPlan(:final skipped) when signOnPush && skipped.isNotEmpty)
-          _Note(
-            text: strings.pushSheetSigningSkipped(skipped.length),
-            identifier: 'push-signing-skipped',
-            details: _SkippedCommits(commits: skipped),
-          ),
         // Keyed: notes above and below them can go in one frame, and a control the user is in must keep the focus.
         _Rows(
           key: const ValueKey<String>('push-rows'),
@@ -451,6 +444,7 @@ class _Body extends StatelessWidget {
           _Note(text: strings.pushSheetEmptyRemotes(emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
         if (!done && model.phase == PushSheetPhase.ready && model.empty && remotes.isNotEmpty)
           _NothingToPush(model: model, hasTags: hasTags),
+        if (model.config.signOnPush) _SigningNotes(signPlan: model.signPlan),
       ],
     );
   }
@@ -464,25 +458,67 @@ String pushStoppedText(AppLocalizations strings, List<String> reached) =>
 /// jj's text of [error]: its context (else its code), then its hints, one per line.
 String _errorText(ZanshinFfiException error) => <String>[error.context ?? error.code, ...error.hints].join('\n');
 
-/// The note that sign-on-push signs commits: how many, once the dry run says, then what signing does.
-class _SigningNote extends StatelessWidget {
-  const _SigningNote({required this.signPlan});
+/// The notes while sign-on-push is set: how many commits the push signs, once the dry run says, with what signing does,
+/// and the commits it skips. They keep the room they once took, so that no row moves when they get shorter.
+class _SigningNotes extends StatelessWidget {
+  const _SigningNotes({required this.signPlan});
 
   final PushSignPlan? signPlan;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    return _Note(
-      text: <String>[
-        switch (signPlan) {
-          null => strings.pushSheetSigning,
-          final PushSignPlan plan => strings.pushSheetSigningPlan(plan.toSign.length),
-        },
-        strings.pushHelpSigning,
-      ].join('\n'),
-      identifier: 'push-signing',
+    final List<UnsignedCommit> skipped = signPlan?.skipped ?? const <UnsignedCommit>[];
+    return _KeptHeight(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: <Widget>[
+          _Note(
+            text: <String>[
+              switch (signPlan) {
+                null => strings.pushSheetSigning,
+                final PushSignPlan plan => strings.pushSheetSigningPlan(plan.toSign.length),
+              },
+              strings.pushHelpSigning,
+            ].join('\n'),
+            identifier: 'push-signing',
+          ),
+          if (skipped.isNotEmpty)
+            _Note(
+              text: strings.pushSheetSigningSkipped(skipped.length),
+              identifier: 'push-signing-skipped',
+              details: _SkippedCommits(commits: skipped),
+            ),
+        ],
+      ),
     );
+  }
+}
+
+/// Keeps the greatest height its child had at the same width. A scroll view at its end moves its content as soon as that
+/// gets shorter, so the rows would jump by what the child loses.
+class _KeptHeight extends SingleChildRenderObjectWidget {
+  const _KeptHeight({required Widget super.child});
+
+  @override
+  _RenderKeptHeight createRenderObject(BuildContext context) => _RenderKeptHeight();
+}
+
+class _RenderKeptHeight extends RenderProxyBox {
+  double? _width;
+  double _tallest = 0;
+
+  @override
+  void performLayout() {
+    // Another width breaks the lines elsewhere: the height from before says nothing about it.
+    if (constraints.maxWidth != _width) {
+      _width = constraints.maxWidth;
+      _tallest = 0;
+    }
+    final Size wanted = (child!..layout(constraints, parentUsesSize: true)).size;
+    _tallest = math.max(_tallest, wanted.height);
+    size = constraints.constrain(Size(wanted.width, _tallest));
   }
 }
 

@@ -58,19 +58,27 @@ class _Rig {
     await tester.pump();
   }
 
-  /// Opens the Push window with `main` to push to origin and starts its push, held until [FakeRemoteSync.pushGate]
-  /// opens; [push] answers the real push, and the dry runs while [canPlan].
-  Future<PushSheetModel> holdWindowPush(WidgetTester tester, PushAnswer push, {ValueGetter<bool>? canPlan}) async {
-    sync.pushAnswer = (request) => !request.dryRun
-        ? push(request)
-        : pushResult(<String, List<PushRef>>{
-            'origin': <PushRef>[if (canPlan?.call() ?? true) pushRef('main')],
-          });
+  /// Opens the Push window with [rows] to push to origin, lets the user [choose] there and starts its push, held until
+  /// [FakeRemoteSync.pushGate] opens; [push] answers the real push. The dry runs find nothing to push while [canPlan] is
+  /// false, and jj refuses them with what it throws.
+  Future<PushSheetModel> holdWindowPush(
+    WidgetTester tester,
+    PushAnswer push, {
+    ValueGetter<bool>? canPlan,
+    List<String> rows = const <String>['main'],
+    ValueChanged<PushSheetModel>? choose,
+  }) async {
+    sync.pushAnswer = (request) =>
+        !request.dryRun ? push(request) : _planned(request, canPlan?.call() ?? true ? rows : const <String>[]);
     await tester.pump();
     model.openPush();
     await _settle(tester);
-    sync.pushGate = Completer<void>();
     final PushSheetModel window = model.pushSheet!;
+    if (choose != null) {
+      choose(window);
+      await _settle(tester);
+    }
+    sync.pushGate = Completer<void>();
     unawaited(window.push());
     await tester.pump();
     return window;
@@ -100,6 +108,9 @@ class _Rig {
 typedef _RigBody = Future<void> Function(WidgetTester tester, _Rig rig);
 
 const _refused = ZanshinFfiException('jj.network_error', 'no route to host');
+
+/// jj's refusal of every dry run while the config has a broken template.
+const _broken = ZanshinFfiException('jj.config_error', 'Failed to parse template');
 
 const _request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
 
@@ -369,6 +380,125 @@ void main() {
         await tester.pump();
       }
     }
+  });
+
+  for (final (String name, PushAnswer failed, ValueChanged<PushSheetModel>? choose, String command, int reports)
+      in <(String, PushAnswer, ValueChanged<PushSheetModel>?, String, int)>[
+        ('a push that jj refused', (_) => throw _refused, null, 'jj git push', 1),
+        (
+          'a refused push of rows ticked by hand',
+          (_) => throw _refused,
+          (window) => window.toggle((kind: PushRefKind.bookmark, name: 'wip')),
+          'jj git push --bookmark main',
+          1,
+        ),
+        // The part that jj recorded is reported too.
+        ('a push that jj recorded in part', (request) => _rejected(request, recorded: true), null, 'jj git push', 2),
+      ]) {
+    _rigTest('Retry after a Retry that could not plan plans again and pushes the same push once: $name', (
+      tester,
+      rig,
+    ) async {
+      var fail = true;
+      var broken = false;
+      await rig.holdWindowPush(
+        tester,
+        (request) => fail ? failed(request) : _pushed(request),
+        canPlan: () => broken ? throw _broken : true,
+        rows: const <String>['main', 'wip'],
+        choose: choose,
+      );
+      final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+      await tester.pump();
+      rig.sync.pushGate!.complete();
+      await tester.pump();
+      expect(rig.sheet.phase, LeavePhase.failed);
+      expect(rig.sync.pushes, <String>[command]);
+
+      fail = false;
+      broken = true;
+      rig.sync
+        ..pushGate = null
+        ..log.clear();
+      rig.sheet.retry();
+      await _settle(tester);
+      expect((rig.sheet.phase, answer()), (LeavePhase.failed, null));
+      expect(rig.sync.pushes, isEmpty);
+
+      broken = false;
+      rig.sheet.retry();
+      await _settle(tester);
+      expect(rig.sync.pushes, <String>[command]);
+      expect(answer(), isTrue);
+      expect(rig.toastKinds.where((kind) => kind == null), hasLength(reports));
+      expect(<int>{for (final message in rig.toasts.messages) message.times}, <int>{1}, reason: 'each reported once');
+    });
+  }
+
+  for (final (String why, ValueGetter<bool> canPlan) in <(String, ValueGetter<bool>)>[
+    ('jj refuses the dry runs', () => throw _broken),
+    ('the dry runs find nothing to push', () => false),
+  ]) {
+    _rigTest('each Retry while $why plans again, pushes nothing and shows the earlier failure again', (
+      tester,
+      rig,
+    ) async {
+      var failed = false;
+      await rig.holdWindowPush(tester, (_) => throw _refused, canPlan: () => !failed || canPlan());
+      final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+      await tester.pump();
+      rig.sync.pushGate!.complete();
+      await tester.pump();
+      failed = true;
+      rig.sync.pushGate = null;
+      for (final retry in <int>[1, 2]) {
+        rig.sync.log.clear();
+        rig.sheet.retry();
+        expect(rig.sheet.phase, LeavePhase.waiting);
+        await _settle(tester);
+        expect(rig.sheet.phase, LeavePhase.failed);
+        expect(rig.sheet.operations.single.failure, (reason: 'no route to host', recorded: false));
+        expect(rig.sync.log, contains('jj git push --dry-run'), reason: 'Retry $retry plans');
+        expect(rig.sync.pushes, isEmpty);
+        expect(answer(), isNull);
+      }
+    });
+  }
+
+  _rigTest('Retry after a push of rows ticked by hand that jj recorded in part pushes the rows still to push', (
+    tester,
+    rig,
+  ) async {
+    var fail = true;
+    final rows = <String>['main', 'wip', 'docs'];
+    await rig.holdWindowPush(
+      tester,
+      (request) => fail ? _rejected(request, recorded: true) : _pushed(request),
+      rows: rows,
+      choose: (window) => window.toggle((kind: PushRefKind.bookmark, name: 'docs')),
+    );
+    final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+    await tester.pump();
+    rig.sync.pushGate!.complete();
+    await tester.pump();
+    expect(
+      (rig.sheet.phase, rig.sync.pushes.single),
+      (
+        LeavePhase.failed,
+        'jj git push --bookmark main --bookmark wip',
+      ),
+    );
+
+    // origin took main: jj lists no ref that is up to date.
+    rows.remove('main');
+    fail = false;
+    rig.sync
+      ..pushGate = null
+      ..log.clear();
+    rig.sheet.retry();
+    await _settle(tester);
+    expect(rig.sync.pushes, <String>['jj git push --bookmark wip']);
+    expect(answer(), isTrue);
   });
 
   _rigTest('Retry after jj refused the push and the user made another choice in the Push window pushes that choice', (
@@ -1368,6 +1498,14 @@ ValueGetter<bool?> _answer(Future<bool> answer) {
   unawaited(answer.then((leave) => value = leave));
   return () => value;
 }
+
+/// The dry run of [request] over [rows]: a push that names bookmarks sends only those.
+GitPushResult _planned(PushRequest request, List<String> rows) => pushResult(<String, List<PushRef>>{
+  'origin': <PushRef>[
+    for (final name in rows)
+      if (request.mode != PushMode.custom || request.bookmarks.contains(name)) pushRef(name),
+  ],
+});
 
 /// A push that origin rejected; jj recorded it when [recorded].
 GitPushResult _rejected(PushRequest request, {bool recorded = false}) => pushResult(
