@@ -50,6 +50,8 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       _bmad-output/project-context.md:149
     severity: low
+    resolved: >-
+      2026-12-16 — record: the story loop applies the sentence after its green gate, with the next poll added to the list.
 ---
 
 <intent-contract>
