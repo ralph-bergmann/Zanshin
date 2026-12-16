@@ -32,6 +32,9 @@ deferred:
       app/lib/src/features/sync/push_sheet_model.dart (push), app/lib/src/features/sync/sync_model.dart
       (_followSheetPush)
     severity: medium
+    resolved: >-
+      2026-12-16 — fixed (plan-14-121-closing-run, commit dd9a353d): such a push ends as a failure in the leave sheet,
+      which says why; the project stays open, and Retry pushes to the new remotes.
   - summary: >-
       With several remotes and the Push window's list scrolled to its end, every tick moves the rows, because the note
       about remotes that get nothing goes while the dry run is out.
@@ -44,6 +47,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart (_Body)
     severity: medium
+    resolved: >-
+      2026-12-16 — fixed (plan-14-121-closing-run, commit dd9a353d): every note below the rows and the footer's command
+      keep their room, so no tick moves the rows.
 ---
 
 <intent-contract>
