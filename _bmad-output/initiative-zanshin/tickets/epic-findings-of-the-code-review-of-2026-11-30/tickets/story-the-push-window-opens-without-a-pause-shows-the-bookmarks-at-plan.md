@@ -30,6 +30,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
       have no record of a blocked size call (`a size call blocked for … ms`) and none of a wait behind a remote check
       (`… waited … ms behind a remote check`). Not measured either: how long jj takes to read the bookmarks and tags.
     severity: medium
+    resolved: >-
+      2026-12-16 — measured with Ralph at the Mac: 15 openings, 67 to 87 ms from the window's first frame to its rows;
+      neither record in the log. The numbers are under "Measured openings".
   - summary: >-
       After a refused push, jj's text stays at the top of the Push window, also when the user has changed the command
       since and its dry run has passed.
@@ -387,6 +390,22 @@ Full run over the patched tree, after the review's fixes:
 
 No Rust file changed, so no cargo tests, clippy, codegen or parity oracle ran. The app itself was not started.
 
+### Measured openings (2026-12-16, after the story loop)
+
+No opening has a pause any more. Measured with Ralph at the Mac, in a profile copy with its own bundle id, built from `c9850470` with temporary timeline events, in the Zanshin repository: 15 unpushed commits, 6 rows. All times are in ms. "Pause" is the time from the window's first frame to the first frame with rows, the other times count from the click.
+
+| Trigger, 5 openings each | Pause | First frame | Rows | Dry runs' rows | Pause in Story 14.101 |
+|---|---|---|---|---|---|
+| After 30 s of rest | 67–76 | 30–34 | 96–110 | 204–220 | 168–207 |
+| Right after the start | 67–86 | 33–39 | 101–124 | 217–232 | 580–1353 |
+| After a switch from Finder | 68–87 | 17–30 | 86–114 | 189–212 | 1252–1533 |
+
+- **The remote check:** in all 10 openings after a start or a switch it was running at the click, for another 1.3 to 1.7 s. No dry run waited for it, and the log has no such record.
+- **The reads:** the bookmarks took 10 to 23 ms, the tags 20 to 32 ms. They run together.
+- **The Skeleton** had no time to show: the dry runs' rows came before its 300 ms.
+- **Different from Story 14.101:** the window was on the large external display instead of the laptop's, 15 commits were unpushed instead of 122, and after a switch the click came 0.3 s after the app turned active instead of about 0.65 s. Story 14.101 counted its pause from the first build, which is 3 to 11 ms earlier than the first frame.
+- **Not measured:** a push before the dry run answers.
+
 ## Auto Run Result
 
 Status: built
@@ -415,7 +434,7 @@ The Push window opens at its last size (first 560 × 640) and never asks for a s
 **Verification:** see "Verification notes". Over the patched tree: 472 worker tests, 5139 app tests, 679 `zanshin_ui` tests, 0 findings in three analyze steps, format unchanged, bundle in step, 273 render checks. The full gate did not run (the story loop runs it).
 
 **Residual risks**
-- Nobody has seen the pause gone in the running app; the measured openings are deferred to Ralph. The record of a blocked size call cannot appear for the Push window any more, as the window makes no such call. So its absence proves nothing: the time from the first frame to the rows must be measured.
+- Settled on 2026-12-16, see "Measured openings": nobody had seen the pause gone in the running app; the measured openings were deferred to Ralph. The record of a blocked size call cannot appear for the Push window any more, as the window makes no such call. So its absence proves nothing: the time from the first frame to the rows must be measured.
 - Where the Push window was open before this change, its frame is stored already: the first opening then takes that size, not 560 × 640 (runner test).
 - Two worker tests measure real time against the 500 ms of the log record. They passed under load, but a very slow machine could fail them.
 - The changed design system is not published to claude.ai; Ralph does that.
