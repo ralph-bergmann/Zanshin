@@ -235,8 +235,11 @@ Stories und in den Notes des Epics.
   Peeks an Karte, Stack-Liste und Parent-Link kopiert ein Klick auf eine ID sie; der Knopf „Copy change id“ entfällt.
 - [ ] **14.120** Das Settings-Fenster öffnet in der Größe, die es zuletzt hatte, und ändert sie nicht mehr von selbst,
   wie das Push-Fenster ab 14.118. Nicht eilig. Braucht 14.118.
-- [ ] **14.121** Zwei kleine Fehler: Beim Verlassen eines Projekts pusht „Retry“ wieder, auch nach einem Retry, der
-  nicht pushen konnte; in den jj-log-Konfigurationen steht „Copied“ nur beim kopierten Befehl. Nicht eilig.
+- [ ] **14.121** Drei kleine Fehler: Beim Verlassen eines Projekts pusht „Retry“ wieder, auch nach einem Retry, der
+  nicht pushen konnte; in den jj-log-Konfigurationen steht „Copied“ nur beim kopierten Befehl; im Push-Fenster
+  springt die Liste nicht mehr, wenn der Trockenlauf antwortet. Nicht eilig.
+- [ ] **14.122** Im Push-Fenster sind Ziel und Modus sofort wählbar, und die Haken erscheinen mit dem ersten
+  Trockenlauf statt nach allen fünf. Nicht eilig. Braucht 14.118.
 
 ### Block 4: Tests nachziehen
 
