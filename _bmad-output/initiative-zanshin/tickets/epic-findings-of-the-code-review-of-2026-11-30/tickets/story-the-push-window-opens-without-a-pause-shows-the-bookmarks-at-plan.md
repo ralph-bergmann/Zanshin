@@ -3,7 +3,7 @@ title: 'The Push window opens without a pause, shows the bookmarks at once and c
 type: feature # feature | bugfix | refactor | chore
 ticket: '118' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-16'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: '38487422ecef7b056c306a749bb86ad950c5e432' # the commit the work starts from, set before any code change
 route: 'full' # oneshot | full — set by step-02
 route_source: 'auto' # pinned | auto — set with route by step-02

@@ -147,9 +147,10 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   9.24's remote-change poll) and `fix` (its tools may run long; cancellable) on a
   short-lived `Isolate.run` helper, once per call, so its event loop keeps forwarding
   progress and cancels; other calls on that handle queue behind a fetch, push or fix. A
-  poll holds only the handle's network calls and its close: it opens a repository of its
-  own at the workspace root (no session is shared between threads), so reads and
-  mutations go on while it runs. A call behind one that waits queues too (arrival order).
+  poll holds only the handle's fetch, `fix`, next poll and close: it opens a repository of
+  its own at the workspace root (no session is shared between threads), so reads, mutations
+  and pushes (dry runs included) go on while it runs. A call behind one that waits queues
+  too (arrival order).
 - Dart production code (every `lib/` tree) starts a child process only with
   `ProcessStartMode.detached` / `.detachedWithStdio`, or the process is started from Rust.
   While a non-detached Dart child lives, the VM's exit-code handler `waitpid`s ANY pid and
@@ -716,6 +717,9 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - A change id is shown only through the shared renderer in `zanshin_ui`: unique prefix bold, then the rest, then `/n`
   bold when the commit is divergent or hidden. Never cut a change id for display anywhere else. `/n` moves when a
   change is edited, so a verb runs with the commit id.
+- A commit id in its 8-character form is shown only through the shared renderer in `zanshin_ui`: unique prefix bold,
+  then the rest. The toasts and the Push window name a commit by 12 characters, as jj's `commit_id.short()` does;
+  jj's own sentences show as jj wrote them.
 - Every control takes an optional `identifier`, rendered as `Semantics(identifier:)`. Agents (Marionette,
   tests) match by identifier or by text, **never by coordinates** — coordinate gestures hit the first view,
   not the window the control is in.

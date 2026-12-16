@@ -3,7 +3,7 @@ title: 'A commit id looks the same everywhere, and a click on an id in a peek co
 type: bugfix
 ticket: 119
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '0918190774842c5c3a096210c6a6e726c67161ba'
 route: full
 route_source: auto
