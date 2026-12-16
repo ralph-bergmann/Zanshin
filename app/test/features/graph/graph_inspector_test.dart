@@ -766,6 +766,90 @@ void main() {
       await unmount(tester);
     });
 
+    for (final key in const <String>['inspector-id', 'inspector-commit-id']) {
+      final Finder id = find.byKey(ValueKey<String>(key));
+
+      testWidgets('"Copied" under $key goes for good when another change is selected', (tester) async {
+        ZsTooltip.resetWarmWindow();
+        addTearDown(ZsTooltip.resetWarmWindow);
+        clipboard(tester, (_) {});
+        addTearDown(() => clipboard(tester, null));
+        await pump(tester);
+        await tester.tap(id);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(copied, findsOneWidget);
+        final String before = paintedMarks(tester, of: id).first;
+        graph.select(_div);
+        await tester.pump();
+        expect(paintedMarks(tester, of: id).first, isNot(before), reason: 'the other change');
+        expect(copied, findsNothing, reason: 'its id was not copied');
+        graph.select(_mutable);
+        await tester.pump();
+        expect(paintedMarks(tester, of: id).first, before);
+        expect(copied, findsNothing, reason: 'the clipboard can hold another id by now');
+        await tester.pump(const Duration(milliseconds: 1100));
+        expect(ZsTooltip.isWarm, isFalse, reason: 'no bubble left when its time was over');
+        await tester.tap(id);
+        await tester.pump();
+        expect(copied, findsOneWidget, reason: 'a new copy');
+        await unmount(tester);
+      });
+
+      testWidgets('"Copied" does not show under $key when the clipboard answers after another change was selected', (
+        tester,
+      ) async {
+        final answer = Completer<void>();
+        answerClipboard(tester, (_) => answer.future);
+        final List<String> announced = recordAnnouncements(tester);
+        await pump(tester);
+        final String before = paintedMarks(tester, of: id).first;
+        await tester.tap(id);
+        await tester.pump();
+        graph.select(_div);
+        await tester.pump();
+        expect(paintedMarks(tester, of: id).first, isNot(before));
+        expect(announced, isEmpty);
+        answer.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(announced, <String>['Copied'], reason: 'the copy went through');
+        expect(copied, findsNothing);
+        await unmount(tester);
+      });
+    }
+
+    testWidgets('an operation that rewrites the shown change within the time leaves "Copied" under the change id, '
+        'and takes it from the commit id', (tester) async {
+      clipboard(tester, (_) {});
+      addTearDown(() => clipboard(tester, null));
+      await pump(tester);
+      final Finder changeId = find.byKey(const ValueKey<String>('inspector-id'));
+      await tester.tap(changeId);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      // The same id, with a longer unique prefix.
+      source.respond = (_) => _layout('op${details.ops}', mutablePrefix: 10);
+      _commit = 'd';
+      await reload(tester);
+      expect(paintedMarks(tester, of: changeId).first, '*mmmmmmmmmm*');
+      expect(copied, findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(copied, findsNothing);
+
+      final Finder commitId = find.byKey(const ValueKey<String>('inspector-commit-id'));
+      await tester.tap(commitId);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(copied, findsOneWidget);
+      _commit = 'e';
+      await reload(tester);
+      expect(paintedMarks(tester, of: commitId).first, 'emmmmmmm');
+      expect(copied, findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets("a divergent or hidden commit's change id shows, reads out and copies its /n", (tester) async {
       final copiedTexts = <String>[];
       clipboard(tester, copiedTexts.add);

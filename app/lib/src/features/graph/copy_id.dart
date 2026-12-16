@@ -70,6 +70,14 @@ class _CopyIdState extends State<CopyId> with SingleTickerProviderStateMixin {
   }
 
   @override
+  void didUpdateWidget(CopyId oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget._full != oldWidget._full) {
+      _id.idChanged();
+    }
+  }
+
+  @override
   void dispose() {
     _id.dispose();
     super.dispose();
@@ -109,7 +117,9 @@ class _CopyIdBody extends StatelessWidget {
           targetAnchor: Alignment.bottomLeft,
           offset: const Offset(0, 8),
           child: IgnorePointer(
-            child: ZsTooltipBubble(animation: controller.fade, message: l10n.inspectorIdCopied),
+            child: controller.copiedId == id._full
+                ? ZsTooltipBubble(animation: controller.fade, message: l10n.inspectorIdCopied)
+                : null,
           ),
         ),
       ),
@@ -218,6 +228,10 @@ class _CopyIdController {
   final link = LayerLink();
   final copied = OverlayPortalController();
   final AnimationController fade;
+
+  /// The full id that "Copied" is about. The bubble shows only under this one: when the clipboard answers, the widget can
+  /// stand for another id.
+  String? copiedId;
   Timer? _timer;
   var _disposed = false;
 
@@ -253,6 +267,7 @@ class _CopyIdController {
       copied.hide();
       return;
     }
+    copiedId = full;
     copied.show();
     fade.forward(from: 0);
     _timer = Timer(CopyId._copiedFor, () async {
@@ -262,6 +277,13 @@ class _CopyIdController {
         copied.hide();
       }
     });
+  }
+
+  /// Ends "Copied": the widget stands for another id now. [copied] itself stays open, as it must not be hidden while the
+  /// widget updates.
+  void idChanged() {
+    _timer?.cancel();
+    copiedId = null;
   }
 
   void dispose() {
