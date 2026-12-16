@@ -1719,9 +1719,8 @@ HunkLine _colorWords(String spec) {
   );
 }
 
-/// "Peek / Open" (Story 10.6): the commit callout as the hover opens it, for a mutable change, an immutable one, @
-/// and the root; then the inspector's parent peek (Story 10.54) with its distance line and buttons, resting and
-/// after Copy change id.
+/// "Peek / Open": the commit callout as the hover opens it, for a mutable change, an immutable one, @ and the root;
+/// then the inspector's parent peek with its distance line and button.
 class _Peeks extends StatelessWidget {
   const _Peeks();
 
@@ -1752,8 +1751,7 @@ class _Peeks extends StatelessWidget {
             runSpacing: 24,
             children: <Widget>[
               for (final GraphCardData data in peeks) GraphPeek(data: data, nowMs: _statesNow),
-              const _ParentPeekSample(copied: false),
-              const _ParentPeekSample(copied: true),
+              const _ParentPeekSample(),
             ],
           ),
         ),
@@ -1762,11 +1760,9 @@ class _Peeks extends StatelessWidget {
   }
 }
 
-/// The inspector's parent peek (Story 10.54) of an immutable parent three days back, resting or after Copy change id.
+/// The inspector's parent peek of an immutable parent three days back.
 class _ParentPeekSample extends StatelessWidget {
-  const _ParentPeekSample({required this.copied});
-
-  final bool copied;
+  const _ParentPeekSample();
 
   @override
   Widget build(BuildContext context) => GraphPeek(
@@ -1790,15 +1786,7 @@ class _ParentPeekSample extends StatelessWidget {
     nowMs: _statesNow,
     descLines: 2,
     distance: '3 days earlier · 17 changes between them in the graph',
-    actions: <Widget>[
-      ZsButton(
-        label: copied ? 'Copied' : 'Copy change id',
-        icon: copied ? ZI.check : ZI.copy,
-        iconColor: copied ? ZsColors.of(context).add : null,
-        onPressed: () {},
-      ),
-      ZsButton(label: 'Select parent', icon: ZI.parent, onPressed: () {}),
-    ],
+    action: ZsButton(label: 'Select parent', icon: ZI.parent, onPressed: () {}),
   );
 }
 
@@ -1878,6 +1866,8 @@ RecordedGraphLayout _single(
   timestamps: <int?>[if (root) null else _statesNow - age],
   changeIds: <String>[id],
   changeIdPrefixLengths: Int32List.fromList(<int>[prefix]),
+  commitIds: const <String>['004c20f1b6a98d3e57f2c1a09b84e6d35c7f1a20'],
+  commitIdPrefixLengths: Int32List.fromList(const <int>[3]),
   changeOffsets: <int?>[offset],
   flags: Uint8List.fromList(<int>[flags]),
   refs: <List<GraphRef>>[refs],

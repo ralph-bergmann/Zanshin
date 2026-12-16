@@ -324,11 +324,14 @@ class _StackCallout extends StatelessWidget {
       child: MouseRegion(
         onEnter: (_) => cards.holdHover(),
         onExit: (_) => cards.leave(key),
-        child: GraphPeek(
-          key: ValueKey<String>('graph-stack-callout-${layout.keyOf(member)}'),
-          data: GraphCardData.of(layout, member, content: popover.content),
-          nowMs: cards.now.value,
-          operationId: layout.operationId,
+        // Its ids are for the pointer alone: the peek opens on the pointer only.
+        child: ExcludeFocus(
+          child: GraphPeek(
+            key: ValueKey<String>('graph-stack-callout-${layout.keyOf(member)}'),
+            data: GraphCardData.of(layout, member, content: popover.content),
+            nowMs: cards.now.value,
+            operationId: layout.operationId,
+          ),
         ),
       ),
     );

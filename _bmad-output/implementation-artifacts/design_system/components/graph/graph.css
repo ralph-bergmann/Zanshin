@@ -42,6 +42,15 @@
 .zs-cid.is-link{cursor:pointer;text-decoration:underline dotted color-mix(in oklch,var(--text-faint) 70%,transparent);text-underline-offset:3px}
 .zs-cid.is-link:hover,.zs-cid.is-link.is-open{color:var(--text);text-decoration:underline solid var(--accent)}
 
+/* CopyId — a change id ʲʲ or a commit id ᵍⁱᵗ that a click copies whole */
+.zs-copyid{position:relative;cursor:pointer;white-space:nowrap;font:var(--type-id);color:var(--text-faint);letter-spacing:.01em}
+.zs-copyid:focus-visible{outline:none;border-radius:3px;box-shadow:0 0 0 2px var(--accent-ring)}
+.zs-copyid .zs-cid{font:inherit;color:inherit}
+.zs-copyid sub{font-size:var(--fs-2xs);color:var(--text-faint);vertical-align:-3px;margin-left:1px}
+.zs-copyid-tip,.zs-copyid-pop{position:absolute;left:0;top:calc(100% + 8px);z-index:5;padding:5px 8px 6px;border-radius:var(--radius-chip);white-space:nowrap}
+.zs-copyid-tip{background:var(--tooltip-bg);border:1px solid var(--tooltip-border);box-shadow:var(--shadow-tooltip);font:500 var(--fs-id) var(--font-sans);color:var(--text);pointer-events:none}
+.zs-copyid-pop{background:var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:var(--shadow-menu, var(--shadow-tooltip));font:var(--fs-id) var(--font-mono);color:var(--text);user-select:text;cursor:text}
+
 /* AtBadge — @, the working copy */
 .zs-at{display:inline-grid;place-items:center;flex-shrink:0;height:16px;padding:0 5px;border-radius:var(--radius-xs);background:var(--co);color:var(--co-ink);font:700 var(--fs-sm)/1 var(--font-mono)}
 .zs-at.is-sm{height:14px;padding:0 4px;font-size:var(--fs-xs)}

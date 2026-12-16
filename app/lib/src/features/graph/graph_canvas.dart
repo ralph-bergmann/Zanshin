@@ -2254,10 +2254,13 @@ class _PeekLayer extends StatelessWidget {
                 closing: closing,
                 // The drift on leaving points back at the card.
                 drift: card.right + 8 + graphPeekWidth > area.right ? 4 : -4,
-                child: GraphPeek(
-                  data: GraphCardData.of(layout, node, content: inputs.content),
-                  nowMs: cards.now.value,
-                  operationId: layout.operationId,
+                // Its ids are for the pointer alone: the peek opens on the pointer only.
+                child: ExcludeFocus(
+                  child: GraphPeek(
+                    data: GraphCardData.of(layout, node, content: inputs.content),
+                    nowMs: cards.now.value,
+                    operationId: layout.operationId,
+                  ),
                 ),
               ),
             ),

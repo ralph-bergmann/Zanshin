@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import 'copy_id.dart';
 import 'graph_card.dart';
 import 'graph_content.dart';
 import 'graph_layout.dart';
@@ -137,15 +138,14 @@ int graphCardsBetween(GraphLayout layout, int a, int b) {
 ///   loads, one static skeleton bar in its place (Story 10.12);
 /// - the description's body below it (`.zs-peek-desc`: `--fs-md`, line height 1.45, `--text-dim`, its line breaks
 ///   kept);
-/// - the meta row: the change id (jj's prefix bold, then the rest up to max(prefix, 8), one `Text.rich`), the commit
-///   id (max(prefix, 8) hex in `--text-faint` mono), the author's full name (else the email), the relative date in
-///   `--text-faint` mono;
+/// - the meta row: the change id and the commit id, each a [CopyId] (a click copies it whole), the author's full name
+///   (else the email), the relative date in `--text-faint` mono;
 /// - the hint line: mutable "Click: details · Double-click: jj edit", immutable "Click: details", @ "Working copy (@)
 ///   · Click for details", the root none.
 ///
-/// The inspector's parent peek (Story 10.54) cuts the description to [descLines], adds the [distance] line after the
-/// meta row (the `history` glyph `--text-faint`, the text `--text-muted` at `--fs-id`) and puts [actions] in the hint's
-/// place: the first left, the last right-aligned, on the hint's `border-top` row.
+/// The inspector's parent peek cuts the description to [descLines], adds the [distance] line after the meta row (the
+/// `history` glyph `--text-faint`, the text `--text-muted` at `--fs-id`) and puts [action] in the hint's place,
+/// right-aligned on the hint's `border-top` row.
 class GraphPeek extends StatelessWidget {
   /// The peek of [data] at "now" [nowMs].
   const GraphPeek({
@@ -154,7 +154,7 @@ class GraphPeek extends StatelessWidget {
     this.operationId,
     this.descLines,
     this.distance,
-    this.actions,
+    this.action,
     super.key,
   });
 
@@ -173,8 +173,8 @@ class GraphPeek extends StatelessWidget {
   /// The distance line ([graphParentDistance]); none when null.
   final String? distance;
 
-  /// The buttons in the hint's place; the hint when null.
-  final List<Widget>? actions;
+  /// The button in the hint's place; the hint when null.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -199,17 +199,11 @@ class GraphPeek extends StatelessWidget {
             if (d.tags.isNotEmpty) _PeekTags(tags: d.tags),
             _PeekMeta(data: d, nowMs: nowMs),
             if (distance case final String line) _PeekDistance(line: line),
-            if (actions case final List<Widget> buttons when buttons.isNotEmpty)
+            if (action case final Widget button)
               _PeekFooter(
-                // Too wide for one row (a long translation), the buttons stack, left-aligned.
-                child: OverflowBar(
-                  spacing: 6,
-                  overflowSpacing: 6,
-                  alignment: MainAxisAlignment.spaceBetween,
-                  children: buttons,
-                ),
+                child: Align(alignment: AlignmentDirectional.centerEnd, heightFactor: 1, child: button),
               )
-            else if (hint != null && actions == null)
+            else if (hint != null)
               _PeekFooter(
                 child: Text(hint, style: ZsType.meta.copyWith(color: colors.textDim)),
               ),
@@ -382,20 +376,18 @@ class _PeekMeta extends StatelessWidget {
         : authorEmail;
     final String? commitId = d.commitId;
     final int? ts = d.timestampMs;
-    final TextStyle faintId = ZsType.id.copyWith(fontSize: ZsType.fsId, color: colors.textFaint);
     return Wrap(
       spacing: 10,
       runSpacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
-        ZsChangeIdText(d.id, style: ZsType.id.copyWith(color: colors.textDim)),
+        CopyId.change(d.id, key: const ValueKey<String>('peek-change'), identifier: 'peek-change-id'),
         // A layout without commit prefixes (prefix 0) shows none: a spec recording's key stands in for its commit id.
         if (commitId != null && !d.isRoot && d.commitPrefixLength > 0)
-          Text(
-            // change-id-ignore: a commit id.
-            commitId.substring(0, math.max(d.commitPrefixLength, 8).clamp(0, commitId.length)),
+          CopyId.commit(
+            ZsCommitId(commitId, prefix: d.commitPrefixLength),
             key: const ValueKey<String>('peek-commit'),
-            style: faintId,
+            identifier: 'peek-commit-id',
           ),
         if (author != null)
           Text(
@@ -406,7 +398,7 @@ class _PeekMeta extends StatelessWidget {
           Text(
             graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: d.utcOffsetMinutes),
             semanticsLabel: graphSpokenRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: d.utcOffsetMinutes),
-            style: faintId,
+            style: ZsType.id.copyWith(fontSize: ZsType.fsId, color: colors.textFaint),
           ),
       ],
     );
@@ -438,7 +430,7 @@ class _PeekDistance extends StatelessWidget {
   }
 }
 
-/// The peek's footer: [child] (the action buttons or the hint) below a `border-top`, 8 px under it.
+/// The peek's footer: [child] (the action button or the hint) below a `border-top`, 8 px under it.
 class _PeekFooter extends StatelessWidget {
   const _PeekFooter({required this.child});
 

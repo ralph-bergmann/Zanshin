@@ -16,8 +16,10 @@ import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/render_graph_card.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fixture_repos.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/peek_ids.dart';
 import '../../helpers/recorded_fixture_layout.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/test_worker.dart';
@@ -117,8 +119,11 @@ void main() {
       expect(prefix, greaterThan(0));
       await tester.pumpWidget(shellHost(Center(child: GraphPeek(data: GraphCardData.of(layout, plain), nowMs: 0))));
 
-      final Text commit = tester.widget<Text>(find.byKey(const ValueKey<String>('peek-commit')));
-      expect(commit.data, layout.commitIdOf(plain).substring(0, math.max(prefix, 8)));
+      final String shown = layout.commitIdOf(plain).substring(0, math.max(prefix, 8));
+      expect(
+        paintedMarks(tester, of: peekIds['git']).first,
+        '*${shown.substring(0, prefix)}*${shown.substring(prefix)}',
+      );
     });
   });
 }

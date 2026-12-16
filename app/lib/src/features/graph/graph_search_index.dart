@@ -66,6 +66,7 @@ class GraphSearchIndex {
         changes[key] = GraphSearchChange(
           key: key,
           commitId: layout.commitIdOf(node),
+          commitPrefixLength: layout.commitIdPrefixLengthOf(node),
           changeId: graphChangeId(layout, node),
           subject: c?.subject,
           authorName: c?.authorName ?? '',
@@ -88,6 +89,7 @@ class GraphSearchIndex {
           : GraphSearchChange(
               key: shown.key,
               commitId: shown.commitId,
+              commitPrefixLength: shown.commitPrefixLength,
               changeId: shown.changeId,
               subject: shown.subject ?? change.subject,
               authorName: shown.authorName,
@@ -195,6 +197,7 @@ class GraphSearchChange {
     required this.key,
     required this.commitId,
     required this.changeId,
+    this.commitPrefixLength = 0,
     this.subject,
     this.authorName = '',
     this.authorEmail = '',
@@ -210,6 +213,9 @@ class GraphSearchChange {
 
   /// The full commit id.
   final String commitId;
+
+  /// The unique prefix length of [commitId]; 0 is unknown.
+  final int commitPrefixLength;
 
   /// The change id, as its row shows it.
   final ZsChangeId changeId;

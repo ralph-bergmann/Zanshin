@@ -53,6 +53,7 @@ import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/immutable_refusal.dart';
 import '../../helpers/jj_marker.dart';
+import '../../helpers/peek_ids.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
@@ -693,7 +694,7 @@ void main() {
 
   for (final (int prefix, String strong, String rest) in const <(int, String, String)>[
     (3, 'cmm', 'mmmmm'),
-    (10, 'cmmmmmmmmm', ''),
+    (9, 'cmmmmmmmm', ''),
   ]) {
     testWidgets('the header sets the unique prefix of $prefix of the commit id off, at max(prefix, 8)', (
       tester,
@@ -701,19 +702,12 @@ void main() {
       source.respond = (_) => _layout('op${details.ops}', commitPrefix: prefix);
       await pump(tester);
       final Finder id = find.byKey(const ValueKey<String>('inspector-commit-id'));
-      final looks = <(String, FontWeight?, List<FontVariation>?, Color?)>[];
-      tester.widget<RichText>(find.descendant(of: id, matching: find.byType(RichText)).first).text.visitChildren((
-        span,
-      ) {
-        if (span case TextSpan(:final String text, :final TextStyle? style) when text.isNotEmpty) {
-          looks.add((text, style?.fontWeight, style?.fontVariations, style?.color));
-        }
-        return true;
-      });
-      final (String text, FontWeight? weight, List<FontVariation>? axes, Color? color) = looks.first;
-      expect((text, weight, color), (strong, FontWeight.w600, ZsColors.of(tester.element(id)).text));
-      expect(axes, const <FontVariation>[FontVariation.weight(600)]);
-      expect(looks.skip(1).map((look) => look.$1).join(), rest);
+      final ZsColors colors = ZsColors.of(tester.element(id));
+      expect(paintedLooks(tester, id), <(String, FontWeight?, Color?, double?)>[
+        (strong, FontWeight.w700, colors.text, ZsType.fsMd),
+        if (rest.isNotEmpty) (rest, ZsType.id.fontWeight, colors.textFaint, ZsType.fsMd),
+        ('git', ZsType.id.fontWeight, colors.textFaint, ZsType.fs2xs),
+      ], reason: 'as the change id beside it');
       await unmount(tester);
     });
   }
@@ -1365,7 +1359,6 @@ void main() {
   group('Story 10.54: the parent id is a link with a peek', () {
     final Finder link = _id('inspector-parent-0');
     final Finder peek = find.byType(GraphPeek);
-    final Finder copyButton = _button('inspector-parent-0-copy');
     final Finder selectButton = _button('inspector-parent-0-select');
 
     // macOS's highlight mode: the control core reports hover and focus-visible only in it.
@@ -1562,8 +1555,8 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('resting 450 ms opens the peek: subject, meta, distance, Copy change id · Select parent; moving into '
-        'it keeps it; leaving both closes it after 150 ms', (tester) async {
+    testWidgets('resting 450 ms opens the peek: subject, meta, distance, Select parent at the right end and no Copy '
+        'change id; moving into it keeps it; leaving both closes it after 150 ms', (tester) async {
       await pump(tester);
       final TestGesture mouse = await rest(tester, link);
       final ZsColors colors = ZsColors.of(tester.element(link));
@@ -1587,8 +1580,9 @@ void main() {
         findsOneWidget,
         reason: 'the same timestamps, the next card',
       );
-      expect(find.descendant(of: peek, matching: find.text('Copy change id')), findsOneWidget);
-      expect(find.descendant(of: peek, matching: find.text('Select parent')), findsOneWidget);
+      expect(find.descendant(of: peek, matching: find.text('Copy change id')), findsNothing);
+      expect(tester.getRect(selectButton).right, closeTo(tester.getRect(peek).right - 14, 1));
+      expect(tester.getRect(selectButton).bottom, closeTo(tester.getRect(peek).bottom - 10, 1));
       expect(tester.widget<GraphPeek>(peek).descLines, 2);
       // Below the id, its right edge 14 px right of the id's right edge (the window allows it here).
       final Rect id = tester.getRect(link);
@@ -1617,8 +1611,11 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('Tab onto the link opens the peek after 450 ms; Tab reaches Copy change id and Select parent; '
-        'Esc closes it', (tester) async {
+    testWidgets('Tab onto the link opens the peek after 450 ms; Tab reaches the change id, the commit id and Select '
+        'parent; ↩ and Space copy an id and the peek stays; Esc closes it', (tester) async {
+      final copied = <String>[];
+      answerClipboard(tester, copied.add);
+      source.respond = (_) => _layout('op${details.ops}', commitPrefix: 3);
       await pump(tester);
       final FocusNode id = Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first))
         ..requestFocus();
@@ -1637,18 +1634,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 460));
       await tester.pump(const Duration(milliseconds: 200));
       expect(peek, findsOneWidget);
-      bool focusIn(Finder finder) => find
-          .descendant(of: finder, matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode != null))
-          .evaluate()
-          .any(
-            (e) => (e.widget as Focus).focusNode!.hasPrimaryFocus,
-          );
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(await tabWalk(tester, 1), <String>['peek-change-id']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      expect(focusIn(copyButton), isTrue);
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(await tabWalk(tester, 1), <String>['peek-commit-id']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(seconds: 2));
       await tester.pump();
-      expect(focusIn(selectButton), isTrue);
+      expect(copied, <String>[_merge, 'c$_merge']);
+      expect((peek.evaluate().length, graph.selected), (1, _mutable), reason: 'a copy neither closes it nor selects');
+      expect(await tabWalk(tester, 1), <String>['inspector-parent-0-select']);
       await tester.pump(const Duration(seconds: 1));
       expect(peek, findsOneWidget, reason: 'focus in the peek keeps it');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -1661,42 +1656,28 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('Select parent in the peek selects it; Copy change id reads "Copied" for 1.3 s and announces it', (
+    testWidgets('in the peek a click on an id copies it whole; VoiceOver reads both ids; Select parent selects it', (
       tester,
     ) async {
-      final copiedTexts = <String>[];
-      clipboard(tester, copiedTexts.add);
-      addTearDown(() => clipboard(tester, null));
-      final announced = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, (
-        message,
-      ) async {
-        final event = message! as Map<Object?, Object?>;
-        if (event['type'] == 'announce') {
-          announced.add((event['data']! as Map<Object?, Object?>)['message']! as String);
-        }
-        return null;
-      });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
-          SystemChannels.accessibility,
-          null,
-        ),
-      );
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      source.respond = (_) => _layout('op${details.ops}', commitPrefix: 3);
       await pump(tester);
       final TestGesture mouse = await rest(tester, link);
       await tester.pump(const Duration(milliseconds: 500));
-      await mouse.moveTo(tester.getCenter(copyButton));
-      await tester.pump();
-      await tester.tap(copyButton);
-      await tester.pump();
-      expect(copiedTexts, <String>[_merge], reason: "the parent's full change id");
-      expect(announced, <String>['Copied']);
-      final ZsButton copied = tester.widget<ZsButton>(copyButton);
-      final ZsColors colors = ZsColors.of(tester.element(copyButton));
-      expect((copied.label, copied.icon, copied.iconColor), ('Copied', ZI.check, colors.add));
-      await tester.pump(const Duration(milliseconds: 1400));
-      expect(tester.widget<ZsButton>(copyButton).label, 'Copy change id');
+      await tester.pump(const Duration(milliseconds: 200));
+      for (final (String identifier, String label) in const <(String, String)>[
+        ('peek-change-id', 'gggggggg'),
+        ('peek-commit-id', 'c$_merge'),
+      ]) {
+        expect(
+          tester.getSemantics(find.bySemanticsIdentifier(identifier)),
+          isSemantics(label: label, hint: 'Copies the full id', isButton: true, isFocusable: true),
+        );
+      }
+      semantics.dispose();
+      expect(paintedMarks(tester, of: peekIds['jj']).first, '*gg*gggggg');
+      expect(paintedMarks(tester, of: peekIds['git']).first, '*cgg*ggggg');
+      await checkPeekIds(tester, mouse, change: _merge, commit: 'c$_merge');
       await tester.tap(selectButton);
       await tester.pump();
       await tester.pump();
@@ -1705,29 +1686,46 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a failed copy shows no "Copied" and opens the popover with the selectable id until Esc', (
+    testWidgets('a refused copy in the peek: the popover with the whole id outlives the peek until Esc', (
       tester,
     ) async {
-      clipboard(tester, (_) => throw PlatformException(code: 'clipboard'));
-      addTearDown(() => clipboard(tester, null));
+      source.respond = (_) => _layout('op${details.ops}', commitPrefix: 3);
       await pump(tester);
       final TestGesture mouse = await rest(tester, link);
       await tester.pump(const Duration(milliseconds: 500));
-      await mouse.moveTo(tester.getCenter(copyButton));
+      await tester.pump(const Duration(milliseconds: 200));
+      Focus.of(tester.element(find.text('about $_mutable'))).requestFocus();
       await tester.pump();
-      await tester.tap(copyButton);
+      await checkRefusedPeekCopy(tester, mouse, commit: 'c$_merge');
+      await unmount(tester);
+    });
+
+    testWidgets('a copy refused to the keyboard: Esc in the popover gives the focus back to the id in the open peek', (
+      tester,
+    ) async {
+      refuseClipboard(tester);
+      source.respond = (_) => _layout('op${details.ops}', commitPrefix: 3);
+      await pump(tester);
+      final TestGesture mouse = await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      await mouse.moveTo(tester.getRect(peek).topCenter + const Offset(0, 20));
+      await tester.pump();
+      Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first)).requestFocus();
+      await tester.pump();
+      expect(await tabWalk(tester, 1), <String>['peek-change-id']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       await tester.pump();
       final Finder popover = find.byWidgetPredicate(
-        (w) => w is Semantics && w.properties.identifier == 'inspector-parent-0-popover',
+        (w) => w is Semantics && w.properties.identifier == 'peek-change-id-popover',
       );
-      expect(popover, findsOneWidget);
       expect(find.descendant(of: popover, matching: find.text(_merge)), findsOneWidget);
-      expect(find.text('Copied'), findsNothing);
-      expect(peek, findsNothing, reason: 'the popover takes its place');
+      await tester.pump(const Duration(seconds: 1));
+      expect(peek, findsOneWidget, reason: 'a refused copy does not close it; the pointer is on it');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect(popover, findsNothing);
+      expect((popover.evaluate().length, peek.evaluate().length), (0, 1), reason: 'Esc closes the popover alone');
+      expect(focusedIdentifier(), 'peek-change-id');
       await unmount(tester);
     });
 
@@ -1924,10 +1922,7 @@ void main() {
       await choose(tester, 'Copy change id');
       final TestGesture mouse = await rest(tester, link);
       await tester.pump(const Duration(milliseconds: 500));
-      await mouse.moveTo(tester.getCenter(copyButton));
-      await tester.pump();
-      await tester.tap(copyButton);
-      await tester.pump();
+      await clickAt(tester, mouse, tester.getCenter(peekIds['jj']!));
       expect(copiedTexts, <String>['vvvvvvvvvvvv/1', 'vvvvvvvvvvvv/1'], reason: 'the menu, then the peek');
       await tester.pump(const Duration(seconds: 2));
       await unmount(tester);

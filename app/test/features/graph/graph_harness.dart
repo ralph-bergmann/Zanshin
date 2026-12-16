@@ -33,8 +33,9 @@ RecordedGraphLayout stackRecording(String name, {bool inlineContent = true}) {
 
 /// A constructed grouped layout (Story 10.17's scale witness, never an engine output): `head` (row 2) over one
 /// collapsed run of [members] changes `m0` (the oldest) … `m<members−1>`, folded into the stack node `stack:m0` (row
-/// 1), over `base` (row 0); every member has a timestamp a minute apart and a subject.
-RecordedGraphLayout hugeStackLayout(int members) {
+/// 1), over `base` (row 0); every member has a timestamp a minute apart and a subject. [commitIds] are the nodes' own
+/// with [commitPrefixLengths], the members' after `head`'s.
+RecordedGraphLayout hugeStackLayout(int members, {List<String>? commitIds, Int32List? commitPrefixLengths}) {
   final keys = <String>['head', for (var i = 0; i < members; i++) 'm$i', 'base', graphStackKey('m0')];
   final int base = members + 1;
   final int stack = members + 2;
@@ -59,6 +60,8 @@ RecordedGraphLayout hugeStackLayout(int members) {
       for (var i = 0; i < n; i++)
         if (i == stack) null else GraphCommitContent(subject: 'change ${keys[i]}'),
     ],
+    commitIds: commitIds,
+    commitIdPrefixLengths: commitPrefixLengths,
     edgeChildren: Int32List.fromList(<int>[0, stack]),
     edgeParents: Int32List.fromList(<int>[stack, base]),
     edgeKinds: const <GraphEdgeKind>[GraphEdgeKind.direct, GraphEdgeKind.direct],

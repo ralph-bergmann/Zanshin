@@ -2223,9 +2223,10 @@ Widget _kbdInteractive(BuildContext context) {
   return _Live(ZsKbd(label, identifier: 'kbd'));
 }
 
-// ---- Change id ----
+// ---- Change id and commit id ----
 
 const _changeId = 'xsytzwlpqyyrxxymnunsotsyzwqylrpm';
+const _commitId = '004c20f1b6a98d3e57f2c1a09b84e6d35c7f1a20';
 
 Widget _changeIdMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
   for (final (String variant, ZsChangeId id) in const <(String, ZsChangeId)>[
@@ -2235,6 +2236,20 @@ Widget _changeIdMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
     ('prefix unknown', ZsChangeId(_changeId, offset: 1)),
   ])
     MatrixRow('Change id', variant, const <MatrixState>[MatrixState.rest], (cell) => ZsChangeIdText(id)),
+  for (final (String variant, int prefix) in const <(String, int)>[
+    ('plain', 3),
+    ('prefix longer than 8', 10),
+    ('prefix unknown', 0),
+  ])
+    MatrixRow('Commit id', variant, const <MatrixState>[MatrixState.rest], (cell) {
+      final ZsColors colors = ZsColors.of(context);
+      return Text.rich(
+        ZsCommitId(_commitId, prefix: prefix).span(
+          ZsType.id.copyWith(color: colors.textFaint),
+          strong: colors.text,
+        ),
+      );
+    }),
 ]);
 
 Widget _changeIdInteractive(BuildContext context) {

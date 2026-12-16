@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark, Change, FoundChange, Tag;
-import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId, ZsCommitId;
 
 import 'graph_layout.dart';
 
@@ -56,10 +56,13 @@ extension GraphTagTarget on Tag {
   ZsChangeId? get shownTarget => _target(target, targetPrefixLen, targetOffset);
 }
 
-/// The change id of a commit `findChanges` found, as every place that names it shows it.
+/// The ids of a commit `findChanges` found, as every place that names them shows them.
 extension GraphFoundId on FoundChange {
-  /// Its id.
+  /// Its change id.
   ZsChangeId get shownId => ZsChangeId(changeId, prefix: changePrefixLen, offset: changeOffset);
+
+  /// Its commit id.
+  ZsCommitId get shownCommitId => ZsCommitId(commitId, prefix: commitPrefixLen);
 }
 
 ZsChangeId? _target(String? id, int prefix, int? offset) =>

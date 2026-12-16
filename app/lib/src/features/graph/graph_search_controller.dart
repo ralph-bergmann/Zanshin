@@ -522,6 +522,7 @@ class GraphSearchController extends ChangeNotifier {
     return GraphSearchChange(
       key: key,
       commitId: f.commitId,
+      commitPrefixLength: f.commitPrefixLen,
       changeId: f.shownId,
       subject: content?.subject,
       authorName: content?.authorName ?? '',

@@ -1618,19 +1618,19 @@ abstract class AppLocalizations {
   /// **'Close (Esc)'**
   String get inspectorClose;
 
-  /// Tooltip over an inspector id (change, commit or parent); the full id shows below it.
+  /// Tooltip over a change id or commit id in the inspector's header and in a change's peek; the full id shows below it.
   ///
   /// In en, this message translates to:
   /// **'Click to copy'**
   String get inspectorCopyId;
 
-  /// Shown briefly after a click copied an inspector id to the clipboard.
+  /// Shown briefly under a change id or commit id in the inspector's header and in a change's peek after it was copied to the clipboard; announced to assistive tech too.
   ///
   /// In en, this message translates to:
   /// **'Copied'**
   String get inspectorIdCopied;
 
-  /// Accessibility hint of an inspector id: activating it copies the full id.
+  /// Accessibility hint of a change id or commit id in the inspector's header and in a parent's peek: activating it copies the full id.
   ///
   /// In en, this message translates to:
   /// **'Copies the full id'**
@@ -1744,7 +1744,7 @@ abstract class AppLocalizations {
   /// **'Parent {id}. Press to select it.'**
   String inspectorParentLinkBare(String id);
 
-  /// Parent peek button and parent id menu item: copies the parent's full change id.
+  /// Parent id menu item: copies the parent's full change id.
   ///
   /// In en, this message translates to:
   /// **'Copy change id'**

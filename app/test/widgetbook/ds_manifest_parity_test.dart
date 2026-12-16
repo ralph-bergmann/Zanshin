@@ -43,6 +43,7 @@ const _covered = <String, String>{
   'BookmarkChip': 'graph/card/states',
   'ChangeCard': 'graph/card/states',
   'ChangeId': 'controls/change-id/state-matrix',
+  'CopyId': 'graph/peek/open',
   'DayLabel': 'graph/viewport/recording',
   'DayAxis': 'graph/viewport/recording',
   'Flag': 'graph/card/states',

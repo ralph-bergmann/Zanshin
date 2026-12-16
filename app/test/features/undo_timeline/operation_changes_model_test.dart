@@ -203,14 +203,28 @@ void main() {
       final FakeOperationChangesSource changes = source()
         ..foundNames = <FoundChange>[
           // Later operations wrote more commits of this change; at the shown one it had two.
-          FoundChange(commitId: _x, changeId: changeId, commitPrefixLen: 1, changePrefixLen: 2),
-          FoundChange(commitId: _p, changeId: changeId, commitPrefixLen: 1, changePrefixLen: 2, changeOffset: 1),
+          FoundChange(commitId: _x, changeId: changeId, commitPrefixLen: 3, changePrefixLen: 2),
+          FoundChange(commitId: _p, changeId: changeId, commitPrefixLen: 9, changePrefixLen: 2, changeOffset: 1),
         ];
       await withView(tester, changes, () async {
         final Finder row = _id('operation-changes-commit-0');
-        expect(paintedMarks(tester, of: row), <String>['+ *xs*ytzwlp aaaaaaaa New', '− *xs*ytzwlp*/1* bbbbbbbb Old']);
-        expect(tester.getSemantics(row).label, '+ xsytzwlp aaaaaaaa New\n− xsytzwlp/1 bbbbbbbb Old');
-        expect(paintedMarks(tester), contains('+ tracked (added) *xs*ytzwlp*/1* bbbbbbbb Old'));
+        expect(paintedMarks(tester, of: row), <String>[
+          '+ *xs*ytzwlp *aaa*aaaaa New',
+          '− *xs*ytzwlp*/1* *bbbbbbbbb* Old',
+        ]);
+        final ZsColors colors = ZsColors.of(tester.element(row));
+        expect(
+          paintedLooks(tester, row),
+          containsAllInOrder(<(String, FontWeight, Color, double)>[
+            ('xs', FontWeight.w700, colors.text, ZsType.fsId),
+            ('ytzwlp', ZsType.id.fontWeight!, colors.textMuted, ZsType.fsId),
+            ('aaa', FontWeight.w700, colors.text, ZsType.fsId),
+            ('aaaaa', ZsType.id.fontWeight!, colors.textFaint, ZsType.fsId),
+            (' New', ZsType.id.fontWeight!, colors.textMuted, ZsType.fsId),
+          ]),
+        );
+        expect(tester.getSemantics(row).label, '+ xsytzwlp aaaaaaaa New\n− xsytzwlp/1 bbbbbbbbb Old');
+        expect(paintedMarks(tester), contains('+ tracked (added) *xs*ytzwlp*/1* *bbbbbbbbb* Old'));
         expect(changes.nameReads.single.operation, opId(1));
         expect(changes.nameReads.single.commitIds, <String>{_x, _p});
       });
@@ -1311,7 +1325,8 @@ void main() {
       added: true,
       lead: '',
       changeId: ZsChangeId('kxyz' * 8),
-      text: ' aaaaaaaa New',
+      commitId: ZsCommitId(_x, prefix: 1),
+      text: ' New',
     ));
     model.dispose();
 
@@ -1319,7 +1334,7 @@ void main() {
       ..refuseShow = const ZanshinFfiException('jj.jj_lib_error');
     final fallback = OperationChangesModel(refused, operation: operation, settings: settings);
     await pumpEventQueue();
-    expect(fallback.lineOf(_x, added: true), (added: true, lead: '', changeId: null, text: _x));
+    expect(fallback.lineOf(_x, added: true), (added: true, lead: '', changeId: null, commitId: null, text: _x));
     fallback.dispose();
   });
 

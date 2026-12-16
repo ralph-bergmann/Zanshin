@@ -1,6 +1,6 @@
 import * as React from "react";
 
-/** jj change id with bold unique prefix. States: rest · link (dotted underline) · link hovered or open (solid --accent underline) — no mark for immutable (immutable has no mark here — the card's hatch carries it; the ◆ is retired). */
+/** jj change id with bold unique prefix; a commit id of 8 characters too (`length={8}`, its own prefix, no offset). States: rest · link (dotted underline) · link hovered or open (solid --accent underline) — no mark for immutable (immutable has no mark here — the card's hatch carries it; the ◆ is retired). */
 export interface ChangeIdProps {
   id: string;
   /** characters shown, default 5 (8 in detailed cards, menus, toasts, search rows) */

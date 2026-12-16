@@ -144,12 +144,13 @@
     delete c.stat;
   });
 
-  // each change with the length of its shortest unique prefix, as jj bolds it; an operation that adds or drops a change runs it again
-  window.zkPrefixes = (cs) => cs.map((c) => {
-    let prefix = 1;
-    while (cs.some((x) => x.id !== c.id && x.id.startsWith(c.id.slice(0, prefix)))) prefix++;
-    return { ...c, prefix };
-  });
+  // each change with the lengths of the shortest unique prefix of its id and of its commit's, as jj bolds them; an operation
+  // that adds or drops a change runs it again
+  const unique = (ids, id) => { let n = 1; while (n < id.length && ids.some((x) => x !== id && x.startsWith(id.slice(0, n)))) n++; return n; };
+  window.zkPrefixes = (cs) => {
+    const ids = cs.map((c) => c.id), commits = cs.map((c) => c.commit);
+    return cs.map((c) => ({ ...c, prefix: unique(ids, c.id), commitPrefix: unique(commits, c.commit) }));
+  };
   // what ChangeId needs of a change
   window.zkCid = ({ id, prefix, offset }) => ({ id, prefix, offset });
 

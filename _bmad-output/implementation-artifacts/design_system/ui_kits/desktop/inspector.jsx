@@ -1,7 +1,7 @@
 // Inspector — reading and shaping one change. The title is the describe field; checkboxes pick hunks; the composer turns a selection
 // into a commit (@: jj commit) or a split (jj split -r). Files, hunks and bookmarks can be dragged onto another change.
 (() => {
-const { Island, IconButton, Button, MenuButton, SplitButton, Menu, Flag, AtBadge, Icon, FileRow, DiffView, DiffHunk, Segmented, Checkbox, TextField, BookmarkChip, ChangeId, HatchSwatch, SplitDivider } = window.ZanshinDesignSystem_a33847;
+const { Island, IconButton, Button, MenuButton, SplitButton, Menu, Flag, AtBadge, Icon, FileRow, DiffView, DiffHunk, Segmented, Checkbox, TextField, BookmarkChip, ChangeId, CopyId, HatchSwatch, SplitDivider } = window.ZanshinDesignSystem_a33847;
 // Story 10.39: the kit's workspace root, so copied paths are absolute as in the app.
 const ZK_ROOT = "/Users/you/code/zanshin/";
 // The tree (Story 10.39): folders by name, then files by name; a folder holding only one folder joins with it; closed folders hide their rows.
@@ -127,31 +127,6 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
         <Button variant="primary" disabled={!valid} onClick={go} title="⌘↩">{isWC ? "Commit" : "Split"}</Button>
       </div>
     </div>
-  );
-}
-
-// An inspector id: drawn by ChangeId, a faint lowered subscript (jj / git). A click copies the FULL id, /n included
-// ("Click to copy" over it; "Copied" briefly; a Tab stop, Enter / Space copy too); a failed clipboard write shows the full id as selectable text until a click outside or Esc.
-function ZKCopyId({ id = "", prefix = 0, offset, sub }) {
-  const full = ChangeId.text({ id, length: id.length, offset });
-  const [state, setState] = React.useState(null); // null · "copied" · "failed"
-  React.useEffect(() => {
-    if (state !== "failed") return;
-    const k = (e) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setState(null); } };
-    const out = (e) => { if (!e.target.closest(".zk-copyid")) setState(null); };
-    window.addEventListener("keydown", k, true); window.addEventListener("mousedown", out, true);
-    return () => { window.removeEventListener("keydown", k, true); window.removeEventListener("mousedown", out, true); };
-  }, [state]);
-  const copy = () => navigator.clipboard.writeText(full).then(
-    () => { setState("copied"); setTimeout(() => setState((s) => (s === "copied" ? null : s)), 1300); },
-    () => setState("failed"));
-  return (
-    <span className="zk-copyid" title={"Click to copy\n" + full} role="button" tabIndex={0} onClick={copy}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); copy(); } }}>
-      <ChangeId id={id} length={8} prefix={prefix} offset={offset}/>{sub && <sub>{sub}</sub>}
-      {state === "copied" && <span className="zk-copyid-tip">Copied</span>}
-      {state === "failed" && <span className="zk-copyid-pop" onClick={(e) => e.stopPropagation()}>{full}</span>}
-    </span>
   );
 }
 
@@ -282,8 +257,8 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
     <Island shape="panel" className={"zk-ins" + (composing ? " is-composing" : "")} role="complementary" aria-label="Change details" data-screen-label={"Detail " + c.id}>
       <header className="zk-ins-hd">
         <span className="zk-ins-ids">
-          <ZKCopyId {...window.zkCid(c)} sub="jj"/>
-          <ZKCopyId id={c.commit} sub="git"/>
+          <CopyId {...window.zkCid(c)} tool="jj"/>
+          <CopyId id={c.commit} prefix={c.commitPrefix} tool="git"/>
         </span>
         <span className="zk-ins-flags">
           {isWC && <Flag kind="wc">@ Working copy</Flag>}
@@ -314,7 +289,7 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
             // Each parent: its id with jj's prefix bold, then a jump that selects it — disabled outside the shown graph.
             const shown = !!(onSelectParent && parentShown && parentShown(p)), cid = window.zkCid(changeOf(p)), id8 = ChangeId.text({ ...cid, length: 8 });
             return (
-              <React.Fragment key={p}>{i > 0 && " + "}<ZKCopyId {...cid}/>
+              <React.Fragment key={p}>{i > 0 && " + "}<CopyId {...cid}/>
                 <button type="button" className="zk-ins-jump" disabled={!shown} onClick={() => onSelectParent(p)}
                   title={shown ? "Select parent " + id8 : "Parent " + id8 + " is not in the shown graph"} aria-label={"Select parent " + id8}><Icon name="parent" size="sm"/></button>
               </React.Fragment>

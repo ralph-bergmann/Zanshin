@@ -1,8 +1,9 @@
 // Paste into the Browser pane's javascript_tool on the design-system-preview page (http://localhost:8767/).
-// Renders Menu, PushDialog, ChangeCard, a Select, a MenuButton and a SplitButton in a ConfirmDialog and in a Dialog, and the
-// desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so run bundle_check.js first), and
-// checks what they show: change ids with their unique prefix and /n, ChangeCard's spoken label, the lists of the three
-// controls, the kit's operations, and the rows of its drop menu and the way there.
+// Renders Menu, PeekCard, CopyId, PushDialog, ChangeCard, a Select, a MenuButton and a SplitButton in a ConfirmDialog and in a
+// Dialog, and the desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so run bundle_check.js
+// first), and checks what they show: change ids with their unique prefix and /n, commit ids with theirs, what a click on an id
+// copies, ChangeCard's spoken label, the lists of the three controls, the kit's operations, and the rows of its drop menu and
+// the way there.
 // The checks take three to five minutes and go on in the page. A call returns within 40 s: with the report, or with the line
 // that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
 // The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
@@ -67,6 +68,40 @@ const components = async () => {
     is("Menu: prefix is no attribute", $(".zs-menu").hasAttribute("prefix"), false);
     draw(Z.Menu, { id: "tnrkslqw", subject: "s", items: [] });
     is("Menu: without them", ids(".zs-menu-head"), ["*tn*rkslqw"]);
+  });
+  await step("Peek", async () => {
+    const p = { id: "tnrkslqw", prefix: 3, offset: 1, commit: "f3bef9a5c0d1", commitPrefix: 3, subject: "s" };
+    const look = (x) => { const s = getComputedStyle(x); return [s.fontWeight, s.color, s.fontSize]; };
+    draw(Z.PeekCard, p);
+    is("Peek: both ids", ids(".zs-peek-meta"), ["*tnr*kslqw*/1*", "*f3b*ef9a5"]);
+    is("Peek: jj and git", $$(".zs-peek sub").map((x) => x.textContent), ["jj", "git"]);
+    const [cid, git] = $$(".zs-peek .zs-cid");
+    is("Peek: both ids look the same", [look(git), look($("b", git))], [look(cid), look($("b", cid))]);
+    is("Peek: its ids are no Tab stops", $$(".zs-copyid").map((x) => x.tabIndex), [-1, -1]);
+    draw(Z.PeekCard, { ...p, commitPrefix: undefined }); is("Peek: an unknown commit prefix", ids(".zs-peek")[1], "f3bef9a5");
+    draw(Z.PeekCard, { ...p, commitPrefix: 10 }); is("Peek: a commit prefix over 8", ids(".zs-peek")[1], "*f3bef9a5c0*");
+    draw(Z.PeekCard, { ...p, distance: "right below", action: h(Z.Button, { size: "sm", icon: "parent" }, "Select parent") });
+    is("Parent peek: one button", $$(".zs-peek button").map((b) => b.textContent), ["Select parent"]);
+    is("Parent peek: it sits at the right end", Math.round($(".zs-peek-act").getBoundingClientRect().right - $(".zs-peek button").getBoundingClientRect().right), 0);
+    is("Parent peek: its ids are Tab stops", $$(".zs-copyid").map((x) => x.tabIndex), [0, 0]);
+  });
+  await step("CopyId", async () => {
+    let copied = null, refuse = false;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { if (refuse) throw new Error("no"); copied = t; } } });
+    draw(Z.CopyId, { id: "tnrkslqwxyzv", prefix: 3, offset: 1, tool: "jj" });
+    const id = $(".zs-copyid"), pop = () => ($(".zs-copyid-pop") || {}).textContent;
+    is("CopyId: the tooltip names the full id", id.title, "Click to copy\ntnrkslqwxyzv/1");
+    id.click(); await wait(20); is("CopyId: a click copies it whole", [copied, $(".zs-copyid-tip").textContent], ["tnrkslqwxyzv/1", "Copied"]);
+    copied = null; key("Enter", id); await wait(20); is("CopyId: Enter too", copied, "tnrkslqwxyzv/1");
+    copied = null; key(" ", id); await wait(20); is("CopyId: Space too", copied, "tnrkslqwxyzv/1");
+    await wait(900); id.click(); await wait(700); is("CopyId: Copied shows its whole time after a second copy", ($(".zs-copyid-tip") || {}).textContent, "Copied");
+    refuse = true; id.click(); await wait(20); is("CopyId: a refused copy shows it whole", pop(), "tnrkslqwxyzv/1");
+    key("Escape"); await wait(20); is("CopyId: Esc closes that", pop(), undefined);
+    id.click(); await wait(20); document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); await wait(20);
+    is("CopyId: a press beside it too", pop(), undefined);
+    draw(Z.PeekCard, { id: "tnrkslqw", commit: "f3bef9a5c0d1", subject: "s" });
+    for (const x of $$(".zs-copyid")) { x.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); x.click(); await wait(20); }
+    is("CopyId: a press on the id beside it too", $$(".zs-copyid-pop").map((x) => x.textContent), ["f3bef9a5c0d1"]);
   });
   await step("Push", () => {
     const A = { id: "tnrkslqw", prefix: 3, offset: 1 }, B = { id: "tnrkslqw", prefix: 3, offset: 0 }, C = { id: "kqwtlmzr", prefix: 1, offset: 2 };
@@ -153,6 +188,11 @@ const kit = async () => {
   let all = D.changes.map((c) => c.id);
   const pre = (id) => { let n = 1; while (all.some((x) => x !== id && x.startsWith(id.slice(0, n)))) n++; return n; };
   const want = (id, len = 8) => { const n = pre(id); return "*" + id.slice(0, n) + "*" + id.slice(n, len) + (id === DIV ? "*/1*" : ""); };
+  // a commit id as the sample data has it, before any operation adds a commit
+  const commits = D.changes.map((c) => c.commit), commitOf = (id) => D.changes.find((c) => c.id === id).commit;
+  const preCommit = (c) => { let n = 1; while (commits.some((x) => x !== c && x.startsWith(c.slice(0, n)))) n++; return n; };
+  const wantCommit = (id) => { const c = commitOf(id), n = preCommit(c); return "*" + c.slice(0, n) + "*" + c.slice(n, 8); };
+  const clipboard = () => { const got = {}; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got.text = t; } } }); return got; };
   const idOf = (el) => all.find((a) => a.startsWith((el || { textContent: "?" }).textContent.slice(0, 8)));
   const hover = (type, el) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: document.body }));
   const card = (id) => $('[data-change="' + id + '"]');
@@ -178,6 +218,7 @@ const kit = async () => {
 
   await step("data", () => {
     is("data: every change has its shortest unique prefix", D.changes.filter((c) => c.prefix !== pre(c.id)).map((c) => c.id), []);
+    is("data: every commit too", D.changes.filter((c) => c.commitPrefix !== preCommit(c.commit)).map((c) => c.commit), []);
     is("data: one divergent change", D.changes.filter((c) => c.offset != null).map((c) => c.id + "/" + c.offset), [DIV + "/1"]);
   });
   await step("cards", () => {
@@ -203,6 +244,22 @@ const kit = async () => {
     hover("mouseout", s);
   });
   await step("peek", () => peek("peek", DIV));
+  // two commits of the sample share seven characters: that prefix is all eight
+  for (const [id, full] of [[DIV, DIV + "/1"], ["plkmnvxo", "plkmnvxo"]]) await step("the pointer in the peek " + id, async () => {
+    const got = clipboard(), name = "peek " + id + ": ";
+    await settled(); hover("mouseover", card(id)); await wait(800);
+    is(name + "the commit id", marks($$(".zk-peek .zs-cid")[1]), wantCommit(id));
+    hover("mouseout", card(id)); await wait(60); hover("mouseover", $(".zk-peek")); await wait(700);
+    is(name + "it stays when the pointer moves into it", !!$(".zk-peek"), true);
+    const [cid, git] = $$(".zk-peek .zs-copyid");
+    cid.click(); await wait(20); is(name + "a click on the change id copies it", [got.text, $(".zs-copyid-tip", cid).textContent], [full, "Copied"]);
+    git.click(); await wait(20); is(name + "a click on the commit id copies it", [got.text, $(".zs-copyid-tip", git).textContent], [commitOf(id), "Copied"]);
+    await wait(300); is(name + "the clicks select nothing, the peek stays", [!!$(".zk-ins"), !!$(".zk-peek")], [false, true]);
+    hover("mouseout", $(".zk-peek")); await wait(500); is(name + "it closes behind the pointer", !!$(".zk-peek"), false);
+    hover("mouseover", card(id)); await wait(800); hover("mouseout", card(id)); hover("mouseover", $(".zk-peek")); await wait(60);
+    $(".zk-scroll").dispatchEvent(new Event("scroll")); await wait(700); is(name + "a scroll closes it for good", !!$(".zk-peek"), false);
+    hover("mouseover", card(id)); hover("mouseout", card(id)); await wait(300);
+  });
   await step("bookmarks, tags", async () => {
     for (const [i, kind] of [[0, "Bookmarks"], [1, "Tags"]]) {
       const b = $$(".zk-rail .zs-ib")[i];
@@ -220,6 +277,7 @@ const kit = async () => {
   await step("search", async () => {
     await type("exp/riverpod"); is("search: a bookmark's change", marks($(".zs-gs-pop .zs-cid")), want(DIV));
     await type("drop legacy"); is("search: a change", marks($(".zs-gs-pop .zs-cid")), want(DIV));
+    await type(commitOf(DIV).slice(0, 6)); is("search: by commit id, its unique prefix", $$(".zs-gs-pop .zs-cid").slice(0, 2).map(marks), [want(DIV), wantCommit(DIV)]);
     await leaveSearch();
   });
   await step("card menu", () => cardMenu("card menu", DIV));
@@ -245,14 +303,13 @@ const kit = async () => {
     is("push: ⌘W closes it alone", [!!$(".zs-push"), !!$(".zk-winlayer .zs-win"), $(".zk-win").dataset.window], [false, false, undefined]);
   });
   await step("inspector", async () => {
-    let copied;
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { copied = t; } } });
+    const got = clipboard();
     key("Enter", card(DIV)); await wait(300);
-    const [cid, git] = $$(".zk-ins-ids .zk-copyid"), c = D.changes.find((x) => x.id === DIV);
-    is("inspector: the id", marks($(".zs-cid", cid)), want(DIV));
+    const [cid, git] = $$(".zk-ins-ids .zs-copyid"), c = D.changes.find((x) => x.id === DIV);
+    is("inspector: the ids", [cid, git].map((x) => marks($(".zs-cid", x))), [want(DIV), wantCommit(DIV)]);
     is("inspector: its tooltip", cid.title, "Click to copy\ntnrkslqw/1");
-    cid.click(); await wait(20); is("inspector: what is copied", copied, "tnrkslqw/1");
-    git.click(); await wait(20); is("inspector: the commit id", copied, c.commit);
+    cid.click(); await wait(20); is("inspector: what is copied", got.text, "tnrkslqw/1");
+    git.click(); await wait(20); is("inspector: the commit id", got.text, c.commit);
     is("inspector: the parent", marks($(".zk-ins-parents .zs-cid")), want(c.parents[0]));
     // a child of the divergent change: its parent has /n
     await menuOn(card(DIV)); await run("New change on top");
@@ -596,14 +653,14 @@ const dropMenu = async () => {
 
 const noPrefixes = async () => {
   is("the data brings no prefix", window.ZK_DATA.changes.some((c) => c.prefix != null), false);
-  const cards = $$("[data-change]").filter((c) => !c.dataset.change.startsWith("s:")), ids = window.ZK_DATA.changes.map((c) => c.id);
+  const all = window.ZK_DATA.changes, cards = $$("[data-change]").filter((c) => !c.dataset.change.startsWith("s:"));
   is("cards", cards.length > 3, true);
-  const pre = (id) => { let n = 1; while (ids.some((x) => x !== id && x.startsWith(id.slice(0, n)))) n++; return id.slice(0, n); };
+  const pre = (ids, id) => { let n = 1; while (ids.some((x) => x !== id && x.startsWith(id.slice(0, n)))) n++; return id.slice(0, n); };
   for (const c of cards.slice(0, 5)) await step(c.dataset.change, async () => {
-    const id = c.dataset.change;
-    is("card " + id, $(".zs-cid b", c).textContent, pre(id));
+    const id = c.dataset.change, own = pre(all.map((x) => x.id), id);
+    is("card " + id, $(".zs-cid b", c).textContent, own);
     key("Enter", c); await wait(300);
-    is("inspector " + id, $(".zk-ins-ids .zs-cid b").textContent, pre(id));
+    is("inspector " + id, $$(".zk-ins-ids .zs-copyid").map((x) => $("b", x).textContent), [own, pre(all.map((x) => x.commit), all.find((x) => x.id === id).commit)]);
   });
 };
 
@@ -616,7 +673,7 @@ const run = async () => {
   const page = (await read("/ui_kits/desktop/index.html")).replace("<head>", () => '<head><base href="/ui_kits/desktop/">' + first)
     .replace('<link rel="stylesheet" href="../../styles.css"/>', () => css).replace(/ (src|href)="((?!https:)[^"]+\.(?:css|jsx?))"/g, ' $1="$2' + now + '"');
   const blank = '<!doctype html><meta charset="utf-8">' + first + css + '<div id="root"></div>' + page.match(/<script src="https:\/\/unpkg\.com\/react[^>]*><\/script>/g).join("") + '<script src="/_ds_bundle.js' + now + '"></' + "script>";
-  const bare = page.replace(/<script src="data\.js[^>]*><\/script>/, (data) => data + "<script>ZK_DATA.changes.forEach((c) => { delete c.prefix; });</" + "script>");
+  const bare = page.replace(/<script src="data\.js[^>]*><\/script>/, (data) => data + "<script>ZK_DATA.changes.forEach((c) => { delete c.prefix; delete c.commitPrefix; });</" + "script>");
   const lines = [];
   let passed = 0;
   for (const [name, html, ready, group] of [["components", blank, "#root", components], ["kit", page, ".zk-plane [data-change]", kit], ["drop menu", page, ".zk-plane [data-change]", dropMenu], ["kit without prefixes", bare, ".zk-plane [data-change]", noPrefixes]]) {

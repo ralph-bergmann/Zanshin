@@ -53,7 +53,6 @@
 .zs-gs-row.is-active .zs-gs-ic{color:var(--accent-text)}
 .zs-gs-main{display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden;white-space:nowrap}
 .zs-gs-main .zs-cid{font-size:var(--fs-md)}
-.zs-gs-hash{color:var(--text-faint)}
 .zs-gs-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
 .zs-gs-nm.is-dim{color:var(--text-dim);font-style:italic}
 .zs-gs-path{min-width:0;overflow:hidden;text-overflow:ellipsis;font:var(--fs-control) var(--font-mono);color:var(--text)}

@@ -15,6 +15,7 @@ export 'src/controls/zs_button.dart'
 export 'src/controls/zs_change_id.dart' show ZsChangeId, ZsChangeIdText;
 export 'src/controls/zs_checkbox.dart' show ZsCheckbox, ZsCheckboxSize, ZsCheckboxTone;
 export 'src/controls/zs_chip.dart' show ZsChip, ZsChipKind, ZsChipSize;
+export 'src/controls/zs_commit_id.dart' show ZsCommitId;
 export 'src/controls/zs_confirm_dialog.dart' show ZsConfirmDialog, ZsConfirmTone;
 export 'src/controls/zs_control.dart' show ZsControl;
 export 'src/controls/zs_control_core.dart' show ZsControlCore, ZsControlStatus;

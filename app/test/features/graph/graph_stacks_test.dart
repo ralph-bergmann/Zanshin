@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data' show Int32List;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -32,10 +33,13 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../../widgetbook/graph/fake_content.dart';
 import '../../../widgetbook/graph/graph_recordings.g.dart';
 import '../../../widgetbook/graph/stack_recordings.dart';
+import '../../helpers/bold_marks.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/peek_ids.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 import 'graph_harness.dart';
 
 /// The design sample's "now" (its input's `now_ms`).
@@ -1360,6 +1364,58 @@ void main() {
       await tester.pumpAndSettle();
       expect(popover, findsNothing);
       expect(peek, findsNothing);
+      await finish(tester);
+    });
+
+    /// The [GraphView] on a stack of four with commit prefixes, and the mouse that opened the peek of its newest
+    /// member.
+    Future<TestGesture> pumpCallout(WidgetTester tester) async {
+      // head, m0–m3, base and the stack.
+      final RecordedGraphLayout layout = hugeStackLayout(
+        4,
+        commitIds: <String>[for (var i = 0; i < 7; i++) '0$i' * 20],
+        commitPrefixLengths: Int32List.fromList(List<int>.filled(7, 3)),
+      );
+      source = ScriptedGraphSource(respond: (_) => layout);
+      model = GraphViewModel()
+        ..init(source, clock: () => DateTime.fromMillisecondsSinceEpoch(_now), mode: GraphMode.compact, stacks: true);
+      useShellWindow(tester, const Size(1200, 900));
+      await tester.pumpWidget(shellHost(GraphView(model: model)));
+      await tester.pump();
+      await tester.pump();
+      tester
+          .widget<Focus>(find.byWidgetPredicate((w) => w is Focus && w.focusNode?.debugLabel == 'graph'))
+          .focusNode!
+          .requestFocus();
+      final RenderGraphStackCard stack = _stackRender(tester, graphStackKey('m0'))!;
+      final TestGesture mouse = await restingMouse(tester, _globalCard(stack, stack.cardRect).center);
+      await tester.pump(const Duration(milliseconds: 390));
+      await tester.pump(const Duration(milliseconds: 200));
+      await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey<String>('graph-stack-row-m3'))));
+      await tester.pump(graphStackRowRest + const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(GraphPeek), findsOneWidget);
+      return mouse;
+    }
+
+    testWidgets("in a member's peek a click on an id copies it whole; the ids are no Tab stops and not read out", (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final TestGesture mouse = await pumpCallout(tester);
+      expect(paintedMarks(tester, of: peekIds['git']).first, '*040*40404');
+      expect(find.bySemanticsIdentifier(RegExp('^peek-')), findsNothing);
+      expect(await tabWalk(tester, 6), everyElement(isNot(startsWith('peek-'))));
+      await checkPeekIds(tester, mouse, change: 'm3', commit: '04' * 20);
+      semantics.dispose();
+      await finish(tester);
+    });
+
+    testWidgets("a refused copy in a member's peek: the popover with the whole id outlives the peek until Esc", (
+      tester,
+    ) async {
+      final TestGesture mouse = await pumpCallout(tester);
+      await checkRefusedPeekCopy(tester, mouse, commit: '04' * 20);
       await finish(tester);
     });
   });

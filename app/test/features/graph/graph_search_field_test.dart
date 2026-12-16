@@ -1190,6 +1190,56 @@ void main() {
       expect(tester.getSemantics(_field()).hint, startsWith('qqonrsvt/'), reason: 'VoiceOver reads the keyboard row');
     });
 
+    for (final (int prefix, String shown, String beyond) in const <(int, String, String)>[
+      (3, '*012*34567', '*012*fedcb'),
+      (9, '*012345678*', '*012fedcba*'),
+      (0, '01234567', '012fedcb'),
+    ]) {
+      _testWidgets('a hit by commit id sets the unique prefix of $prefix of the commit id off, in the view and beyond '
+          'it', (tester) async {
+        final _Rig rig = await _start(tester);
+        rig.source.respond = (_) => handLayout(
+          const <(String, int, int)>[('k0', 1, 0), ('k1', 0, 0)],
+          edges: const <(int, int)>[(0, 1)],
+          commitIds: const <String>['c0ffee', '0123456789abcdef0123456789abcdef01234567'],
+          commitPrefixLengths: <int>[2, prefix],
+          operationId: 'op2',
+        );
+        rig.model.reload();
+        await tester.pump();
+        rig.searchSource.find = (expression, limit) => FoundChanges(
+          entries: <FoundChange>[
+            if (expression == '012')
+              for (final (String commit, String change) in const <(String, String)>[
+                ('0123456789abcdef0123456789abcdef01234567', 'k1'),
+                ('012fedcba9876543210fedcba9876543210fedcb', 'qqonrsvtpmwl'),
+              ])
+                FoundChange(commitId: commit, changeId: change, commitPrefixLen: prefix, changePrefixLen: 2),
+          ],
+          truncated: false,
+          warnings: const <ZanshinWarning>[],
+        );
+        await tester.tap(_field());
+        await _type(tester, 'c:012');
+        final List<String> marks = paintedMarks(
+          tester,
+          of: find.byWidgetPredicate((w) => w is ZsFieldListRow && (w.identifier ?? '').startsWith('graph-search-row')),
+        );
+        expect(marks, containsAll(<String>[shown, beyond]));
+        if (prefix == 3) {
+          final ZsColors colors = ZsColors.of(tester.element(id('graph-search-row-0')));
+          expect(
+            paintedLooks(tester, id('graph-search-row-0')),
+            containsAllInOrder(<(String, FontWeight, Color, double)>[
+              ('012', FontWeight.w700, colors.text, ZsType.fsMd),
+              ('34567', ZsType.id.fontWeight!, colors.textFaint, ZsType.fsMd),
+            ]),
+            reason: 'the size of the change id beside it',
+          );
+        }
+      });
+    }
+
     for (final inView in <bool>[true, false]) {
       _testWidgets('a remote bookmark and a hit on a commit rewritten since show its /n and go to the card of its '
           'change, ${inView ? 'in' : 'beyond'} the view', (tester) async {

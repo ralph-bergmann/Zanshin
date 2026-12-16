@@ -10,9 +10,11 @@ import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/immutable_reasons.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart' show RevsetCount, RevsetCounts, ZanshinWarning;
-import 'package:zanshin_ui/zanshin_ui.dart' show ZanshinIcon;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZanshinIcon, ZsColors, ZsMenuMaterial, ZsType;
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/peek_ids.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
 
@@ -50,9 +52,105 @@ void main() {
         tester.getTopLeft(description).dy,
         greaterThan(tester.getTopLeft(find.text('Fix the cache')).dy),
       );
-      final Text commit = tester.widget<Text>(find.byKey(const ValueKey<String>('peek-commit')));
-      expect(commit.data, '01234567', reason: 'max(prefix, 8) hex');
+      expect(tester.getTopLeft(peekIds['git']!).dx, greaterThan(tester.getTopRight(peekIds['jj']!).dx));
       expect(find.byKey(const ValueKey<String>('peek-skeleton')), findsNothing);
+    });
+
+    for (final (int prefix, List<(String, bool)> change, List<(String, bool)>? commit)
+        in const <(int, List<(String, bool)>, List<(String, bool)>?)>[
+          (3, <(String, bool)>[('kmn', true), ('vxoqp', false)], <(String, bool)>[('012', true), ('34567', false)]),
+          (9, <(String, bool)>[('kmnvxoqpr', true)], <(String, bool)>[('012345678', true)]),
+          (0, <(String, bool)>[('kmnvxoqp', false)], null),
+        ]) {
+      testWidgets('a unique prefix of $prefix: both ids bold and in the text colour up to it, the rest faint', (
+        tester,
+      ) async {
+        await pumpPeek(
+          tester,
+          GraphCardData(
+            key: 'kmnvxoqprstu',
+            changeId: 'kmnvxoqprstu',
+            prefixLength: prefix,
+            commitId: '0123456789abcdef0123',
+            commitPrefixLength: prefix,
+            content: content,
+          ),
+        );
+        final ZsColors colors = ZsColors.of(tester.element(find.byType(GraphPeek)));
+        for (final (String tool, List<(String, bool)>? runs) in <(String, List<(String, bool)>?)>[
+          ('jj', change),
+          ('git', commit),
+        ]) {
+          expect(
+            peekIds[tool],
+            runs == null ? findsNothing : findsOneWidget,
+            reason: 'a layout without commit prefixes shows no commit id',
+          );
+          if (runs != null) {
+            expect(paintedLooks(tester, peekIds[tool]!), <(String, FontWeight?, Color?, double?)>[
+              for (final (String text, bool bold) in runs)
+                (
+                  text,
+                  bold ? FontWeight.w700 : ZsType.id.fontWeight,
+                  bold ? colors.text : colors.textFaint,
+                  ZsType.fsId,
+                ),
+              (tool, ZsType.id.fontWeight, colors.textFaint, ZsType.fs2xs),
+            ]);
+            // On the id's baseline the smaller word's box would end above the id's.
+            final Rect id = tester.getRect(
+              find.descendant(of: peekIds[tool]!, matching: find.byType(RichText)).first,
+            );
+            expect(tester.getRect(find.text(tool)).bottom, greaterThan(id.bottom), reason: '$tool is lowered');
+          }
+        }
+      });
+    }
+
+    testWidgets("a refused copy's popover stays inside the window near its edges; a click outside closes it", (
+      tester,
+    ) async {
+      refuseClipboard(tester);
+      const window = Size(800, 600);
+      useShellWindow(tester, window);
+      // The last one's footer is past the window's edge, so that there is no room under its ids.
+      for (final (Alignment corner, double down) in const <(Alignment, double)>[
+        (Alignment.topLeft, 0),
+        (Alignment.bottomRight, 0),
+        (Alignment.bottomRight, 40),
+      ]) {
+        await tester.pumpWidget(
+          shellHost(
+            // Something to click on beside the peek, as the app's window has everywhere.
+            ColoredBox(
+              color: const Color(0xFF000000),
+              child: Align(
+                alignment: corner,
+                child: Transform.translate(
+                  offset: Offset(0, down),
+                  child: GraphPeek(data: data(content: content), nowMs: 0),
+                ),
+              ),
+            ),
+          ),
+        );
+        final Rect id = tester.getRect(peekIds['git']!);
+        await tester.tap(peekIds['git']!);
+        await tester.pump();
+        await tester.pump();
+        final Rect popover = tester.getRect(
+          find.ancestor(of: refusedCommitId(), matching: find.byType(ZsMenuMaterial)),
+        );
+        expect((Offset.zero & window).deflate(8).expandToInclude(popover), (Offset.zero & window).deflate(8));
+        expect(
+          down == 0 ? popover.top - id.bottom : id.top - popover.bottom,
+          closeTo(8, 1),
+          reason: '$corner, $down down',
+        );
+        await tester.tapAt(const Offset(400, 300));
+        await tester.pump();
+        expect(refusedCommitId(), findsNothing);
+      }
     });
 
     testWidgets('Story 11.7: an immutable change\'s eyebrow names the first term that holds it', (tester) async {
@@ -153,7 +251,7 @@ void main() {
       await pumpPeek(tester, data(root: true));
       expect(find.text('root()'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('peek-skeleton')), findsNothing);
-      expect(find.byKey(const ValueKey<String>('peek-commit')), findsNothing);
+      expect(peekIds['git'], findsNothing);
     });
   });
 
@@ -169,9 +267,8 @@ void main() {
       content: content,
     );
 
-    testWidgets('descLines cuts the body; the distance line follows the meta row; actions replace the hint', (
-      tester,
-    ) async {
+    testWidgets('descLines cuts the body; the distance line follows the meta row; an action at the right end replaces '
+        'the hint', (tester) async {
       await tester.pumpWidget(
         shellHost(
           const Center(
@@ -180,10 +277,7 @@ void main() {
               nowMs: 0,
               descLines: 2,
               distance: '3 days earlier · right below',
-              actions: <Widget>[
-                Text('left', key: ValueKey<String>('a')),
-                Text('right', key: ValueKey<String>('b')),
-              ],
+              action: Text('action', key: ValueKey<String>('a')),
             ),
           ),
         ),
@@ -194,13 +288,12 @@ void main() {
       final Finder distance = find.byKey(const ValueKey<String>('peek-distance'));
       expect(find.descendant(of: distance, matching: find.text('3 days earlier · right below')), findsOneWidget);
       expect(find.descendant(of: distance, matching: find.byType(ZanshinIcon)), findsOneWidget);
-      expect(find.text('Click: details · Double-click: jj edit'), findsNothing, reason: 'the actions take its place');
-      final Rect left = tester.getRect(find.byKey(const ValueKey<String>('a')));
-      final Rect right = tester.getRect(find.byKey(const ValueKey<String>('b')));
+      expect(find.text('Click: details · Double-click: jj edit'), findsNothing, reason: 'the action takes its place');
+      final Rect action = tester.getRect(find.byKey(const ValueKey<String>('a')));
       final Rect peek = tester.getRect(find.byType(GraphPeek));
-      expect(left.left, closeTo(peek.left + 14, 1), reason: 'the first button left');
-      expect(right.right, closeTo(peek.right - 14, 1), reason: 'the last right-aligned');
-      expect(left.top, greaterThan(tester.getRect(distance).bottom));
+      expect(action.right, closeTo(peek.right - 14, 1));
+      expect(action.width, lessThan(peek.width / 2), reason: 'as wide as it needs');
+      expect(action.top, greaterThan(tester.getRect(distance).bottom));
     });
 
     testWidgets('without the extras the peek is the canvas peek: the whole body and the hint', (tester) async {

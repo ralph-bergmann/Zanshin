@@ -515,7 +515,8 @@ function ZKApp() {
 
   const onSelect = (id, now) => { if (justDragged.current) return; clearTimeout(clickT.current); const go = () => { setSel(id); setEditing(false); setMenu(null); }; if (now) go(); else clickT.current = setTimeout(go, 200); };
   const onDouble = (id) => { clearTimeout(clickT.current); edit(id); };
-  const onHover = (id) => { setHover(id); clearTimeout(peekT.current); if (!id) { setPeek(null); return; } const isStack = id.startsWith("s:"); peekT.current = setTimeout(() => setPeek(id), isStack ? window.zkMs("--delay-stack-list", 380) : window.zkMs("--delay-peek", 450)); };
+  // a peek outlasts the gap between its card and itself; another card closes it at once
+  const onHover = (id) => { setHover(id); clearTimeout(peekT.current); if (!id) { peekT.current = setTimeout(() => setPeek(null), 150); return; } if (id === peek) return; setPeek(null); const isStack = id.startsWith("s:"); peekT.current = setTimeout(() => setPeek(id), isStack ? window.zkMs("--delay-stack-list", 380) : window.zkMs("--delay-peek", 450)); };
   const onMenu = (id, e, fromButton) => {
     const r = fromButton ? e.currentTarget.getBoundingClientRect() : null;
     setPeek(null);

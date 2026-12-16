@@ -1751,7 +1751,6 @@ class _ChangeRowMain extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final GraphChangeRow(:GraphSearchChange change, :GraphChangeMatch how, :(int, int)? match) = row;
     final String subject = change.subject ?? '';
-    final String commitId = change.commitId;
     return Row(
       spacing: 9,
       children: <Widget>[
@@ -1763,10 +1762,14 @@ class _ChangeRowMain extends StatelessWidget {
             style: ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
           ),
         if (how == GraphChangeMatch.hash)
-          Text(
-            // change-id-ignore: a commit id.
-            commitId.substring(0, math.min(8, commitId.length)),
-            style: ZsType.id.copyWith(color: colors.textFaint),
+          Text.rich(
+            ZsCommitId(
+              change.commitId,
+              prefix: change.commitPrefixLength,
+            ).span(
+              ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textFaint),
+              strong: colors.text,
+            ),
           ),
         Flexible(
           child: subject.isEmpty && change.subject != null

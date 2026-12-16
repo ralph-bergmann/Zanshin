@@ -36,10 +36,13 @@ import 'package:zanshin/src/features/shell/shell_scope.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_graph_search_source.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/peek_ids.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
+import '../../helpers/tab_walk.dart';
 import 'graph_harness.dart';
 
 /// A chain of [rows] commits `r0` … `r<rows−1>` (column `row % 6`) under [heads] (newest first, column 0), @ at [at].
@@ -1265,17 +1268,7 @@ void main() {
         expect(find.text('1h'), findsOneWidget);
         expect(find.text('Click: details · Double-click: jj edit'), findsOneWidget);
         expect(find.textContaining('IMMUTABLE'), findsNothing);
-        final RichText id = tester
-            .widgetList<RichText>(find.descendant(of: peekWidget, matching: find.byType(RichText)))
-            .firstWhere((t) => t.text.toPlainText() == 'mzvqrstk');
-        final runs = <(String, FontWeight?)>[];
-        id.text.visitChildren((span) {
-          if (span is TextSpan && span.text != null) {
-            runs.add((span.text!, span.style?.fontWeight));
-          }
-          return true;
-        });
-        expect(runs, <(String, FontWeight?)>[('mzv', FontWeight.w700), ('qrstk', null)], reason: 'jj prefix bold');
+        expect(paintedMarks(tester, of: peekIds['jj']).first, '*mzv*qrstk', reason: 'jj prefix bold');
         expect(viewportOf(tester).pinnedKeys, contains('mzvqrstklnwp'));
         final Rect peek = tester.getRect(peekWidget);
         final Rect card = tester.getRect(mutableCard).deflate(graphCardOverhang);
@@ -1328,6 +1321,81 @@ void main() {
         await leaveAll(tester, mouse);
         await finish(tester);
       }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+      /// The graph with the focus on a divergent change, and the mouse that opened the peek beside its card.
+      Future<TestGesture> pumpPeek(WidgetTester tester) async {
+        source.respond = (_) => handLayout(
+          const <(String, int, int)>[('mzvqrstklnwp', 1, 0), ('ivxzkqlmtnrw', 0, 0)],
+          edges: const <(int, int)>[(0, 1)],
+          flags: const <int>[RecordedGraphLayout.flagDivergent, 0],
+          prefixLengths: const <int>[3, 2],
+          offsets: const <int?>[2, null],
+          commitIds: const <String>['0123456789abcdef0123456789abcdef01234567', 'c0ffee'],
+          commitPrefixLengths: const <int>[3, 1],
+        );
+        await pump(tester);
+        graphFocus(tester).requestFocus();
+        final TestGesture mouse = await restingMouse(tester, tester.getCenter(cardOf('mzvqrstklnwp')));
+        await tester.pump(ZsMotion.full.delayPeek);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(GraphPeek), findsOneWidget);
+        return mouse;
+      }
+
+      testWidgets('a click on an id copies it whole, /n included; the ids are no Tab stops and not read out', (
+        tester,
+      ) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final TestGesture mouse = await pumpPeek(tester);
+        expect(find.bySemanticsIdentifier(RegExp('^peek-')), findsNothing);
+        expect(await tabWalk(tester, 6), everyElement(isNot(startsWith('peek-'))));
+        await checkPeekIds(
+          tester,
+          mouse,
+          change: 'mzvqrstklnwp/2',
+          commit: '0123456789abcdef0123456789abcdef01234567',
+        );
+        expect(model.selected, isNull, reason: 'the click does not reach the card or the canvas');
+        semantics.dispose();
+        await leaveAll(tester, mouse);
+        await finish(tester);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+      testWidgets('a refused copy: the popover with the whole id outlives the peek until Esc', (tester) async {
+        final TestGesture mouse = await pumpPeek(tester);
+        await checkRefusedPeekCopy(tester, mouse, commit: '0123456789abcdef0123456789abcdef01234567');
+        await finish(tester);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+      for (final (Exception? refusal, String heard) in <(Exception?, String)>[
+        (null, 'Copied'),
+        (PlatformException(code: 'clipboard'), "Couldn't copy. Select the id to copy it."),
+      ]) {
+        testWidgets('the clipboard ${refusal == null ? 'takes' : 'refuses'} an id after the peek has closed: '
+            '"$heard" is announced', (tester) async {
+          final List<String> announced = recordAnnouncements(tester);
+          final answer = Completer<void>();
+          final TestGesture mouse = await pumpPeek(tester);
+          answerClipboard(tester, (_) => answer.future);
+          await clickAt(tester, mouse, tester.getCenter(peekIds['git']!));
+          await leaveAll(tester, mouse);
+          expect(find.byType(GraphPeek), findsNothing);
+          expect(announced, isEmpty);
+
+          refusal == null ? answer.complete() : answer.completeError(refusal);
+          await tester.pump();
+          await tester.pump();
+          expect(announced, <String>[heard]);
+          expect(
+            find.descendant(
+              of: refusedCommitId(),
+              matching: find.text('0123456789abcdef0123456789abcdef01234567'),
+            ),
+            refusal == null ? findsNothing : findsOneWidget,
+          );
+          await finish(tester);
+        }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+      }
 
       testWidgets('over the add circle: no peek, but the tooltip after its delay; an open menu and calm keep the peek '
           'closed', (tester) async {

@@ -18,7 +18,7 @@
   const Demo = () => (
     <div>
       <div className="g">
-        <PeekCard id="plkmnvxo" prefix={3} offset={1} commit="3c4d5e6f" subject="feat(onboarding): swipe gestures + haptic feedback"
+        <PeekCard id="plkmnvxo" prefix={3} offset={1} commit="3c4d5e6f" commitPrefix={3} subject="feat(onboarding): swipe gestures + haptic feedback"
           description={"Pages can now be swiped; each page change triggers a light haptic.\nRespects the system haptics setting."} author="Ralph Stein" date="3h"
           files={{ a: 1, m: 3, d: 0 }} added={142} removed={18}
           hint="Click: details · Double-click: jj edit · Drag: onto another change · Right-click: actions"/>
@@ -34,11 +34,11 @@
         <Toast onUndo={() => {}} onClose={() => {}}>Committed <ChangeId id="ovknlmro" length={8}/> · “feat(onboarding): swipe hint”</Toast>
       </div>
       <div className="parent">
-        <PeekCard id="ptvqkmrs" commit="c81d04aa" subject="feat(onboarding): swipe gestures + haptic feedback"
+        <PeekCard id="ptvqkmrs" commit="c81d04aa" commitPrefix={2} subject="feat(onboarding): swipe gestures + haptic feedback"
           description={"Pages can now be swiped; each page change triggers a light haptic.\nThe dots below follow the swipe instead of jumping.\nOn iPad the gesture also works with the trackpad."} descLines={2}
           author="Ralph Stein" date="Nov 24, 16:52" immutable immutableWhy="below trunk() · main"
           distance="3 days earlier · 17 changes between them in the graph"
-          actions={<><Button size="sm" icon="copy">Copy change id</Button><Button size="sm" icon="parent">Select parent</Button></>}/>
+          action={<Button size="sm" icon="parent">Select parent</Button>}/>
         <div className="pmeta">Inspector meta line: Mara Klein · Nov 27, 10:14 · parent <ChangeId id="ptvqkmrs" length={8} link/><br/>Resting on the parent link opens the parent peek (left).</div>
       </div>
     </div>

@@ -239,7 +239,7 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
     if (r.kind === "change") {
       const c = r.c;
       return <SearchRow {...p} icon="change" dim={!c.subject}
-        before={<>{c.id === D.wc && <AtBadge/>}<ChangeId {...window.zkCid(c)} length={8}/>{r.how === "hash" && <span className="zs-cid zs-gs-hash"><b>{c.commit.slice(0, r.q.length)}</b>{c.commit.slice(r.q.length, 8)}</span>}</>}
+        before={<>{c.id === D.wc && <AtBadge/>}<ChangeId {...window.zkCid(c)} length={8}/>{r.how === "hash" && <ChangeId id={c.commit} length={8} prefix={c.commitPrefix}/>}</>}
         label={r.how === "subject" ? <SearchMatch text={c.subject} match={r.r}/> : c.subject || "(no description set)"}
         meta={<>{notInView(c)}<span>{(c.author || "").split(" ")[0]}{c.date ? " · " + c.date : ""}</span></>}/>;
     }

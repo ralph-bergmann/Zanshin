@@ -49,13 +49,13 @@ function zkAncestors(nodes, id) {
 const zkCount = (files) => files.reduce((s, f) => { f.hunks.forEach((h) => h.lines.forEach((l) => { if (l[0] === "+") s.a++; else if (l[0] === "-") s.r++; })); return s; }, { a: 0, r: 0 });
 const zkFileCounts = (files) => ({ a: files.filter((f) => f.status === "A").length, m: files.filter((f) => f.status === "M").length, d: files.filter((f) => f.status === "D").length });
 
-function ZKPeek({ n, isWC, style }) {
+function ZKPeek({ n, isWC, style, hov }) {
   const st = zkCount(n.files || []);
   // an immutable change can't be edited: its hint leaves out the double-click, its eyebrow says why
   const hint = (isWC ? "Working copy (@) · Click for details" : n.immutable ? "Click: details" : "Click: details · Double-click: jj edit") + " · Drag: onto another change · Right-click: actions";
   return (
-    <div className="zk-peek" style={style}>
-      <PeekCard {...window.zkCid(n)} commit={n.commit} subject={n.subject || "(no description set)"} description={n.description} author={n.author} date={n.date}
+    <div className="zk-peek" style={style} {...hov}>
+      <PeekCard {...window.zkCid(n)} commit={n.commit} commitPrefix={n.commitPrefix} subject={n.subject || "(no description set)"} description={n.description} author={n.author} date={n.date}
         files={zkFileCounts(n.files || [])} added={st.a} removed={st.r} hint={hint} immutable={!!n.immutable} immutableWhy={n.immWhy}/>
     </div>
   );
@@ -94,7 +94,8 @@ function ZKPlane({ nodes, L, W, H, axisLeft = 0, detailed, wcId, selId, hoverId,
     else {
       const right = p.x + W + 18 + 340 > view.right;
       const up = view.bottom - p.y < 260 && p.y - view.top > view.bottom - p.y;
-      peekEl = <ZKPeek n={peek} isWC={peek.id === wcId} style={{ left: right ? p.x - 18 - 340 : p.x + W + 18, top: up ? p.y + H + 6 : p.y - 6, transform: up ? "translateY(-100%)" : undefined }}/>;
+      // the pointer may move into it, to its ids (app.jsx, onHover, bridges the gap)
+      peekEl = <ZKPeek n={peek} isWC={peek.id === wcId} hov={{ onMouseEnter: () => onHover(peek.id), onMouseLeave: () => onHover(null) }} style={{ left: right ? p.x - 18 - 340 : p.x + W + 18, top: up ? p.y + H + 6 : p.y - 6, transform: up ? "translateY(-100%)" : undefined }}/>;
     }
   }
   return (
