@@ -31,7 +31,8 @@ part 'settings_window.factory.dart';
 ///   with "Open a project first" while no project is open.
 /// - **Body:** the scope line (where the tab's jj settings go, from `jj config path`, and " · Edit…" opening the tab's
 ///   Config file page, Story 11.19), the tab's groups — or its page — scrolling, then the footer pointing at View
-///   options. The Config file page takes the window's height and scrolls inside its editor.
+///   options. Each tab and page opens at its top. The Config file page takes the window's height and scrolls inside its
+///   editor.
 /// - **Size:** the window's, at every tab and page ([settingsWindowSpec]): the body fills it and what does not fit
 ///   scrolls, so the tabs and the footer stay in the window.
 /// - **Leaving:** the red button and ⌘W run the close handler, which asks first while the Config file page has edits
@@ -39,7 +40,7 @@ part 'settings_window.factory.dart';
 ///   valid text field; Esc does nothing (changes apply at once).
 ///
 /// Identifiers: `settings-window` (also the content's key), `settings-tabs`, and the rows' `settings-*`.
-// WHY: Flutter needs a State for the body's ScrollController.
+// WHY: Flutter needs a State for the controller, which it disposes.
 // ignore: extra_lints/avoid_stateful_widget
 class SettingsWindow extends StatefulWidget {
   /// The content showing [state] through [viewModel], which it disposes; [windowKey] defaults to [settingsWindowKey].
@@ -86,8 +87,6 @@ class SettingsWindow extends StatefulWidget {
 
 /// The content's state; [controller] for tests.
 class SettingsWindowContentState extends State<SettingsWindow> {
-  final _scroll = ScrollController();
-
   /// What the content does beside showing it; created in [initState], disposed in [dispose].
   @visibleForTesting
   late final SettingsWindowController controller;
@@ -106,14 +105,13 @@ class SettingsWindowContentState extends State<SettingsWindow> {
   @override
   void dispose() {
     controller.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge(<Listenable>[widget.state, widget.viewModel, controller]),
-    builder: (context, _) => _SettingsContent(window: widget, controller: controller, scroll: _scroll),
+    builder: (context, _) => _SettingsContent(window: widget, controller: controller),
   );
 }
 
@@ -124,13 +122,10 @@ String settingsWindowTitleFor(AppLocalizations s, String? project) =>
 
 /// The window's content for its tab and page: the title, the scaffold with the shown page, and the sheets over it.
 class _SettingsContent extends StatelessWidget {
-  const _SettingsContent({required this.window, required this.controller, required this.scroll});
+  const _SettingsContent({required this.window, required this.controller});
 
   final SettingsWindow window;
   final SettingsWindowController controller;
-
-  /// The body's scroll position, owned by the content's state.
-  final ScrollController scroll;
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +167,6 @@ class _SettingsContent extends StatelessWidget {
                 : settingsNameSpan(context, s.settingsScopeProject(toastSlot(0)), scopeProject),
             path: filePath,
             onConfig: onConfig,
-            scroll: scroll,
             page: page,
           ),
         ),
@@ -234,7 +228,6 @@ class _SettingsStack extends StatelessWidget {
     required this.lead,
     required this.path,
     required this.onConfig,
-    required this.scroll,
     required this.page,
   });
 
@@ -255,7 +248,6 @@ class _SettingsStack extends StatelessWidget {
   /// The config file of the tab or of the project whose file shows, or null while unknown.
   final String? path;
   final bool onConfig;
-  final ScrollController scroll;
   final Widget page;
 
   @override
@@ -274,7 +266,7 @@ class _SettingsStack extends StatelessWidget {
             lead: lead,
             path: path,
             onConfig: onConfig,
-            scroll: scroll,
+            scroll: controller._scroll,
             page: page,
           ),
         ),
@@ -382,8 +374,8 @@ class _SettingsBody extends StatelessWidget {
 typedef _PageShown = ({SettingsTab tab, SettingsPage? page, Object? of, int discards});
 
 /// What the Settings window's content does beside showing it: the close handler and close guard, the Discard sheet's
-/// question, and the page's choices starting over when the tab, the page or the project changes. Notifies when the sheet
-/// changes, so the content rebuilds; lives and dies with the content's [State].
+/// question, the page's choices starting over when the tab, the page or the project changes, and the body's scroll
+/// position. Notifies when the sheet changes, so the content rebuilds; lives and dies with the content's [State].
 class SettingsWindowController extends ChangeNotifier {
   /// Starts [viewModel], follows its session, registers the close handler and the close guard of [windowKey] with
   /// [windows], and follows [state]'s page.
@@ -417,6 +409,9 @@ class SettingsWindowController extends ChangeNotifier {
 
   /// What keys the content's page: a change replaces the page, so its choices start over.
   late final _pageInputs = Listenable.merge(<Listenable>[state, viewModel]);
+
+  /// The body's scroll position, which all tabs and pages but the Config file page share.
+  final _scroll = ScrollController();
 
   /// What the page was last keyed by.
   late _PageShown _shown;
@@ -465,6 +460,7 @@ class SettingsWindowController extends ChangeNotifier {
       result.complete(true);
     }
     viewModel.dispose();
+    _scroll.dispose();
     _disposed = true;
     super.dispose();
   }
@@ -472,10 +468,17 @@ class SettingsWindowController extends ChangeNotifier {
   void _sessionChanged() => state.projectOpen = viewModel.session.repo != null;
 
   void _pageInputsChanged() {
+    final _PageShown before = _shown;
     final _PageShown shown = _pageShown;
-    if (shown != _shown) {
-      _shown = shown;
-      viewModel.pageChanged();
+    if (shown == before) {
+      return;
+    }
+    _shown = shown;
+    viewModel.pageChanged();
+    // General is not about the project: when one opens, closes or switches, the user's place there stays.
+    final bool staysGeneral = before.tab == SettingsTab.general && shown.tab == SettingsTab.general;
+    if (!staysGeneral && _scroll.hasClients) {
+      _scroll.jumpTo(0);
     }
   }
 

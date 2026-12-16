@@ -1443,14 +1443,17 @@ void main() {
       return (rig, window, sizes);
     }
 
+    /// Scrolls the shown page to its end as a mouse wheel does; on the Config file page it is the editor that scrolls.
+    Future<void> scrollToEnd(WidgetTester tester) async {
+      final pointer = TestPointer(1, PointerDeviceKind.mouse)..hover(tester.getCenter(find.byType(ZsScrollArea).first));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 5000)));
+      await tester.pumpAndSettle();
+    }
+
     /// Taps from General through every tab and page and back, and runs [onPage] on each with its lowest row.
     Future<void> visitAll(WidgetTester tester, _Rig rig, _OnPage onPage) async {
       Future<void> visit(String page, Finder last) async {
-        // As a trackpad scrolls; on the Config file page it is the editor that scrolls.
-        final pointer = TestPointer(1, PointerDeviceKind.mouse)
-          ..hover(tester.getCenter(find.byType(ZsScrollArea).first));
-        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 5000)));
-        await tester.pumpAndSettle();
+        await scrollToEnd(tester);
         onPage(page, last);
       }
 
@@ -1495,6 +1498,110 @@ void main() {
         expect(shown.contains(foot.topLeft) && shown.contains(foot.bottomRight), isTrue, reason: '$page: $foot');
         expect(tester.getRect(last).bottom, inExclusiveRange(tabs.bottom, foot.top), reason: page);
       });
+    });
+
+    /// How far the top of [row] is below the top of the scrolling body; below 0 it is out of view.
+    double below(WidgetTester tester, Finder row) =>
+        tester.getRect(row).top - tester.getRect(find.byType(ZsScrollArea).first).top;
+
+    testWidgets('at 620 × 420 Immutable commits, opened from its row, shows ‹ and its title', (tester) async {
+      final (_Rig rig, _, _) = await opened(tester, size: const Size(620, 420));
+      await tapTab(tester, rig, 'zanshin');
+      await tester.ensureVisible(rig.id('settings-immutable-commits'));
+      await rig.settle();
+      expect(below(tester, _group('Remotes')), lessThan(0), reason: 'the row is below the first screen');
+
+      await rig.tap('settings-immutable-commits');
+      final double height = tester.getSize(find.byType(ZsScrollArea).first).height;
+      expect(below(tester, rig.id('settings-page-back')), inInclusiveRange(0, height - 26));
+      expect(below(tester, find.text('Immutable commits')), inInclusiveRange(0, height - 26));
+    });
+
+    testWidgets('at 620 × 420 the Project tab is at its top after ⌘[ on Immutable commits scrolled down', (
+      tester,
+    ) async {
+      final (_Rig rig, _, _) = await opened(tester, size: const Size(620, 420));
+      await tapTab(tester, rig, 'zanshin');
+      final double top = below(tester, _group('Remotes'));
+      await tester.ensureVisible(rig.id('settings-immutable-commits'));
+      await rig.settle();
+      await rig.tap('settings-immutable-commits');
+      await tester.ensureVisible(rig.field('settings-immutable-custom'));
+      await rig.settle();
+      await tester.tap(rig.field('settings-immutable-custom'));
+      await rig.settle();
+      expect(below(tester, rig.id('settings-page-back')), lessThan(0), reason: '‹ is out of view');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.bracketLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await rig.settle();
+      expect(below(tester, _group('Remotes')), top);
+    });
+
+    testWidgets('at 620 × 420 a setting changed on a scrolled page leaves the page where it is', (tester) async {
+      final (_Rig rig, _, _) = await opened(tester, size: const Size(620, 420));
+      rig.listWrites();
+      await tapTab(tester, rig, 'zanshin');
+      await tester.ensureVisible(rig.id('settings-own-email'));
+      await rig.settle();
+      final double scrolled = below(tester, _group('Remotes'));
+      expect(scrolled, lessThan(0));
+
+      await rig.tap('settings-own-email');
+      expect(rig.id('settings-project-email'), findsOneWidget, reason: 'the setting changed');
+      expect(below(tester, _group('Remotes')), scrolled);
+    });
+
+    testWidgets('at 620 × 420 a tab opens at its top, however far the other one was scrolled', (tester) async {
+      final (_Rig rig, _, _) = await opened(tester, size: const Size(620, 420));
+      final double top = below(tester, _group('Appearance'));
+      expect(top, greaterThanOrEqualTo(0), reason: 'as the window opens');
+
+      await scrollToEnd(tester);
+      expect(below(tester, _group('Appearance')), lessThan(0), reason: 'General scrolled');
+      await tapTab(tester, rig, 'zanshin');
+      expect(below(tester, _group('Remotes')), top, reason: 'the Project tab');
+
+      await scrollToEnd(tester);
+      await tapTab(tester, rig, 'General');
+      expect(below(tester, _group('Appearance')), top, reason: 'General again');
+    });
+
+    for (final (String what, String first, bool closes) in <(String, String, bool)>[
+      ("another project's tab opens at its top", 'Remotes', false),
+      ('General opens at its top when the project closes on the Project tab', 'Appearance', true),
+    ]) {
+      testWidgets('at 620 × 420 $what', (tester) async {
+        final (_Rig rig, _, _) = await opened(tester, size: const Size(620, 420));
+        await tapTab(tester, rig, 'zanshin');
+        final double top = below(tester, _group('Remotes'));
+        await scrollToEnd(tester);
+        expect(below(tester, _group('Remotes')), lessThan(top), reason: 'scrolled');
+
+        await tester.runAsync(closes ? rig.session.closeProject : () => rig.session.open('/r/other'));
+        await rig.settle();
+        expect(below(tester, _group(first)), top);
+      });
+    }
+
+    testWidgets('at 620 × 420 General keeps its position when the project switches, closes or opens', (tester) async {
+      final (_Rig rig, _, _) = await opened(tester, size: const Size(620, 420));
+      await scrollToEnd(tester);
+      final double scrolled = below(tester, _group('Appearance'));
+      expect(scrolled, lessThan(0));
+
+      await tester.runAsync(() => rig.session.open('/r/other'));
+      await rig.settle();
+      expect(below(tester, _group('Appearance')), scrolled, reason: 'another project');
+
+      await tester.runAsync(rig.session.closeProject);
+      await rig.settle();
+      expect(below(tester, _group('Appearance')), scrolled, reason: 'the project closed');
+
+      await tester.runAsync(() => rig.session.open('/r/other'));
+      await rig.settle();
+      expect(below(tester, _group('Appearance')), scrolled, reason: 'a project opened');
     });
 
     testWidgets("in a window higher than its page the footer is at the window's bottom edge", (tester) async {
