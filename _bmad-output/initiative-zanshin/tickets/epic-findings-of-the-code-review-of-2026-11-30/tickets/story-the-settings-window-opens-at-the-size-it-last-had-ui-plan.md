@@ -31,6 +31,9 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_window.dart, _SettingsBody
     severity: medium
+    resolved: >-
+      2026-12-16 — fixed (plan-14-120-closing-run, commit 3397c4aa): the body goes to its top when another tab, page or
+      project's settings show.
   - summary: >-
       In a low Settings window the Config file page has no room for its editor once jj refuses a Save, and at 620 × 420
       the Save and Revert buttons lie under the footer.
