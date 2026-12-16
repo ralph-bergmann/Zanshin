@@ -697,7 +697,7 @@ void main() {
         ..changesGate = Completer<void>();
       await rig.click('graph.reload');
       expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
-      expect(rig.sync.log, <String>['changes origin'], reason: 'a dry run behind the check would hold up every read');
+      expect(rig.sync.log, <String>['changes origin'], reason: "a dry run would hold up Reload's own reads");
 
       await rig.click('graph.reload');
       expect(rig.said, <(ZsToastTone, String)>[
@@ -706,169 +706,61 @@ void main() {
       expect(rig.model.pushSheet!.remoteNames, <String>['origin', 'fork']);
     });
 
-    _islandTest('with the Push window open and the graph at a new operation Reload can be stopped too', poll: _five, (
-      tester,
-      rig,
-    ) async {
-      rig.model.openPush();
-      await rig.settle();
-      rig.source.hold = true;
-      rig.sync
-        ..changesGate = Completer<void>()
-        ..fetchRemotesGate = Completer<void>();
-      unawaited(rig.model.poll());
-      await rig.click('graph.reload');
-      expect(rig.heard('graph.reload').$1, 'Reload');
-      // The graph lands before Reload's other reads are done; the window plans again, behind the check.
-      rig.source.held.single.complete(GraphLoad(bookmarkLayout(rig.source.requests.last, op: 'op2')));
-      await rig.settle();
-      expect(rig.model.pushSheet!.phase, PushSheetPhase.loading);
-      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
-      rig.sync.fetchRemotesGate!.complete();
-      await rig.settle();
-      expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
+    _islandTest(
+      'with the graph at a new operation the Push window plans beside the check; Reload can be stopped once '
+      'its own reads are done',
+      poll: _five,
+      (tester, rig) async {
+        rig.model.openPush();
+        await rig.settle();
+        rig.source.hold = true;
+        rig.sync
+          ..changesGate = Completer<void>()
+          ..fetchRemotesGate = Completer<void>();
+        unawaited(rig.model.poll());
+        await rig.click('graph.reload');
+        expect(rig.heard('graph.reload').$1, 'Reload');
+        // The graph lands before Reload's other reads are done.
+        final int plans = rig.sync.log.length;
+        rig.source.held.single.complete(GraphLoad(bookmarkLayout(rig.source.requests.last, op: 'op2')));
+        await rig.settle();
+        expect(rig.sync.log.skip(plans), contains('jj git push --dry-run'));
+        expect(rig.model.pushSheet!.phase, PushSheetPhase.ready);
+        expect(rig.heard('graph.reload').$1, 'Reload');
+        rig.sync.fetchRemotesGate!.complete();
+        await rig.settle();
+        expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
 
-      await rig.click('graph.reload');
-      expect(rig.said, <(ZsToastTone, String)>[
-        (ZsToastTone.success, 'The graph is at a new operation · Stopped checking the remotes'),
-      ]);
-      expect(rig.model.pushSheet!.phase, PushSheetPhase.ready);
-    });
+        await rig.click('graph.reload');
+        expect(rig.said, <(ZsToastTone, String)>[
+          (ZsToastTone.success, 'The graph is at a new operation · Stopped checking the remotes'),
+        ]);
+      },
+    );
 
-    for (final (String what, :bool opened, :ValueChanged<SyncModel> act)
-        in <(String, {bool opened, ValueChanged<SyncModel> act})>[
-          ('the window opened during the check', opened: false, act: (model) => model.openPush()),
-          (
-            'the command changed',
-            opened: true,
-            act: (model) {
-              model.pushSheet!.setMode(PushMode.all);
-              expect(model.pushSheet!.checking, isTrue);
-            },
-          ),
-          (
-            'the command changed and changed back',
-            opened: true,
-            act: (model) {
-              model.pushSheet!
-                ..setMode(PushMode.all)
-                ..setMode(PushMode.bare);
-              expect(model.pushSheet!.checking, isFalse, reason: 'this command is checked already');
-            },
-          ),
-          (
-            'the command changed, then the window closed',
-            opened: true,
-            act: (model) {
-              model.pushSheet!.setMode(PushMode.all);
-              model.pushSheetClosed();
-            },
-          ),
-        ]) {
-      _islandTest(
-        'Reload can be stopped too while a dry run of the Push window waits behind the check in the background: $what',
-        poll: _five,
-        (tester, rig) async {
-          rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
-            'origin': <PushRef>[pushRef('main')],
-          });
-          if (opened) {
-            rig.model.openPush();
-            await rig.settle();
-            expect(rig.model.pushSheet!.canPush, isTrue);
-          }
-          rig.sync
-            ..log.clear()
-            ..changesGate = Completer<void>();
-          unawaited(rig.model.poll());
-          await rig.settle();
-          act(rig.model);
-          await rig.settle();
-          expect(rig.sync.log.last, endsWith('--dry-run'));
-          await rig.click('graph.reload');
-          expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
-          await rig.click('graph.reload');
-          expect(rig.sync.log, contains('cancel changes origin'));
-          expect(rig.button('graph.reload').busy, isFalse);
-          expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Stopped checking the remotes')]);
-        },
-      );
-    }
-
-    _islandTest("Reload can be stopped too while only the dry run of the Push window's change waits behind the check", (
+    _islandTest("Reload offers no stop while its reads wait for the Push window's dry runs beside the check", (
       tester,
       rig,
     ) async {
       rig.poll.value = _five;
-      rig.sync.dryRunGate = Completer<void>();
+      rig.sync
+        ..changesGate = Completer<void>()
+        ..dryRunGate = Completer<void>();
+      unawaited(rig.model.poll());
       rig.model.openPush();
       await rig.settle();
-      rig.sync.changesGate = Completer<void>();
-      unawaited(rig.model.poll());
-      await rig.settle();
+      expect(rig.sync.log.last, 'jj git push --change @ --dry-run');
+      final (String, String) idle = rig.heard('graph.reload');
+      await rig.click('graph.reload');
+      expect((rig.button('graph.reload').busy, rig.heard('graph.reload')), (true, idle));
+
       rig.sync.dryRunGate!.complete();
       rig.sync.dryRunGate = null;
       await rig.settle();
-      expect(rig.sync.log.last, 'jj git push --change @ --dry-run');
-      await rig.click('graph.reload');
       expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
       await rig.click('graph.reload');
       expect(rig.button('graph.reload').busy, isFalse);
     });
-
-    for (final (String what, :bool opened, :ValueChanged<SyncModel> push)
-        in <(String, {bool opened, ValueChanged<SyncModel> push})>[
-          (
-            'a push without the window',
-            opened: false,
-            push: (model) => unawaited(
-              model.pushNow(
-                const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main']),
-              ),
-            ),
-          ),
-          (
-            "the Push window's push",
-            opened: true,
-            push: (model) => unawaited(model.pushSheet!.push()),
-          ),
-        ]) {
-      _islandTest(
-        'Reload can be stopped too while $what waits behind the check in the background; the push then runs',
-        (
-          tester,
-          rig,
-        ) async {
-          rig.poll.value = _five;
-          rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
-            'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
-          });
-          if (opened) {
-            rig.model.openPush();
-            await rig.settle();
-            expect(rig.model.pushSheet!.canPush, isTrue);
-          }
-          rig.sync
-            ..log.clear()
-            ..changesGate = Completer<void>();
-          unawaited(rig.model.poll());
-          await rig.settle();
-          push(rig.model);
-          await rig.settle();
-          expect(rig.sync.pushes, hasLength(1));
-          await rig.click('graph.reload');
-          expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
-
-          await rig.click('graph.reload');
-          expect(rig.sync.log, contains('cancel changes origin'));
-          expect(rig.button('graph.reload').busy, isFalse);
-          expect(
-            rig.said.map((toast) => toast.$2),
-            unorderedEquals(<String>['Stopped checking the remotes', 'Pushed main to origin']),
-          );
-        },
-      );
-    }
 
     _islandTest('Reload offers no stop while it waits for a push that runs before the check', poll: _five, (
       tester,
@@ -888,32 +780,6 @@ void main() {
       await rig.settle();
       expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
     });
-
-    _islandTest(
-      "Reload offers no stop while it waits for a push that runs between the check's two remotes",
-      poll: _five,
-      configure: _twoRemotes,
-      (tester, rig) async {
-        rig.sync
-          ..log.clear()
-          ..pushGate = Completer<void>()
-          ..changesGates['origin'] = Completer<void>()
-          ..changesGates['upstream'] = Completer<void>();
-        unawaited(rig.model.poll());
-        await rig.settle();
-        unawaited(rig.model.pushNow(const PushRequest()));
-        rig.sync.changesGates['origin']!.complete();
-        await rig.settle();
-        expect(rig.sync.log, <String>['changes origin', 'jj git push', 'changes upstream']);
-        final (String, String) idle = rig.heard('graph.reload');
-        await rig.click('graph.reload');
-        expect((rig.button('graph.reload').busy, rig.heard('graph.reload')), (true, idle));
-
-        rig.sync.pushGate!.complete();
-        await rig.settle();
-        expect(rig.heard('graph.reload'), ('Stop checking the remotes', _asking));
-      },
-    );
 
     _islandTest('Reload offers no stop while the Push window only reads the remotes: no read waits behind the check', (
       tester,
@@ -1019,6 +885,216 @@ void main() {
       await rig.click('sync-fetch');
       expect(rig.button('sync-fetch').busy, isFalse);
       expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Fetch stopped')]);
+    });
+  });
+
+  group('a push beside a check', () {
+    for (final (String what, :bool opened, :ValueChanged<SyncModel> push)
+        in <(String, {bool opened, ValueChanged<SyncModel> push})>[
+          (
+            'a push without the window',
+            opened: false,
+            push: (model) => unawaited(
+              model.pushNow(
+                const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main']),
+              ),
+            ),
+          ),
+          (
+            "the Push window's push",
+            opened: true,
+            push: (model) => unawaited(model.pushSheet!.push()),
+          ),
+        ]) {
+      /// Opens the Push window when [push] needs it and lets every check from now on wait for its remote's gate.
+      Future<void> prepare(_Rig rig) async {
+        rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+        });
+        if (opened) {
+          rig.model.openPush();
+          await rig.settle();
+          expect(rig.model.pushSheet!.canPush, isTrue);
+        }
+        rig.sync
+          ..log.clear()
+          ..changesGates['origin'] = Completer<void>()
+          ..changesGates['upstream'] = Completer<void>();
+      }
+
+      for (final late in <bool>[false, true]) {
+        _islandTest(
+          '$what ends the check in the background, which asks no further remote; an answer in spite of it: $late',
+          configure: _twoRemotes,
+          (tester, rig) async {
+            await prepare(rig);
+            rig.poll.value = _five;
+            rig.sync
+              ..cancelTooLate = late
+              ..changes['origin'] = _changes(bookmarks: 4);
+            unawaited(rig.model.poll());
+            await rig.settle();
+            push(rig.model);
+            await rig.settle();
+            rig.sync.changesGates['origin']!.complete();
+            await rig.settle();
+            expect(rig.sync.pushes, hasLength(1));
+            expect(rig.sync.log, contains('cancel changes origin'));
+            expect(rig.asked('upstream'), 0);
+            expect(rig.badge, isNull);
+            expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, 'Pushed main to origin')]);
+          },
+        );
+      }
+
+      for (final (String answer, int changed, ZanshinFfiException? error) in <(String, int, ZanshinFfiException?)>[
+        ('a change', 4, null),
+        ('no change', 0, null),
+        ('a failure', 0, gitRefusal(_denied)),
+      ]) {
+        for (final changedElsewhere in <int>[0, 2]) {
+          _islandTest(
+            "$what to origin during a Reload's check: the check goes on, origin's answer ($answer) is dropped, upstream "
+            'counts with $changedElsewhere changes',
+            configure: _twoRemotes,
+            (tester, rig) async {
+              await prepare(rig);
+              rig.sync
+                ..changes['origin'] = _changes(bookmarks: changed)
+                ..changes['upstream'] = _changes(bookmarks: changedElsewhere);
+              if (error != null) {
+                rig.sync.changesErrors['origin'] = error;
+              }
+              await rig.click('graph.reload');
+              push(rig.model);
+              await rig.settle();
+              rig.sync.changesGates['origin']!.complete();
+              await rig.settle();
+              expect(rig.sync.log.where((call) => call.startsWith('cancel ')), isEmpty);
+              expect(rig.asked('upstream'), 1);
+              await rig.clear();
+              rig.sync.changesGates['upstream']!.complete();
+              await rig.settle();
+              expect(rig.button('graph.reload').busy, isFalse);
+              expect(rig.badge, changedElsewhere == 0 ? null : changedElsewhere);
+              expect(rig.said, <(ZsToastTone, String)>[
+                if (changedElsewhere != 0) (ZsToastTone.success, '2 bookmarks changed on upstream'),
+              ], reason: 'not "Up to date": nobody asked origin since the push');
+            },
+          );
+        }
+      }
+
+      _islandTest(
+        "$what to origin once origin answered a Reload's check changes nothing in it",
+        configure: _twoRemotes,
+        (tester, rig) async {
+          await prepare(rig);
+          rig.sync.changes['origin'] = _changes(bookmarks: 4);
+          rig.sync.changesGates.remove('origin');
+          await rig.click('graph.reload');
+          expect(rig.badge, 4);
+          push(rig.model);
+          await rig.settle();
+          await rig.clear();
+          rig.sync.changesGates['upstream']!.complete();
+          await rig.settle();
+          expect(rig.badge, 4);
+          expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, '4 bookmarks changed on origin')]);
+        },
+      );
+
+      _islandTest('$what while no check runs cancels nothing; the next check asks its remote', (tester, rig) async {
+        await prepare(rig);
+        push(rig.model);
+        await rig.settle();
+        expect(rig.sync.log.where((call) => call.startsWith('cancel ')), isEmpty);
+
+        rig.sync
+          ..changes['origin'] = _changes(bookmarks: 4)
+          ..changesGates.clear();
+        await rig.click('graph.reload');
+        expect(rig.badge, 4);
+      });
+    }
+
+    _islandTest(
+      "the Push window's push to upstream alone, which is not the default, during Reload's check of both remotes: "
+      "origin's answer counts, upstream is not asked any more",
+      configure: _twoRemotes,
+      (tester, rig) async {
+        rig.sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          for (final String remote in request.remotes ?? const <String>['origin'])
+            remote: <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+        });
+        rig.model.openPush();
+        await rig.settle();
+        for (final remote in <String>['upstream', 'origin']) {
+          rig.model.pushSheet!.toggleRemote(remote);
+          await rig.settle();
+        }
+        expect(rig.model.pushSheet!.command, 'jj git push --remote upstream');
+        rig.sync
+          ..log.clear()
+          ..changes['origin'] = _changes(bookmarks: 4)
+          ..changes['upstream'] = _changes(bookmarks: 2)
+          ..changesGate = Completer<void>();
+        await rig.click('graph.reload');
+        unawaited(rig.model.pushSheet!.push());
+        await rig.settle();
+        await rig.clear();
+        rig.sync.changesGate!.complete();
+        await rig.settle();
+        expect((rig.asked('origin'), rig.asked('upstream')), (1, 0));
+        expect(rig.badge, 4);
+        expect(rig.said, <(ZsToastTone, String)>[(ZsToastTone.success, '4 bookmarks changed on origin')]);
+      },
+    );
+
+    _islandTest(
+      "a check that a push ended still waits for jj as a Reload starts its own: a second push's remote counts "
+      'for neither',
+      (tester, rig) async {
+        _twoRemotes(rig.sync);
+        await rig.model.reloadRemotes();
+        rig.poll.value = _five;
+        rig.sync
+          ..log.clear()
+          ..cancelTooLate = true
+          ..changesGate = Completer<void>()
+          ..changes['origin'] = _changes(bookmarks: 4);
+        unawaited(rig.model.poll());
+        await rig.settle();
+        unawaited(rig.model.pushNow(const PushRequest(remotes: <String>['fork'])));
+        await rig.click('graph.reload');
+        // The check the first push ended still waits for origin as the second push goes there.
+        unawaited(rig.model.pushNow(const PushRequest(remotes: <String>['origin'])));
+        await rig.settle();
+        rig.sync.changesGate!.complete();
+        await rig.settle();
+        expect(rig.badge, isNull, reason: 'both answers for origin are older than the push to it');
+        expect(rig.asked('upstream'), 1);
+      },
+    );
+
+    _islandTest('a press on Push that sends nothing leaves the check in the background alone', (tester, rig) async {
+      rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+        'origin': <PushRef>[pushRef('main')],
+      });
+      rig.model.openPush();
+      await rig.settle();
+      rig.poll.value = _five;
+      rig.sync
+        ..changesGate = Completer<void>()
+        // The window loads again, as jj would push to another remote than it shows.
+        ..names = <String>['origin', 'fork']
+        ..pushRemoteNames = <String>['fork'];
+      unawaited(rig.model.poll());
+      await rig.settle();
+      await rig.model.pushSheet!.push();
+      await rig.settle();
+      expect(rig.sync.pushes, isEmpty);
+      expect(rig.sync.log, isNot(contains('cancel changes origin')));
     });
   });
 

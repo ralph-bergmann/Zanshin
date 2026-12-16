@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:ui' show CheckedState, Tristate;
 
 import 'package:flutter/foundation.dart' show AsyncCallback;
-import 'package:flutter/rendering.dart' show SemanticsData;
+import 'package:flutter/rendering.dart' show RenderParagraph, SemanticsData, SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,12 +21,15 @@ import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
+import 'package:zanshin/src/features/window/app_windows.dart' show pushWindowSpec;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/app_fonts.dart';
 import '../../helpers/bold_marks.dart';
-import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
+import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout, localRow, remoteRow;
+import '../../helpers/fake_graph_search_source.dart' show localTag;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
@@ -71,7 +74,13 @@ class _Rig {
             graph: PushSheetHost(sync: model, child: const SizedBox.expand()),
             syncGroup: SyncIsland(onReload: () {}, sync: model),
           ),
-          Positioned(left: 40, top: 60, width: PushSheet.width, height: 700, child: _PushWindowStandIn(model)),
+          Positioned(
+            left: 40,
+            top: 60,
+            width: pushWindowSpec.size!.width,
+            height: 700,
+            child: _PushWindowStandIn(model),
+          ),
         ],
       ),
     ),
@@ -552,17 +561,18 @@ void main() {
       });
     }
 
-    testWidgets('a push that waits behind a check: nothing was sent, and the note has no Fetch', (tester) async {
+    testWidgets('a push that waits behind a dry run: nothing was sent, and the note has no Fetch', (tester) async {
       final _Rig rig = await open(tester);
-      final Completer<void> check = rig.sync.changesGate = Completer<void>();
-      final NetworkOperation<WarnedList<RemoteRefChange>> poll = rig.sync.remoteChanges('origin');
+      final Completer<void> dryRun = rig.sync.dryRunGate = Completer<void>();
+      await tester.tap(_id('push-mode-tracked'));
+      await tester.pump();
       rig.sync.pushGate = Completer<void>();
       await tester.tap(_id('push-submit'));
       await tester.pump();
       await tester.tap(_id('push-cancel'));
       await tester.pump();
-      check.complete();
-      await poll.result;
+      rig.sync.dryRunGate = null;
+      dryRun.complete();
       await settle(tester);
       expect(rig.model.pushSheet?.phase, PushSheetPhase.ready);
       expect(
@@ -917,6 +927,379 @@ void main() {
       rig.dispose();
     });
   });
+
+  group('before the first dry runs answer', () {
+    const command = 'jj git push --remote origin --remote upstream';
+
+    /// Lets every answer that is due arrive and shows it; no time goes by.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> answer(WidgetTester tester, _Rig rig) async {
+      rig.sync.dryRunGate!.complete();
+      rig.sync.dryRunGate = null;
+      await settle(tester);
+    }
+
+    /// The window in its first frames, its dry runs held out. jj lists the tag `v1` and the bookmarks `zeta` (moved),
+    /// `docs` (new on upstream, equal on origin), `clash` (conflicted here), `gone` (deleted here) and `same` (equal);
+    /// the dry runs name `main` too, and their rows come in another order.
+    Future<_Rig> opening(
+      WidgetTester tester, {
+      List<String> remotes = const <String>['origin'],
+      ValueChanged<FakeRemoteSync>? configure,
+    }) async {
+      useShellWindow(tester);
+      final rig = _Rig(
+        configure: (sync) {
+          sync
+            ..names = remotes
+            ..pushRemoteNames = remotes
+            ..dryRunGate = Completer<void>()
+            ..bookmarkRows = <Bookmark>[
+              localRow('zeta', 'znewznew', synced: false, commit: 'a' * 40),
+              remoteRow('zeta', 'origin', 'zoldzold', synced: false, commit: 'b' * 40),
+              remoteRow('zeta', 'upstream', 'znewznew', commit: 'a' * 40),
+              localRow('docs', 'dnewdnew', synced: false, commit: 'c' * 40),
+              remoteRow('docs', 'origin', 'dnewdnew', commit: 'c' * 40),
+              localRow('clash', 'cnewcnew', synced: false, conflicted: true),
+              remoteRow('clash', 'origin', 'coldcold', synced: false, commit: 'd' * 40),
+              localRow('gone', null, synced: false),
+              remoteRow('gone', 'origin', 'goldgold', synced: false, commit: 'e' * 40),
+              localRow('same', 'snewsnew'),
+              remoteRow('same', 'origin', 'snewsnew'),
+              remoteRow('same', 'upstream', 'snewsnew'),
+              localRow('main', 'mnewmnew'),
+              remoteRow('main', 'origin', 'mnewmnew'),
+              remoteRow('main', 'upstream', 'mnewmnew'),
+            ]
+            ..tagRows = <Tag>[localTag('v1', 'tnewtnew', commit: 'f' * 40)]
+            ..pushAnswer = (request) => request.changes.isNotEmpty
+                ? pushResult(<String, List<PushRef>>{})
+                : pushResult(<String, List<PushRef>>{
+                    for (final String remote in request.remotes ?? sync.pushRemoteNames)
+                      remote: <PushRef>[
+                        pushRef('v1', kind: PushRefKind.tag),
+                        pushRef('main'),
+                        pushRef(
+                          'zeta',
+                          action: 'move forward from ${'b' * 12} to ${'a' * 12}',
+                          before: 'b' * 40,
+                          beforeChangeId: 'zoldzold',
+                          after: 'a' * 40,
+                          afterChangeId: 'znewznew',
+                          changePrefixLen: 2,
+                        ),
+                      ],
+                  });
+          configure?.call(sync);
+        },
+      );
+      await tester.pumpWidget(rig.host());
+      await settle(tester);
+      rig.model.openPush();
+      await settle(tester);
+      return rig;
+    }
+
+    /// The identifiers of the rows on screen, top to bottom.
+    List<String> rows(WidgetTester tester) {
+      final List<Element> found = find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                RegExp(r'^push-(early|row)-(bookmark|tag)-\w+$').hasMatch(widget.properties.identifier ?? ''),
+          )
+          .evaluate()
+          .toList();
+      double top(Element element) => (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy;
+      found.sort((a, b) => top(a).compareTo(top(b)));
+      return <String>[for (final Element element in found) (element.widget as Semantics).properties.identifier!];
+    }
+
+    /// Every text of the row [id], a line each.
+    String textOf(WidgetTester tester, String id) => <String>[
+      for (final RichText text in tester.widgetList<RichText>(
+        find.descendant(of: _id(id), matching: find.byType(RichText)),
+      ))
+        text.text.toPlainText(),
+    ].join('\n');
+
+    const early = <String>[
+      'push-early-bookmark-zeta',
+      'push-early-bookmark-docs',
+      'push-early-bookmark-clash',
+      'push-early-bookmark-gone',
+      'push-early-tag-v1',
+    ];
+
+    testWidgets("the window lists what differs by name, with jj's ids per remote; then exactly the dry runs' rows, in "
+        "the order of jj's lists", (tester) async {
+      final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
+      expect(rows(tester), early);
+      expect(textOf(tester, early[0]), 'zeta\norigin\nfrom zoldzold ${'b' * 12} to znewznew ${'a' * 12}\nupstream\n');
+      expect(textOf(tester, early[1]), 'docs\norigin\n\nupstream\nto dnewdnew ${'c' * 12}');
+      expect(textOf(tester, early[2]), startsWith('clash\norigin\nfrom coldcold ${'d' * 12}\n'));
+      expect(textOf(tester, early[3]), 'gone\norigin\nfrom goldgold ${'e' * 12}\nupstream\n');
+      expect(textOf(tester, early[4]), startsWith('v1\nTAG\norigin\nto tnewtnew ${'f' * 12}\n'));
+      expect(find.text('BOOKMARKS AND TAGS'), findsOneWidget);
+      expect(find.text('Checking…'), findsOneWidget, reason: 'it stays in the footer');
+
+      await answer(tester, rig);
+      expect(rows(tester), <String>['push-row-bookmark-zeta', 'push-row-bookmark-main', 'push-row-tag-v1']);
+      rig.dispose();
+    });
+
+    testWidgets('an early row claims nothing: no checkbox, kind or refusal, and VoiceOver reads its name', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
+      await tester.pump(const Duration(seconds: 1));
+      for (final id in early) {
+        expect(
+          find.descendant(of: _id(id), matching: find.byType(ZsCheckbox)),
+          findsNothing,
+          reason: id,
+        );
+        expect(textOf(tester, id), isNot(matches('move|add|delete|conflict|refus|skip|sent')), reason: id);
+        final SemanticsNode node = tester.getSemantics(_id(id));
+        expect(node, isSemantics(hasCheckedState: false, hasEnabledState: false, hasTapAction: false), reason: id);
+        expect(node.label, startsWith(id.split('-').last));
+        expect(node.childrenCount, 0, reason: 'nothing else to land on');
+      }
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('for 300 ms the places of the checkbox and the kind are empty, then they show the Skeleton; no row '
+        'moves, also once the dry runs answered', (tester) async {
+      await loadAppFonts(tester);
+      final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
+      List<Rect> places() => <Rect>[for (final String id in early) tester.getRect(_id(id))];
+
+      /// Where "from" stands in the first row.
+      double from(String id) {
+        final RenderParagraph text = tester
+            .renderObjectList<RenderParagraph>(find.descendant(of: _id(id), matching: find.byType(RichText)))
+            .firstWhere((paragraph) => paragraph.text.toPlainText().contains('from '));
+        final int at = text.text.toPlainText().indexOf('from ');
+        return text.localToGlobal(text.getOffsetForCaret(TextPosition(offset: at), Rect.zero)).dx;
+      }
+
+      final List<Rect> before = places();
+      final double fromBefore = from(early.first);
+      final Rect name = tester.getRect(find.text('zeta'));
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(find.byType(ZsSkeleton), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      for (final (int index, String id) in early.indexed) {
+        final Finder skeletons = find.descendant(of: _id(id), matching: find.byType(ZsSkeleton));
+        // The checkbox, and the kind on each remote that it differs on.
+        expect(skeletons, findsNWidgets(const <int>[2, 2, 3, 2, 3][index]), reason: id);
+        expect(tester.getSize(skeletons.first), const Size(15, 15));
+        expect(skeletons.first, paints..rrect(), reason: 'it waits no longer itself');
+      }
+      expect(places(), before);
+
+      await answer(tester, rig);
+      expect(find.byType(ZsSkeleton), findsNothing);
+      expect(tester.getRect(_id('push-row-bookmark-zeta')).size, before.first.size);
+      expect(tester.getRect(find.text('zeta')), name);
+      expect(from('push-row-bookmark-zeta'), moreOrLessEquals(fromBefore, epsilon: .5));
+      rig.dispose();
+    });
+
+    testWidgets('dry runs that answer within the 300 ms: no Skeleton, not even later', (tester) async {
+      final _Rig rig = await opening(tester);
+      await tester.pump(const Duration(milliseconds: 200));
+      await answer(tester, rig);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.byType(ZsSkeleton), findsNothing);
+      }
+      rig.dispose();
+    });
+
+    testWidgets('the row of @ is at its place under the rows, its checkbox off and disabled', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await opening(tester);
+      expect(
+        tester.getSemantics(_id('push-change-check')),
+        isSemantics(hasCheckedState: true, isChecked: false, hasEnabledState: true, isEnabled: false),
+      );
+      expect(tester.getRect(_id('push-change')).top, greaterThan(tester.getRect(_id(early.last)).bottom));
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    for (final (String how, Future<void> Function(WidgetTester) press)
+        in <(String, Future<void> Function(WidgetTester))>[
+          ('a click on Push', (tester) => tester.tap(_id('push-submit'))),
+          ('↩', (tester) => tester.sendKeyEvent(LogicalKeyboardKey.enter)),
+        ]) {
+      testWidgets('$how sends at once exactly the command that the footer shows', (tester) async {
+        final _Rig rig = await opening(
+          tester,
+          configure: (sync) => sync
+            ..names = <String>['origin', 'upstream']
+            ..pushGate = Completer<void>(),
+        );
+        expect(_command(tester), 'jj git push');
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
+        await press(tester);
+        await settle(tester);
+        expect(rig.sync.pushes, <String>['jj git push']);
+        expect(_id('push-progress'), findsOneWidget);
+        expect(find.text('Checked with --dry-run'), findsNothing, reason: 'nothing checked it yet');
+
+        await answer(tester, rig);
+        expect(_id('push-progress'), findsOneWidget, reason: 'the dry runs answered; the push goes on');
+        expect(find.descendant(of: _id('push-cancel'), matching: find.text('Stop')), findsOneWidget);
+        rig.dispose();
+      });
+    }
+
+    for (final early in <bool>[true, false]) {
+      testWidgets('while the push runs the footer says what was checked, never "Checking…" (pushed before the dry runs '
+          'answered: $early)', (tester) async {
+        final _Rig rig = await opening(tester, configure: (sync) => sync.pushGate = Completer<void>());
+        if (!early) {
+          await answer(tester, rig);
+        }
+        final Finder checked = find.text('Checked with --dry-run');
+        final Finder checking = find.text('Checking…');
+        expect(early ? checking : checked, findsOneWidget);
+        final Rect cancel = tester.getRect(_id('push-cancel'));
+        await tester.tap(_id('push-submit'));
+        await settle(tester);
+        void expectFooter() {
+          expect(_id('push-progress'), findsOneWidget);
+          expect(checking, findsNothing);
+          expect(checked, early ? findsNothing : findsOneWidget);
+        }
+
+        expectFooter();
+        if (early) {
+          await answer(tester, rig);
+          expectFooter();
+        }
+        expect(tester.getRect(_id('push-cancel')).top, cancel.top);
+        rig.dispose();
+      });
+    }
+
+    testWidgets('a ↩ held down since before the window opened pushes nothing; a new press does', (tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      final _Rig rig = await opening(tester);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+        await settle(tester);
+      }
+      expect(rig.sync.pushes, isEmpty);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(rig.sync.pushes, hasLength(1));
+      rig.dispose();
+    });
+
+    testWidgets('an early push that sends nothing: the window stays and says so, without a toast', (tester) async {
+      final _Rig rig = await opening(
+        tester,
+        configure: (sync) => sync
+          ..bookmarkRows = const <Bookmark>[]
+          ..tagRows = const <Tag>[]
+          ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{}, nothingChanged: !request.dryRun),
+      );
+      await tester.tap(_id('push-submit'));
+      await answer(tester, rig);
+      expect(rig.sync.pushes, hasLength(1));
+      expect(_id('push-nothing'), findsOneWidget);
+      expect(rig.toasts.messages, isEmpty);
+      expect(find.text('Checking…'), findsNothing);
+      rig.dispose();
+    });
+
+    testWidgets("jj refuses an early push: its text stands over the dry runs' rows, and the window is usable", (
+      tester,
+    ) async {
+      final _Rig rig = await opening(
+        tester,
+        remotes: <String>['origin', 'upstream'],
+        configure: (sync) {
+          final PushAnswer plans = sync.pushAnswer;
+          sync
+            ..pushRemoteNames = <String>['origin']
+            ..pushAnswer = (request) =>
+                request.dryRun ? plans(request) : throw const ZanshinFfiException('jj.invalid_input', 'No luck');
+        },
+      );
+      await tester.tap(_id('push-submit'));
+      await answer(tester, rig);
+      expect(
+        find.descendant(of: _id('push-error'), matching: find.textContaining('No luck', findRichText: true)),
+        findsOneWidget,
+      );
+      expect(tester.getRect(_id('push-error')).bottom, lessThan(tester.getRect(_id('push-row-bookmark-zeta')).top));
+      expect(find.text('Checking…'), findsNothing);
+      await tester.tap(_id('push-remote-upstream'));
+      await settle(tester);
+      expect(_command(tester), command);
+      rig.dispose();
+    });
+  });
+
+  testWidgets(
+    'a list higher than the window scrolls; the footer stays in view at the bottom, also under a short list',
+    (
+      tester,
+    ) async {
+      useShellWindow(tester);
+      final sync = FakeRemoteSync()
+        ..dryRunGate = Completer<void>()
+        ..bookmarkRows = <Bookmark>[localRow('b0', 'new')]
+        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[for (var i = 0; i < 30; i++) pushRef('b$i')],
+        });
+      final model = PushSheetModel(sync: sync, onPushed: (_) {}, fetch: ({remotes}) async {});
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        shellHost(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: pushWindowSpec.size!.width,
+              height: 360,
+              child: PushSheet(model: model),
+            ),
+          ),
+        ),
+      );
+      unawaited(model.load());
+      await tester.pump();
+      await tester.pump();
+      final Rect footer = tester.getRect(_id('push-submit'));
+      expect(footer.bottom, inInclusiveRange(330, 360), reason: 'one row: the list fills the window all the same');
+      expect(tester.getRect(_id('push-early-bookmark-b0')).bottom, lessThan(footer.top));
+
+      sync.dryRunGate!.complete();
+      sync.dryRunGate = null;
+      await tester.pump();
+      await tester.pump();
+      expect(tester.getRect(_id('push-submit')), footer);
+      expect(tester.getRect(_id('push-row-bookmark-b29')).top, greaterThan(360));
+      await tester.drag(find.text('b1'), const Offset(0, -2000));
+      await tester.pump();
+      expect(tester.getRect(_id('push-row-bookmark-b29')).bottom, lessThan(footer.top));
+      expect(tester.getRect(_id('push-submit')), footer);
+    },
+  );
 
   testWidgets('a closed handle while it plans: the sheet leaves "Checking…" and shows no error', (tester) async {
     final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = (_) => throw RepoHandleClosedError());
@@ -1623,6 +2006,25 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('Push on a row just ticked: the tracking is sent at once, the push once the check ended', (
+      tester,
+    ) async {
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = plan);
+      final Completer<void> check = rig.sync.dryRunGate = Completer<void>();
+      await tester.tap(_id('push-row-bookmark-side-check'));
+      await tester.pump();
+      expect(_command(tester), 'jj bookmark track side@origin\njj git push --bookmark main --bookmark side');
+      Iterable<String> sent() => rig.sync.log.where((entry) => !entry.endsWith('--dry-run'));
+      await tester.tap(_id('push-submit'));
+      await tester.pump();
+      expect(sent(), <String>['track side@origin'], reason: 'jj runs it after the dry run');
+      rig.sync.dryRunGate = null;
+      check.complete();
+      await tester.pump(const Duration(seconds: 1));
+      expect(sent(), <String>['track side@origin', 'jj git push --bookmark main --bookmark side']);
+      rig.dispose();
+    });
+
     testWidgets('an untracked ref the remote is ahead of, or diverged from, cannot be ticked and offers its actions', (
       tester,
     ) async {
@@ -2085,7 +2487,7 @@ void main() {
       rig.dispose();
     });
 
-    testWidgets('a row ticked with the pointer: Push, off while the check runs, keeps the focus, and ↩ pushes after', (
+    testWidgets('a row ticked with the pointer: Push keeps the focus, and ↩ pushes it while its check still runs', (
       tester,
     ) async {
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = answer());
@@ -2093,17 +2495,13 @@ void main() {
       rig.sync.dryRunGate = Completer<void>();
       await tester.tap(_id('push-row-bookmark-fresh-check'));
       await tester.pump();
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push', reason: 'Push keeps the focus while it is off');
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      expect(rig.sync.pushes, isEmpty, reason: '↩ pushes nothing while the check runs');
+      expect(rig.sync.pushes, <String>['jj git push --bookmark main --bookmark fresh']);
       rig.sync.dryRunGate!.complete();
       rig.sync.dryRunGate = null;
       await settle(tester);
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await settle(tester);
-      expect(rig.sync.pushes, <String>['jj git push --bookmark main --bookmark fresh']);
       rig.dispose();
     });
 
@@ -2135,7 +2533,7 @@ void main() {
         rig.sync.dryRunGate = Completer<void>();
         await tester.tap(_id('push-row-bookmark-fresh-check'));
         await settle(tester);
-        expect((_command(tester), pushOn(tester), checking()), (onlyMain, false, true));
+        expect((_command(tester), pushOn(tester), checking()), (onlyMain, true, true));
         return rig;
       }
 
@@ -2237,7 +2635,7 @@ void main() {
       rig.dispose();
     });
 
-    testWidgets('↩ on a row checkbox while the check runs pushes nothing and leaves the checkbox as it is', (
+    testWidgets('↩ on a row checkbox while the check runs pushes and leaves the checkbox as it is', (
       tester,
     ) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
@@ -2250,11 +2648,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(box(tester, 'push-row-bookmark-main-check').value, isTrue, reason: '↩ is not the checkbox\'s');
-      expect(rig.sync.pushes, isEmpty, reason: 'Push is off while the check runs');
+      expect(rig.sync.pushes, <String>['jj git push --bookmark main --bookmark fresh']);
       rig.sync.dryRunGate!.complete();
       rig.sync.dryRunGate = null;
       await settle(tester);
-      expect(rig.sync.pushes, isEmpty);
       rig.dispose();
       semantics.dispose();
     });

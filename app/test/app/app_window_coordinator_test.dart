@@ -437,7 +437,7 @@ void main() {
     });
 
     test(
-      'Story 11.31: Push opens one floating, content-sized 560-wide window; again brings it forward with its content '
+      'Push opens one floating window at its last size, first at 560 × 640; again brings it forward with its content '
       'kept; it closes with the project',
       () async {
         final _Rig rig = await launched();
@@ -449,14 +449,17 @@ void main() {
         final requests = <AppWindowRequest>[...rig.factory.requests.where((request) => request.key == pushWindowKey)];
         expect(requests, hasLength(1));
         expect(requests.single.title, 'Push');
-        final DialogWindowSpec spec = requests.single.dialog!;
-        expect(spec.size, isNull, reason: 'sized to its content');
-        expect(spec.constraints, const BoxConstraints(maxWidth: 560, maxHeight: 740));
-        expect(spec.resizable, isTrue);
-        expect(spec.frame, WindowFrameMode.position);
-        expect(spec.level, WindowLevel.floatingWhileActive);
-        expect(spec.keepsAppAlive, isFalse);
-        expect(pushWindowMinimum, const Size(560, 360));
+        final plan = planNativeWindow(requests.single) as DialogWindowPlan;
+        expect((plan.size, plan.resizable), (const Size(560, 640), true));
+        expect(plan.constraints, const BoxConstraints(minWidth: 560, minHeight: 360));
+        expect(plan.runnerArguments(window: 1), <String, Object>{
+          'window': 1,
+          'key': 'push',
+          'chrome': 'secondary',
+          'frame': 'full',
+          'level': 'floating',
+        });
+        expect(requests.single.dialog!.keepsAppAlive, isFalse);
         expect(rig.pushContents, 1, reason: 'the second open only activates: the content is built once');
         expect((rig.windows.controllerOf(pushWindowKey)! as DialogWindowController).isActivated, isTrue);
 

@@ -26,12 +26,12 @@ const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMod
 
 final _hex = RegExp(r'\b[0-9a-f]{12,40}\b');
 
-/// One side of the call cases: its `sync`, how it holds a git run and how a test sees one running, how `origin` stops
-/// answering, how long a call that must not answer gets to do so, and how it holds a dry run or a track until its
-/// `release`.
+/// One side of the call cases: its `sync`, how it holds a git run (a check's alone with `checksOnly`) and how a test
+/// sees one running, how `origin` stops answering, how long a call that must not answer gets to do so, and how it holds
+/// a dry run or a track until its `release`.
 typedef _CallSubject = ({
   RemoteSync sync,
-  Future<void> Function() holdGit,
+  Future<void> Function({bool checksOnly}) holdGit,
   Future<void> Function() gitRuns,
   void Function() breakOrigin,
   Future<void> Function() wait,
@@ -122,15 +122,33 @@ void main() {
       expect((result.failure?.kind, result.recorded), (PushFailureKind.cancelled, false));
       expect(reachedRemotes(result), <String>['origin']);
     },
-    'a push cancelled while it waits behind a check reaches no remote': (s) async {
-      await s.holdGit();
+    'a dry run and a push answer beside a running check': (s) async {
+      await s.holdGit(checksOnly: true);
       final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      await s.gitRuns();
+      var checked = false;
+      final Future<void> refused = expectLater(
+        check.result.whenComplete(() => checked = true),
+        _refuses('jj.cancelled'),
+      );
+      const request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['fresh']);
+      for (final sent in <PushRequest>[request.asDryRun, request]) {
+        final GitPushResult answer = await s.sync.push(sent).result.timeout(const Duration(seconds: 10));
+        expect(answer.remotes.single.refs.map((ref) => ref.name), <String>['fresh'], reason: '$sent');
+        expect(checked, isFalse, reason: 'the check still runs');
+      }
+      await check.cancel();
+      await refused;
+    },
+    'a push cancelled while it waits behind a fetch reaches no remote': (s) async {
+      await s.holdGit();
+      final NetworkOperation<GitFetchResult> fetch = s.sync.fetch();
       await s.gitRuns();
       final NetworkOperation<GitPushResult> push = s.sync.push(const PushRequest(mode: PushMode.all));
       await push.cancel();
-      final Future<void> checked = expectLater(check.result, _refuses('jj.cancelled'));
-      await check.cancel();
-      await checked;
+      final Future<void> fetched = expectLater(fetch.result, _refuses('jj.cancelled'));
+      await fetch.cancel();
+      await fetched;
       final GitPushResult result = await push.result;
       expect((result.failure?.kind, result.recorded), (PushFailureKind.cancelled, false));
       expect(reachedRemotes(result), isEmpty);
@@ -195,47 +213,99 @@ void main() {
       await Future.wait(<Future<void>>[fetched, checked]);
       expect(answered, <String>['check', 'fetch']);
     },
-    'a read runs beside a check, but not once a dry run waits behind that check': (s) async {
+    'a read runs beside a check, but a read and a dry run wait once a fetch waits behind that check, also once the '
+        'fetch is cancelled': (s) async {
       await s.holdGit();
       final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
       await s.gitRuns();
       expect(await s.sync.fetchRemotes(), <String>['origin']);
 
       final answered = <String>[];
+      final NetworkOperation<GitFetchResult> fetch = s.sync.fetch();
       final calls = <Future<void>>[
+        expectLater(fetch.result.whenComplete(() => answered.add('fetch')), _refuses('jj.cancelled')),
         s.sync.push(const PushRequest(dryRun: true)).result.then((_) => answered.add('dry run')),
         s.sync.fetchRemotes().then((_) => answered.add('read')),
       ];
+      await fetch.cancel();
       await s.wait();
       expect(answered, isEmpty, reason: 'the check still runs');
       final Future<void> checked = expectLater(check.result, _refuses('jj.cancelled'));
       await check.cancel();
       await Future.wait(<Future<void>>[checked, ...calls]);
-      expect(answered, <String>['dry run', 'read']);
+      expect(answered, <String>['fetch', 'dry run', 'read']);
     },
-    'a read waits once a push waits behind a check, also once that push is cancelled': (s) async {
+    'a check sent while a push runs waits for it': (s) async {
       await s.holdGit();
-      final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      final answered = <String>[];
+      final NetworkOperation<GitPushResult> push = s.sync.push(const PushRequest(mode: PushMode.all));
       await s.gitRuns();
+      final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
+      final calls = <Future<void>>[
+        push.result.then((_) => answered.add('push')),
+        expectLater(check.result.whenComplete(() => answered.add('check')), _refuses('jj.cancelled')),
+      ];
+      await check.cancel();
+      await s.wait();
+      expect(answered, isEmpty, reason: 'the push still runs');
+      await push.cancel();
+      await Future.wait(calls);
+      expect(answered, <String>['push', 'check']);
+    },
+    'a check sent while a check runs waits for it': (s) async {
+      await s.holdGit();
+      final NetworkOperation<Object?> first = s.sync.remoteChanges('origin');
+      await s.gitRuns();
+      final answered = <String>[];
+      final NetworkOperation<Object?> second = s.sync.remoteChanges('upstream');
+      final calls = <Future<void>>[
+        expectLater(first.result.whenComplete(() => answered.add('first')), _refuses('jj.cancelled')),
+        expectLater(second.result.whenComplete(() => answered.add('second')), _refuses('jj.cancelled')),
+      ];
+      await second.cancel();
+      await s.wait();
+      expect(answered, isEmpty, reason: 'the first check still runs');
+      await first.cancel();
+      await Future.wait(calls);
+      expect(answered, <String>['first', 'second']);
+    },
+    for (final (String what, AsyncValueSetter<RemoteSync> call) in <(String, AsyncValueSetter<RemoteSync>)>[
+      ('a track', (sync) => sync.track(<String>['main@origin'])),
+      ('a rename', (sync) => sync.rename('fresh', 'renamed')),
+    ])
+      '$what sent while a dry run is out answers after it': (s) async {
+        s.holdHandle();
+        final answered = <String>[];
+        final calls = <Future<void>>[
+          s.sync.push(const PushRequest(dryRun: true)).result.then((_) => answered.add('dry run')),
+          call(s.sync).then((_) => answered.add('call')),
+        ];
+        await pumpEventQueue();
+        s.release();
+        await Future.wait(calls);
+        expect(answered, <String>['dry run', 'call']);
+      },
+    'the config is read while a push runs; the bookmarks and the tags wait for it': (s) async {
+      await s.holdGit();
       final answered = <String>[];
       final NetworkOperation<GitPushResult> push = s.sync.push(const PushRequest(mode: PushMode.all));
       final calls = <Future<void>>[
         push.result.then((_) => answered.add('push')),
-        s.sync.fetchRemotes().then((_) => answered.add('read')),
+        s.sync.bookmarks().then((_) => answered.add('bookmarks')),
+        s.sync.tags().then((_) => answered.add('tags')),
       ];
+      await s.gitRuns();
+      await s.sync.pushConfig().timeout(const Duration(seconds: 10));
+      expect(answered, isEmpty, reason: 'the push still runs');
       await push.cancel();
-      await s.wait();
-      expect(answered, isEmpty, reason: 'the check still runs');
-      final Future<void> checked = expectLater(check.result, _refuses('jj.cancelled'));
-      await check.cancel();
-      await Future.wait(<Future<void>>[checked, ...calls]);
-      expect(answered, <String>['push', 'read']);
+      await Future.wait(calls);
+      expect(answered, <String>['push', 'bookmarks', 'tags']);
     },
     for (final (String what, AsyncValueSetter<RemoteSync> call) in <(String, AsyncValueSetter<RemoteSync>)>[
       ('a dry run', (sync) => sync.push(const PushRequest(dryRun: true)).result),
       ('a track', (sync) => sync.track(<String>['main@origin'])),
     ])
-      'the reads of the remotes sent after $what answer after it': (s) async {
+      'the reads sent after $what answer after it': (s) async {
         s.holdHandle();
         final answered = <String>[];
         final calls = <Future<void>>[
@@ -243,11 +313,13 @@ void main() {
           s.sync.fetchRemotes().then((_) => answered.add('fetch')),
           s.sync.pushRemotes().then((_) => answered.add('push')),
           s.sync.remoteNames().then((_) => answered.add('names')),
+          s.sync.bookmarks().then((_) => answered.add('bookmarks')),
+          s.sync.tags().then((_) => answered.add('tags')),
         ];
         await pumpEventQueue();
         s.release();
         await Future.wait(calls);
-        expect(answered, <String>['call', 'fetch', 'push', 'names']);
+        expect(answered, <String>['call', 'fetch', 'push', 'names', 'bookmarks', 'tags']);
       },
   };
 
@@ -259,9 +331,9 @@ void main() {
       fake.pushAnswer = ralph(fake);
       subject = (
         sync: fake,
-        holdGit: () async => fake
-          ..pushGate = Completer<void>()
-          ..fetchGate = Completer<void>()
+        holdGit: ({checksOnly = false}) async => fake
+          ..pushGate = checksOnly ? null : Completer<void>()
+          ..fetchGate = checksOnly ? null : Completer<void>()
           ..changesGate = Completer<void>(),
         gitRuns: pumpEventQueue,
         breakOrigin: () => fake.changesErrors['origin'] = gitRefusal("fatal: '/srv/origin.git' does not exist\n"),
@@ -299,11 +371,13 @@ void main() {
       final marker = File('${temp.path}/git-started');
       subject = (
         sync: sync,
-        holdGit: () async {
+        holdGit: ({checksOnly = false}) async {
           final String realGit = (Process.runSync('/bin/sh', <String>['-c', 'command -v git']).stdout as String).trim();
           final wrapper = File('${temp.path}/slow-git')
             ..writeAsStringSync(
-              "#!/bin/sh\ntouch '${marker.path}'\n'$realGit' \"\$@\"; s=\$?; sleep 30; exit \$s\n",
+              '#!/bin/sh\n'
+              "${checksOnly ? "case \"\$*\" in *ls-remote*) ;; *) exec '$realGit' \"\$@\" ;; esac\n" : ''}"
+              "touch '${marker.path}'\n'$realGit' \"\$@\"; s=\$?; sleep 30; exit \$s\n",
             );
           Process.runSync('chmod', <String>['755', wrapper.path]);
           await worker.configSet(

@@ -20,7 +20,7 @@ import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
-import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind;
+import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind, pushWindowSpec;
 import 'package:zanshin/src/features/window/leave_operation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
@@ -31,11 +31,11 @@ import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused and of a
 /// push that skipped 42 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
-/// preselection with a skipped ref and a tag, two remotes, the change row with its inline Allow, a push that failed in
-/// part, a plan refused with jj's hints or with a diagram of jj's, a push that runs (Stop), and one the user stopped
-/// with its note; and the leave sheet asking about a push, about a push and a fetch, waiting, and after a failed push,
-/// and closing Projects or quitting during a clone or a creation, with a push too, waiting for them and after they
-/// failed.
+/// preselection with a skipped ref and a tag, the window before its dry runs answer, two remotes, the change row with
+/// its inline Allow, a push that failed in part, a plan refused with jj's hints or with a diagram of jj's, a push that
+/// runs (Stop), and one the user stopped with its note; and the leave sheet asking about a push, about a push and a
+/// fetch, waiting, and after a failed push, and closing Projects or quitting during a clone or a creation, with a push
+/// too, waiting for them and after they failed.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -188,6 +188,7 @@ class _LeaveDemo extends StatelessWidget {
 
 enum _Sheet {
   preselection('Preselection'),
+  early('Before the dry runs answer'),
   remotes('Two remotes'),
   change('Change allowed'),
   done('Done in part'),
@@ -248,6 +249,38 @@ GitPushResult gitSwitcherPlan(PushRequest request, {required bool tracked}) {
   });
 }
 
+/// The demo commits: where `main` and `wip` are on the remotes and `feature/ZAN-412` is on origin, the one they move to,
+/// and `wip`'s without a description.
+const _Commit _oldCommit = (
+  change: 'qpvuntsmwlqtpsluzzsnyyzlmlwvmlnu',
+  commit: '4c1d0e2a9b770000000000000000000000000000',
+);
+const _Commit _asideCommit = (
+  change: 'mtwzsoklrrvnzzzzzzzzzzzzzzzzzzzz',
+  commit: '1a2b3c4d5e6f0000000000000000000000000000',
+);
+const _Commit _newCommit = (
+  change: 'ksxypqwmzzzzzzzzzzzzzzzzzzzzzzzz',
+  commit: '9e8f7a6b5c4d0000000000000000000000000000',
+);
+const _Commit _undescribedCommit = (
+  change: 'rlvkpnrzqnoozzzzzzzzzzzzzzzzzzzz',
+  commit: '3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e',
+);
+
+typedef _Commit = ({String change, String commit});
+
+/// The bookmark [name] on the commit [at]: the local one, or the tracked one on [remote].
+Bookmark _bookmark(String name, _Commit at, {String? remote}) => Bookmark(
+  name: name,
+  target: at.change,
+  targetCommitId: at.commit,
+  targetPrefixLen: 2,
+  kind: remote == null ? const LocalBookmark() : RemoteBookmark(remote, tracked: true),
+  conflicted: false,
+  synced: false,
+);
+
 PushRef _ref(
   String name, {
   PushRefKind kind = PushRefKind.bookmark,
@@ -260,10 +293,8 @@ PushRef _ref(
   PushUntracked? untracked,
   PushRefStatus status = PushRefStatus.notReached,
   String? statusReason,
-  String? before,
-  String? after,
-  String? beforeChangeId,
-  String? afterChangeId,
+  _Commit? before,
+  _Commit? after,
 }) => PushRef(
   untracked: untracked,
   kind: kind,
@@ -271,12 +302,12 @@ PushRef _ref(
   path: path,
   action: action,
   actionKind: actionKind,
-  before: before,
-  after: after,
-  beforeChangeId: beforeChangeId,
-  beforeChangePrefixLen: beforeChangeId == null ? 0 : 2,
-  afterChangeId: afterChangeId,
-  afterChangePrefixLen: afterChangeId == null ? 0 : 2,
+  before: before?.commit,
+  after: after?.commit,
+  beforeChangeId: before?.change,
+  beforeChangePrefixLen: before == null ? 0 : 2,
+  afterChangeId: after?.change,
+  afterChangePrefixLen: after == null ? 0 : 2,
   refusal: refusal,
   explicitRefusal: explicitRefusal,
   rejection: rejection,
@@ -297,10 +328,8 @@ PushRef _main({
   refusal: refusal,
   explicitRefusal: refusal,
   untracked: untracked,
-  before: '4c1d0e2a9b77${'0' * 28}',
-  after: '9e8f7a6b5c4d${'0' * 28}',
-  beforeChangeId: 'qpvuntsmwlqtpsluzzsnyyzlmlwvmlnu', // l10n-ignore: demo data
-  afterChangeId: 'ksxypqwmzzzzzzzzzzzzzzzzzzzzzzzz', // l10n-ignore: demo data
+  before: _oldCommit,
+  after: _newCommit,
 );
 
 /// jj's rejection of [commit]: of the bookmark [skipped] that a push leaves out, else of the whole push.
@@ -314,16 +343,18 @@ PushCommitRejection _noDescription(String commit, {bool workingCopy = false, Str
       : "Won't push bookmark $skipped: commit ${commit.substring(0, 12)} has no description", // l10n-ignore: jj's text
 );
 
-/// `fresh`'s change id (Story 11.22: the row names it before the commit id).
-const _freshChange = 'ovvzwvxvqnqnzzzzzzzzzzzzzzzzzzzz'; // l10n-ignore: demo data
+/// `fresh`'s commit (the row names its change id before the commit id).
+const _Commit _freshCommit = (
+  change: 'ovvzwvxvqnqnzzzzzzzzzzzzzzzzzzzz',
+  commit: '2d0dbb65bad80000000000000000000000000000',
+);
 
 /// `fresh`, new on origin: the bare push skips it ([skipped]), `--all` and `--bookmark` push it.
 PushRef _fresh({required bool skipped}) => _ref(
   'fresh',
   action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
   actionKind: PushActionKind.add,
-  after: '2d0dbb65bad8${'0' * 28}',
-  afterChangeId: _freshChange,
+  after: _freshCommit,
   path: skipped ? PushPath.skip : PushPath.push,
   refusal: skipped
       ? const PushRefusal(
@@ -448,12 +479,16 @@ class _DemoSync implements RemoteSync {
     this.untracked = false,
     this.stops = false,
     this.skips = false,
+    this.holdsDryRuns = false,
   });
 
   final List<String> names;
 
   /// A push skips 42 bookmarks for two reasons ([_pushedSkipping]).
   final bool skips;
+
+  /// No dry run answers, as on a slow machine.
+  final bool holdsDryRuns;
 
   /// A real push runs until it is stopped.
   final bool stops;
@@ -496,6 +531,30 @@ class _DemoSync implements RemoteSync {
 
   @override
   Future<List<String>> remoteNames() async => _read(names);
+
+  /// The bookmarks [_plan] pushes or skips, in the order jj lists them.
+  @override
+  Future<List<Bookmark>> bookmarks() async => <Bookmark>[
+    _bookmark('feature/ZAN-412', _newCommit),
+    _bookmark('feature/ZAN-412', _asideCommit, remote: 'origin'),
+    _bookmark('main', _newCommit),
+    for (final String remote in names) _bookmark('main', _oldCommit, remote: remote),
+    _bookmark('wip', _undescribedCommit),
+    for (final String remote in names) _bookmark('wip', _oldCommit, remote: remote),
+  ];
+
+  @override
+  Future<List<Tag>> tags() async => <Tag>[
+    Tag(
+      name: 'v1.5.0',
+      target: _newCommit.change,
+      targetCommitId: _newCommit.commit,
+      targetPrefixLen: 2,
+      kind: const LocalTag(),
+      conflicted: false,
+      synced: false,
+    ),
+  ];
 
   @override
   Future<PushConfig> pushConfig() async => PushConfig(
@@ -547,6 +606,9 @@ class _DemoSync implements RemoteSync {
   @override
   NetworkOperation<GitPushResult> push(PushRequest request) {
     final List<String> remotes = request.remotes ?? const <String>['origin'];
+    if (holdsDryRuns && request.dryRun) {
+      return _untilStopped();
+    }
     if (refusal case final ZanshinFfiException error) {
       return _refused(error);
     }
@@ -673,7 +735,10 @@ class _DemoSync implements RemoteSync {
           _ref(
             'wip',
             path: PushPath.skip,
-            rejection: _noDescription('3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e'),
+            action: 'move forward from 4c1d0e2a9b77 to 3f2e1d0c9b8a', // l10n-ignore: demo data
+            before: _oldCommit,
+            after: _undescribedCommit,
+            rejection: _noDescription(_undescribedCommit.commit),
           ),
           _ref(
             'feature/ZAN-412',
@@ -681,12 +746,15 @@ class _DemoSync implements RemoteSync {
                 ? 'add to 9e8f7a6b5c4d' // l10n-ignore: demo data
                 : 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
             actionKind: remote == 'upstream' ? PushActionKind.add : PushActionKind.sideways,
+            before: remote == 'upstream' ? null : _asideCommit,
+            after: _newCommit,
           ),
           _ref(
             'v1.5.0',
             kind: PushRefKind.tag,
             action: 'add to 9e8f7a6b5c4d', // l10n-ignore: demo data
             actionKind: PushActionKind.add,
+            after: _newCommit,
           ),
         ],
       },
@@ -969,7 +1037,7 @@ GraphLayout _emptyLayout() => RecordedGraphLayout(
   changeIdPrefixLengths: Int32List(0),
 );
 
-/// One Push state over [_DemoSync]: the Push window's content (Story 11.31), 560 wide at its natural height.
+/// One Push state over [_DemoSync]: the Push window's content at the size the window first opens with.
 class _SheetHost extends StatelessWidget {
   const _SheetHost({required this.viewModelFactory, super.key});
 
@@ -979,8 +1047,8 @@ class _SheetHost extends StatelessWidget {
   Widget build(BuildContext context) => viewModelFactory(
     init: (model) => model.start(),
     builder: (context, model, _) => Center(
-      child: SizedBox(
-        width: PushSheet.width,
+      child: SizedBox.fromSize(
+        size: pushWindowSpec.size,
         child: PushSheet(model: model.pushSheet),
       ),
     ),
@@ -1007,6 +1075,7 @@ class _SheetModel extends ChangeNotifier {
           },
           signSkips: sheet == _Sheet.signSkips,
           untracked: sheet == _Sheet.untracked,
+          holdsDryRuns: sheet == _Sheet.early,
         ),
       );
 
@@ -1033,7 +1102,12 @@ class _SheetModel extends ChangeNotifier {
   Future<void> _play() async {
     await pushSheet.load();
     switch (sheet) {
-      case _Sheet.preselection || _Sheet.gitSwitcher || _Sheet.refused || _Sheet.diagram || _Sheet.signSkips:
+      case _Sheet.preselection ||
+          _Sheet.early ||
+          _Sheet.gitSwitcher ||
+          _Sheet.refused ||
+          _Sheet.diagram ||
+          _Sheet.signSkips:
         break;
       case _Sheet.untracked:
         // `side` ticked: the footer shows its track line above the push.
@@ -1064,7 +1138,7 @@ class _SheetModel extends ChangeNotifier {
   Future<void> _checked() async {
     final ready = Completer<void>();
     void check() {
-      if (pushSheet.canPush && !ready.isCompleted) {
+      if (!pushSheet.checking && !ready.isCompleted) {
         ready.complete();
       }
     }

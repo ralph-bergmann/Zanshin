@@ -640,19 +640,15 @@ const revsetConfigsWindowSpec = DialogWindowSpec(
   level: WindowLevel.floatingWhileActive,
 );
 
-/// The Push window (DS readme.md, Feedback Study 4c): not modal, sized to its content at 560 wide and at
-/// most 740 high, resizable (and zoomable) like Settings, opening centred over the project window, floating above
-/// the project window while Zanshin is active like jj log Configurations, and it does not keep the app alive. No
-/// minimum at creation (see [DialogWindowSpec.size]); the content sets [pushWindowMinimum] after its first frame and
-/// keeps its height following the list until the user resizes it.
+/// The Push window (DS readme.md, Feedback Study 4c): not modal, 560 × 640, resizable down to 560 × 360, its size
+/// remembered (it opens centred over the project window), floating above the project window while Zanshin is active like
+/// jj log Configurations, and it does not keep the app alive. Its content never sizes it: the engine blocks the app for
+/// up to 1 s while a window grows, right when the user waits for the bookmarks.
 const pushWindowSpec = DialogWindowSpec(
-  constraints: BoxConstraints(maxWidth: 560, maxHeight: 740),
-  frame: WindowFrameMode.position,
+  size: Size(560, 640),
+  constraints: BoxConstraints(minWidth: 560, minHeight: 360),
   level: WindowLevel.floatingWhileActive,
 );
-
-/// The Push window's smallest content size (Story 11.31), set after its first frame.
-const pushWindowMinimum = Size(560, 360);
 
 /// What [AppWindows] asks its [AppWindowFactory] for: the window [key] titled [title], with [dialog]'s spec or, for a
 /// project window, of [size] within [constraints]; its lifecycle runs through [delegate], at [zoom]; a dialog opens

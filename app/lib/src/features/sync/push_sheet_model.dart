@@ -8,6 +8,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
 import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
+import 'push_early_rows.dart';
 import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
@@ -18,26 +19,33 @@ typedef SyncRun = Future<T> Function<T>(AsyncValueGetter<T> run);
 /// The project's fetch: `jj git fetch` with the default remotes, or with [remotes] when given.
 typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 
-/// The Push sheet's state (Story 11.8 item 7; DS components/push/PushDialog.prompt.md): exactly the parameters of
-/// `jj git push`, from 9.20's dry-run plans — nothing is derived app-side and nothing pushes before [push].
+/// The Push sheet's state (DS components/push/PushDialog.prompt.md): exactly the parameters of `jj git push`, from its
+/// dry runs' plans. Nothing pushes before [push].
 ///
 /// - **Remotes:** chips for every remote; the default ones ([RemoteSync.pushRemotes]) need no flag, any other choice
 ///   names each chosen remote with `--remote`.
+/// - **Early rows** ([earlyRows]) are a preview; the dry runs' rows count. Until the first dry runs answer, the sheet
+///   lists the refs that differ from a chosen remote, read from the bookmarks and the tags. They carry no choice, no
+///   kind of move and no refusal, and the dry runs' rows replace them.
 /// - **Rows** are the union of the dry runs bare, `--tracked`, `--all` and `--deleted` for the chosen remotes, keyed by
-///   kind and name, in plan order. The mode's plan is its selection: a row it pushes is ticked, one it skips shows
-///   "skipped" with jj's reason and hint and never changes the command — unless the skip is a commit check the user
-///   allowed, which the flag then sends. A hand toggle switches to the custom mode with the ticked set; a row is
-///   tickable by hand only while naming it is not refused on any chosen remote ([PushRef.explicitRefusal]) and every
-///   reason jj refuses its commit for is allowed. A new remote ref is no refusal: `--bookmark` / `--tag` tracks it.
+///   kind and name: bookmarks before tags, each in the order `jj bookmark list` and `jj tag list` print them. The mode's
+///   plan is its selection: a row it pushes is ticked, one it skips shows "skipped" with jj's reason and hint and never
+///   changes the command — unless the skip is a commit check the user allowed, which the flag then sends. A hand toggle
+///   switches to the custom mode with the ticked set; a row is tickable by hand only while naming it is not refused on
+///   any chosen remote ([PushRef.explicitRefusal]) and every reason jj refuses its commit for is allowed. A new remote
+///   ref is no refusal: `--bookmark` / `--tag` tracks it.
 /// - **Untracked same-name refs** ([PushRef.untracked]): one that is equal or behind the local ref ticks, and [push]
 ///   tracks it first ([tracks], one `jj bookmark track` / `jj tag track` per remote); one the remote is ahead of, or
 ///   that diverged, cannot be ticked ([blockedOf]) and offers its actions.
 /// - **Change row:** the selection, else @: `--change <rev>`, or `--named <name>=<rev>` once the generated name is
 ///   edited; ticking it switches to the custom mode. It is checked like a named ref, by its own dry run.
 /// - **Allow chips** set a flag for every commit; it is written while a sent ref or the ticked change needs it.
-/// - **Check:** every command is dry-run as it stands ("Checked with --dry-run"); its failure disables Push.
+/// - **Check:** every command is dry-run as it stands ("Checked with --dry-run"); its failure disables Push. Push does
+///   not wait for it, as `jj git push` on the console needs no dry run first.
 /// - **Push** runs the command; a full success closes the sheet and reports through `onPushed`, a partial one stays as
 ///   [PushSheetPhase.done] until [done]. A refusal before the network keeps the sheet ready with jj's text.
+/// - **Early push:** one pressed while a dry run is out. When jj refuses it or it sends nothing, the sheet plans again,
+///   as it has not yet shown what that push would do.
 /// - **Stop:** [cancel] while the push runs stops it. Once it ended cancelled, the sheet is ready, plans again (signing
 ///   or tracking before the stop may have written an operation) and keeps [stopped], the remotes it reached, until the
 ///   next push; [fetchStopped] fetches from them. A push that ends without the cancel was stopped too late and ends as
@@ -47,15 +55,13 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 class PushSheetModel extends ChangeNotifier {
   /// The sheet over [_sync]; [change] is the change row's target (none without one), `syncing` runs the push with the
   /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes, `fetch` is the project's
-  /// fetch the Fetch fix-it and [fetchStopped] run, `onDryRun` gets each dry run's future as it is sent, `onPush` each
-  /// push's.
+  /// fetch the Fetch fix-it and [fetchStopped] run, `onPush` gets the remotes of each push as it is sent.
   PushSheetModel({
     required this._sync,
     required this.onPushed,
     required this._fetch,
     this.change,
     this._syncing,
-    this._onDryRun,
     this._onPush,
   });
 
@@ -64,8 +70,7 @@ class PushSheetModel extends ChangeNotifier {
   final RemoteSync _sync;
   final SyncRun? _syncing;
   final ProjectFetch _fetch;
-  final ValueChanged<Future<GitPushResult>>? _onDryRun;
-  final ValueChanged<Future<GitPushResult>>? _onPush;
+  final ValueChanged<List<String>>? _onPush;
 
   /// The push in flight, which [cancelRunning] cancels. The dry runs are not here: a dry run has no cancel checkpoint
   /// and answers its plan anyway.
@@ -85,13 +90,25 @@ class PushSheetModel extends ChangeNotifier {
   var _chosen = const <String>[];
   var _config = const PushConfig();
   var _rows = const <PushRowKey>[];
+  var _early = const <PushEarlyRow>[];
+
+  /// The local refs in the order of jj's lists; empty while they are not read or jj refused them.
+  var _order = const <PushRowKey>[];
+
+  /// The remotes the applied plans are for; null before the first, and only then the early rows show.
+  List<String>? _planned;
   ZanshinFfiException? _planError;
   GitPushResult? _changePlan;
   ZanshinFfiException? _changeError;
   PushMode _mode = PushMode.bare;
   var _changeOn = false;
   String? _name;
-  PushSheetPhase _phase = PushSheetPhase.loading;
+
+  /// Whether the remotes are being read or the plans are out.
+  var _loading = true;
+
+  /// Whether the push runs. Apart from [_loading], as plans can answer while the push runs.
+  var _pushing = false;
   double? _progress;
   GitPushResult? _result;
   ZanshinFfiException? _pushError;
@@ -133,17 +150,36 @@ class PushSheetModel extends ChangeNotifier {
   /// The chosen remotes.
   List<String> get chosen => _chosen;
 
-  /// `revsets.git-sign-on-push` and `revsets.git-push`.
+  /// `revsets.git-sign-on-push`, `revsets.git-push` and `git.push`.
   PushConfig get config => _config;
 
-  /// Where the sheet is.
-  PushSheetPhase get phase => _phase;
+  /// Where the sheet is. A running push wins over plans that are still out.
+  PushSheetPhase get phase {
+    if (_pushing) {
+      return PushSheetPhase.pushing;
+    }
+    if (_result != null) {
+      return PushSheetPhase.done;
+    }
+    return _loading ? PushSheetPhase.loading : PushSheetPhase.ready;
+  }
 
   /// The mode.
   PushMode get mode => _mode;
 
-  /// The rows, in plan order.
+  /// The dry runs' rows, bookmarks before tags, each in the order of jj's list.
   List<PushRowKey> get rows => _rows;
+
+  /// The preview of [rows] until the first dry runs answer; empty afterwards, and when jj refused to list the bookmarks
+  /// or the tags.
+  List<PushEarlyRow> get earlyRows => _planned == null ? _early : const <PushEarlyRow>[];
+
+  /// The rows a finished push reports, each pushed ref once, in the order of [rows].
+  List<PushRowKey> get resultRows => _inOrder(<PushRowKey>{
+    for (final PushRemote remote in _result?.remotes ?? const <PushRemote>[])
+      for (final PushRef ref in remote.refs)
+        if (ref.path == PushPath.push) (kind: ref.kind, name: ref.name),
+  });
 
   /// Why the plans could not be read.
   ZanshinFfiException? get planError => _planError;
@@ -214,11 +250,13 @@ class PushSheetModel extends ChangeNotifier {
         if (sent(key)) ..._tracksOf(key),
   ];
 
-  /// Whether nothing would be sent.
-  bool get empty => _chosen.isEmpty || (!_rows.any(sent) && !_changeOn);
+  /// Whether nothing would be sent. What a bulk mode sends is known only once the plans for the chosen remotes are in;
+  /// until then it does not count as empty.
+  bool get empty =>
+      _chosen.isEmpty || !_changeOn && !_rows.any(sent) && (_mode == PushMode.custom || listEquals(_planned, _chosen));
 
-  /// Whether the current command's dry run is still out.
-  bool get checking => _phase == PushSheetPhase.ready && !empty && _checked != _dryRun;
+  /// Whether the current command is not checked yet: a plan or its dry run is still out, or its push runs without one.
+  bool get checking => _loading || _result == null && !empty && _checked != _dryRun;
 
   /// The current command's dry-run failure, jj's text; null when it passed or still runs.
   String? get checkError => _checked == _dryRun ? _checkError : null;
@@ -241,8 +279,10 @@ class PushSheetModel extends ChangeNotifier {
   /// `revsets.git-sign-on-push` does not read.
   PushSignPlan? get signPlan => _currentCheck?.signPlan;
 
-  /// Whether Push may run: ready, something to send, the command's dry run passed, and no fetch runs beside it.
-  bool get canPush => !_busy && !_fetching && !empty && _checked == _dryRun && _checkError == null;
+  /// Whether Push may run: the remotes are read, something may be sent, the command's dry run has reported no refusal,
+  /// and no push, fix-it or fetch runs. A dry run that is still out holds nothing.
+  bool get canPush =>
+      _reading == null && !_pushing && _result == null && _fixing == null && !_fetching && !empty && checkError == null;
 
   /// Whether the project window's fetch runs: Push waits for it, as the push would race the fetch.
   bool get fetching => _fetching;
@@ -256,7 +296,7 @@ class PushSheetModel extends ChangeNotifier {
   /// Whether the sheet takes a choice: ready, and no fix-it runs.
   bool get ready => !_busy;
 
-  bool get _busy => _phase != PushSheetPhase.ready || _fixing != null;
+  bool get _busy => phase != PushSheetPhase.ready || _fixing != null;
 
   /// The allowed commit checks a sent row or the ticked change needs: the flags [request] writes.
   Set<PushAllow> get _neededAllows => <PushAllow>{
@@ -301,15 +341,16 @@ class PushSheetModel extends ChangeNotifier {
     final Object read = _reading = Object();
     // A re-plan in flight plans for the remotes read before: it must not make the sheet ready while this reads.
     _planSerial++;
-    _phase = PushSheetPhase.loading;
+    _loading = true;
     _notify();
     final List<String> names;
     final List<String> defaults;
     final PushConfig config;
     try {
       names = await _sync.remoteNames();
-      defaults = await _sync.pushRemotes();
+      // Before the defaults: an early push compares `git.push`, so a change between the two reads must look like one.
       config = await _sync.pushConfig();
+      defaults = await _sync.pushRemotes();
     } on ZanshinFfiException catch (error) {
       _log.warning('reading the push remotes failed: ${error.code}');
       if (!_endsRead(read)) {
@@ -321,13 +362,13 @@ class PushSheetModel extends ChangeNotifier {
         return;
       }
       _planError = error;
-      _phase = PushSheetPhase.ready;
+      _loading = false;
       _notify();
       return;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
       if (_endsRead(read)) {
-        _phase = PushSheetPhase.ready;
+        _loading = false;
         _notify();
       }
       return;
@@ -344,9 +385,9 @@ class PushSheetModel extends ChangeNotifier {
   /// Reads the remotes again ([load]) after they changed elsewhere, also during a re-plan or a fix-it; while the push
   /// runs, once it ended and left the sheet ready. Nothing while the sheet leaves.
   Future<void> reloadRemotes() async {
-    if (_phase == PushSheetPhase.pushing) {
+    if (_pushing) {
       _reloadDue = true;
-    } else if (_phase != PushSheetPhase.done && !_closing) {
+    } else if (_result == null && !_closing) {
       await load();
     }
   }
@@ -416,8 +457,9 @@ class PushSheetModel extends ChangeNotifier {
   Map<String, PushUntracked> untrackedOf(PushRowKey key) => <String, PushUntracked>{
     for (final PushMode mode in _modes)
       for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[])
-        for (final PushRef ref in remote.refs)
-          if (ref.kind == key.kind && ref.name == key.name) remote.name: ?ref.untracked,
+        // The plans can still hold a remote that is no longer chosen: Push does not wait for the new ones.
+        if (_chosen.contains(remote.name))
+          for (final PushRef ref in _refsIn(_plans[mode], key, remote: remote.name)) remote.name: ?ref.untracked,
   };
 
   /// The first chosen remote whose untracked same-name ref of [key] is ahead of the local one or diverged from it:
@@ -543,14 +585,16 @@ class PushSheetModel extends ChangeNotifier {
   /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
   /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
   /// ready with [pushError] — tracking that ran stays. A command without `--remote` runs only while jj's default push
-  /// remotes are the ones the sheet shows; else nothing runs and the sheet [load]s.
+  /// remotes are the ones the sheet shows; else nothing runs and the sheet [load]s. An early push that is refused or
+  /// sends nothing plans again, and `onPushed` does not hear of it unless the project was left.
   Future<void> push() async {
     if (!canPush) {
       return;
     }
     final PushRequest run = request.asPush;
     final List<PushTrack> tracks = this.tracks;
-    _phase = PushSheetPhase.pushing;
+    final bool early = checking;
+    _pushing = true;
     _cancelled = false;
     _stopping = false;
     _stopped = null;
@@ -561,9 +605,10 @@ class PushSheetModel extends ChangeNotifier {
     StreamSubscription<ProgressEvent>? progress;
     var tracked = 0;
     try {
-      final bool elsewhere = await _goesElsewhere(run);
+      final bool elsewhere = await _goesElsewhere(run, early: early);
       _throwIfCancelled();
       if (elsewhere) {
+        _pushing = false;
         await load();
         return;
       }
@@ -585,20 +630,21 @@ class PushSheetModel extends ChangeNotifier {
         // The sheet's own cancel before the push started: nothing was sent.
         await _stoppedAt(const <String>[]);
       } else {
-        await _pushFailed(error, stack, tracked: tracked > 0);
+        await _pushFailed(error, stack, replan: early || tracked > 0);
       }
       return;
     } finally {
       unawaited(progress?.cancel());
     }
-    await _pushEnded(result);
+    await _pushEnded(result, early: early);
   }
 
   /// Gets a push that failed ready to run again (the leave sheet's Retry): leaves [PushSheetPhase.done] or the
-  /// refusal, plans again and waits for the command's dry run. True when [push] can run then; false when nothing
-  /// failed, the sheet leaves, or Push cannot run (the sheet shows why). It pushes nothing itself.
+  /// refusal, plans again and waits for the command's dry run. True when [push] can run then with a checked command;
+  /// false when nothing failed, the sheet leaves, Push cannot run (the sheet shows why), or another choice replaced the
+  /// command meanwhile. It pushes nothing itself.
   Future<bool> replanFailed() async {
-    if ((_phase != PushSheetPhase.done && _pushError == null) || _closing) {
+    if ((phase != PushSheetPhase.done && _pushError == null) || _closing) {
       return false;
     }
     // A push that jj recorded in part reports as Done would, before the new plan replaces it.
@@ -609,25 +655,25 @@ class PushSheetModel extends ChangeNotifier {
     _pushError = null;
     await _replan();
     await _checkRun;
-    return canPush;
+    return canPush && !checking;
   }
 
   /// Done: closes the sheet after a partial push and reports it.
   void done() {
     final GitPushResult? result = _result;
-    if (_phase == PushSheetPhase.done && result != null) {
+    if (phase == PushSheetPhase.done && result != null) {
       _finish(result);
     }
   }
 
   /// Cancel and Esc: while the push runs, stops it; after a partial push, [done]; else closes the sheet.
   void cancel() {
-    if (_phase == PushSheetPhase.pushing) {
+    if (phase == PushSheetPhase.pushing) {
       _stopping = true;
       cancelRunning();
       return;
     }
-    if (_phase == PushSheetPhase.done) {
+    if (phase == PushSheetPhase.done) {
       done();
       return;
     }
@@ -669,9 +715,15 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   /// Whether jj would push [run] to other remotes than the sheet shows: without `--remote` it reads `git.push`, which
-  /// can change outside the app, and nothing reports that.
-  Future<bool> _goesElsewhere(PushRequest run) async =>
-      run.remotes == null && !listEquals(_defaults, await _sync.pushRemotes());
+  /// can change outside the app, and nothing reports that. Reading the default remotes waits behind the dry runs that
+  /// are out, so an [early] push compares the config's `git.push` instead.
+  // shortcut: an early push misses a default that moved without `git.push` (a remote added or removed by a running jj
+  // command); read the remotes' names too once such a read needs no handle.
+  Future<bool> _goesElsewhere(PushRequest run, {required bool early}) async =>
+      run.remotes == null &&
+      (early
+          ? (await _sync.pushConfig()).gitPush != _config.gitPush
+          : !listEquals(_defaults, await _sync.pushRemotes()));
 
   /// Ends [read]'s reading; false when a newer [load] reads or the sheet is gone: [read] then changes nothing.
   bool _endsRead(Object read) {
@@ -688,6 +740,7 @@ class PushSheetModel extends ChangeNotifier {
     _remoteNames = names;
     _defaults = defaults;
     if (changed) {
+      _early = const <PushEarlyRow>[];
       // A default no remote carries (the implicit `origin`, say) stays: the plan passes no `--remote` and shows jj's
       // refusal, as the CLI's bare `jj git push` would.
       _chosen = _defaults.isEmpty || _defaults.any((name) => !_remoteNames.contains(name))
@@ -699,8 +752,9 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
-  /// Leaves the pushing state after [error], with the sheet ready; [tracked] says that tracking ran before it.
-  Future<void> _pushFailed(Object error, StackTrace stack, {required bool tracked}) async {
+  /// Leaves the pushing state after [error] with the sheet ready, and plans again when [replan] says that tracking ran
+  /// before it or that the push was an early one.
+  Future<void> _pushFailed(Object error, StackTrace stack, {required bool replan}) async {
     // Not only jj's refusals: any failure must leave the pushing state. A closed handle leaves it with no error: the
     // project closed.
     final closed = error is RepoHandleClosedError;
@@ -708,17 +762,24 @@ class PushSheetModel extends ChangeNotifier {
       _logPushFailure(error, stack);
       _pushError = error is ZanshinFfiException ? error : ZanshinFfiException('ffi.unknown', '$error');
     }
-    _phase = PushSheetPhase.ready;
+    _pushing = false;
     _notify();
     // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
-    if ((tracked || _reloadDue) && !_disposed && !closed) {
+    if ((replan || _reloadDue) && !_disposed && !closed) {
       await (_reloadDue ? load() : _replan());
     }
   }
 
   /// Ends with [result]: a full success (or any result once the project was left) finishes the sheet, the user's stop
-  /// leaves it ready, a partial push shows [PushSheetPhase.done].
-  Future<void> _pushEnded(GitPushResult result) async {
+  /// leaves it ready, a partial push shows [PushSheetPhase.done]. An [early] push that sent nothing leaves it ready too:
+  /// the user has not seen yet that there is nothing to push.
+  Future<void> _pushEnded(GitPushResult result, {required bool early}) async {
+    if (early && !_disposed && result.nothingChanged && result.failure == null) {
+      _pushing = false;
+      _notify();
+      await (_reloadDue ? load() : _replan());
+      return;
+    }
     // Once the project was left nobody presses Done: the result still joins its messages.
     if (result.failure == null || _disposed) {
       _finish(result);
@@ -729,7 +790,7 @@ class PushSheetModel extends ChangeNotifier {
       return;
     }
     _result = result;
-    _phase = PushSheetPhase.done;
+    _pushing = false;
     _notify();
   }
 
@@ -744,26 +805,18 @@ class PushSheetModel extends ChangeNotifier {
   /// [reached]; plans again, as signing or tracking before the stop may have written an operation.
   Future<void> _stoppedAt(List<String> reached) async {
     _stopped = reached;
-    _phase = PushSheetPhase.ready;
+    _pushing = false;
     _notify();
     await (_reloadDue ? load() : _replan());
   }
 
-  /// Starts [request], kept in [_running] until it ends, and hands its future to `onPush`.
+  /// Starts [request], kept in [_running] until it ends, and tells `onPush` its remotes.
   NetworkOperation<GitPushResult> _push(PushRequest request) {
     final NetworkOperation<GitPushResult> operation = _sync.push(request);
     _running.add(operation);
-    final Future<GitPushResult> result = operation.result;
-    result.whenComplete(() => _running.remove(operation)).ignore();
-    _onPush?.call(result);
+    operation.result.whenComplete(() => _running.remove(operation)).ignore();
+    _onPush?.call(_chosen);
     return operation;
-  }
-
-  /// Sends the dry run [request] and hands its future to `onDryRun`.
-  Future<GitPushResult> _sendDryRun(PushRequest request) {
-    final Future<GitPushResult> answer = _sync.push(request).result;
-    _onDryRun?.call(answer);
-    return answer;
   }
 
   /// [key]'s tracking: each remote whose untracked same-name ref is equal to or behind the local ref.
@@ -786,11 +839,14 @@ class PushSheetModel extends ChangeNotifier {
   /// anybody read it. [readError] is why jj refused that [load]'s read, shown unless jj refuses the plans too.
   Future<void> _replan({bool keepFixError = false, ZanshinFfiException? readError}) async {
     final int serial = ++_planSerial;
-    _phase = PushSheetPhase.loading;
+    _loading = true;
     if (!keepFixError) {
       _fixError = null;
     }
     _notify();
+    // All sent together: the lists first, as the early rows must not wait for a dry run, and no early push comes between
+    // two of the dry runs.
+    final Future<void> listed = _readRefs(serial);
     ({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error}) modes = (
       plans: <PushMode, GitPushResult>{},
       error: null,
@@ -798,18 +854,50 @@ class PushSheetModel extends ChangeNotifier {
     ({GitPushResult? plan, ZanshinFfiException? error}) changed = (plan: null, error: null);
     // No chosen remote but the defaults: jj resolves them and refuses when none exists.
     if (_chosen.isNotEmpty || _remotesArg == null) {
-      modes = await _planModes();
-      if (!_disposed) {
-        changed = await _planChange();
-      }
+      final Future<({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error})> planning = _planModes();
+      final Future<({GitPushResult? plan, ZanshinFfiException? error})> change = _planChange();
+      modes = await planning;
+      changed = await change;
     }
+    await listed;
     if (serial != _planSerial || _disposed) {
       return;
     }
     _applyPlans(modes.plans, planError: modes.error ?? readError, changePlan: changed.plan, changeError: changed.error);
     _checked = null;
-    _phase = PushSheetPhase.ready;
+    _loading = false;
     _changed();
+  }
+
+  /// Reads the bookmarks and the tags for the plan [serial]: the order of the rows, and the early rows while no plan
+  /// came yet. When jj refuses one of the lists there are no early rows and the rows keep the plans' order.
+  Future<void> _readRefs(int serial) async {
+    final (List<Bookmark>? bookmarks, List<Tag>? tags) = await (
+      _listed(_sync.bookmarks()),
+      _listed(_sync.tags()),
+    ).wait;
+    if (serial != _planSerial || _disposed) {
+      return;
+    }
+    final bool refused = bookmarks == null || tags == null;
+    _order = refused ? const <PushRowKey>[] : pushRowOrder(bookmarks: bookmarks, tags: tags);
+    if (_planned == null) {
+      _early = refused ? const <PushEarlyRow>[] : pushEarlyRows(bookmarks: bookmarks, tags: tags, remotes: _chosen);
+      _notify();
+    }
+  }
+
+  /// The refs of [list]; null when jj refused it.
+  Future<List<T>?> _listed<T>(Future<List<T>> list) async {
+    try {
+      return await list;
+    } on ZanshinFfiException catch (error) {
+      _log.warning('listing the refs to push failed: ${error.code}');
+      return null;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return null;
+    }
   }
 
   /// The dry runs of the four bulk modes for the chosen remotes, or why they could not be read.
@@ -818,7 +906,7 @@ class PushSheetModel extends ChangeNotifier {
     final base = PushRequest(remotes: _remotesArg, dryRun: true);
     try {
       final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
-        for (final PushMode mode in _modes) _sendDryRun(base.inMode(mode)),
+        for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
       ]);
       for (var i = 0; i < _modes.length; i++) {
         plans[_modes[i]] = results[i];
@@ -840,9 +928,9 @@ class PushSheetModel extends ChangeNotifier {
       return (plan: null, error: null);
     }
     try {
-      final GitPushResult plan = await _sendDryRun(
-        PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
-      );
+      final GitPushResult plan = await _sync
+          .push(PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true))
+          .result;
       return (plan: plan, error: null);
     } on ZanshinFfiException catch (error) {
       return (plan: null, error: error);
@@ -866,15 +954,22 @@ class PushSheetModel extends ChangeNotifier {
     _planError = planError;
     _changePlan = changePlan;
     _changeError = changeError;
-    final seen = <PushRowKey>{};
-    _rows = <PushRowKey>[
+    _planned = _chosen;
+    _rows = _inOrder(<PushRowKey>{
       for (final PushMode mode in _modes)
         for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[])
-          for (final PushRef ref in remote.refs)
-            if (seen.add((kind: ref.kind, name: ref.name))) (kind: ref.kind, name: ref.name),
-    ];
-    _custom.removeWhere((key) => !seen.contains(key));
+          for (final PushRef ref in remote.refs) (kind: ref.kind, name: ref.name),
+    });
+    _custom.removeWhere((key) => !_rows.contains(key));
   }
+
+  /// [keys] as the window lists them: bookmarks before tags, each in the order of jj's list, and then those the list
+  /// does not have, in their own order.
+  List<PushRowKey> _inOrder(Set<PushRowKey> keys) => <PushRowKey>[
+    for (final PushRefKind kind in PushRefKind.values)
+      for (final PushRowKey key in <PushRowKey>{..._order.where(keys.contains), ...keys})
+        if (key.kind == kind) key,
+  ];
 
   Iterable<PushRef> _refsIn(GitPushResult? plan, PushRowKey key, {String? remote}) sync* {
     for (final PushRemote r in plan?.remotes ?? const <PushRemote>[]) {
@@ -923,7 +1018,7 @@ class PushSheetModel extends ChangeNotifier {
   /// Runs [key]'s fix-it, then re-plans. A re-plan in flight does not refuse it: the fix-it's own re-plan supersedes
   /// that one. Refused while the push runs, after it, and while another fix-it runs.
   Future<void> _fix(PushRowKey key, AsyncCallback run) async {
-    if (_phase == PushSheetPhase.pushing || _phase == PushSheetPhase.done || _fixing != null) {
+    if (_pushing || _result != null || _fixing != null) {
       return;
     }
     _fixing = key;
@@ -958,7 +1053,7 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   void _recheck() {
-    if (_phase != PushSheetPhase.ready || empty) {
+    if (phase != PushSheetPhase.ready || empty) {
       return;
     }
     // Also for a command already checked: a check still out is then of another one and must not replace its result.
@@ -971,7 +1066,7 @@ class PushSheetModel extends ChangeNotifier {
       GitPushResult? result;
       String? error;
       try {
-        result = await _sendDryRun(dry);
+        result = await _sync.push(dry).result;
         final PushFailure? failure = result.failure;
         if (failure != null) {
           error = <String>[failure.message, ?failure.hint].join('\n');
@@ -1069,7 +1164,7 @@ PushTrack _track(PushRowKey key, String remote) {
 
 /// Where the Push sheet is.
 enum PushSheetPhase {
-  /// The plans load.
+  /// The remotes are being read, or the plans are out: nothing can be chosen, but Push can run once the remotes are in.
   loading,
 
   /// The user chooses.

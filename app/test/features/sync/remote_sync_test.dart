@@ -177,7 +177,7 @@ void main() {
     final model = PushSheetModel(sync: sync, onPushed: results.add, fetch: ({remotes}) async {});
     addTearDown(model.dispose);
     Future<void> checked() async {
-      while (!model.canPush) {
+      while (model.checking) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
     }
@@ -216,7 +216,7 @@ void main() {
     addTearDown(model.dispose);
     await model.load();
     model.setMode(PushMode.all);
-    while (!model.canPush) {
+    while (model.checking) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     expect(<String>[...model.chosen, model.command], <String>['r1', 'r2', 'jj git push --all']);
@@ -465,5 +465,17 @@ void main() {
     final PushConfig configAfter = await sync.pushConfig();
     expect(configAfter.signOnPushRevset, '~signed() & mine()');
     expect(configAfter.signOnPush, isTrue);
+  });
+
+  test('pushConfig reads git.push as it is written, so that any change of it shows', () async {
+    final (String path, _, RemoteSync sync) = await repo(remotes: <String>['mirror', 'origin']);
+    Future<String?> written(String value) async {
+      await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.push', value, workspaceRoot: path);
+      return (await sync.pushConfig()).gitPush;
+    }
+
+    expect((await sync.pushConfig()).gitPush, isNull);
+    expect(await written('mirror'), '"mirror"');
+    expect(await written('["mirror", "origin"]'), '["mirror", "origin"]');
   });
 }

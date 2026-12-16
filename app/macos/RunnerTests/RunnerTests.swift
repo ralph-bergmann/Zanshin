@@ -624,6 +624,30 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  func testADialogThatWasPositionOnlyWhenItSavedItsSizeOpensAtThatSizeAsAFullOne() throws {
+    let projectKey = "xctest-once-position-project"
+    let key = "xctest-once-position"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let before = plainWindow()
+    XCTAssertNil(restore(messenger, before, key: key, chrome: "secondary", frame: "position", level: "floating"))
+    before.orderFront(nil)
+    before.setContentSize(NSSize(width: 640, height: 480))
+    before.close()
+    let dialog = plainWindow()
+
+    XCTAssertNil(restore(messenger, dialog, key: key, chrome: "secondary", frame: "full", level: "floating"))
+
+    XCTAssertEqual(dialog.contentRect(forFrameRect: dialog.frame).size, NSSize(width: 640, height: 480), "its size")
+    assertCentred(dialog, over: project, "centred over the project window")
+    withExtendedLifetime(store) {
+      dialog.close()
+      project.close()
+    }
+  }
+
   func testAFullDialogSavedLargerThanTheScreenOpensInsideItsVisibleFrame() throws {
     let projectKey = "xctest-story-11-33-large-project"
     let key = "xctest-story-11-33-large"
@@ -698,7 +722,7 @@ class RunnerTests: XCTestCase {
   ) throws {
     let keys = ["xctest-first-key-project", "xctest-first-key-owner", "xctest-first-key-dialog"]
     let kinds = [
-      ("Push", "secondary", "position", "floating"), ("Settings", "secondary", "position", "normal"),
+      ("Push", "secondary", "full", "floating"), ("Settings", "secondary", "position", "normal"),
       ("Projects", "secondary", "full", "normal"), ("Configurations", "secondary", "full", "floating"),
       ("confirmation", "alert", "position", "modal"),
     ]
@@ -764,7 +788,7 @@ class RunnerTests: XCTestCase {
   private func forEachContentSizedDialog(
     bottom: CGFloat, _ body: (_ name: String, _ dialog: NSWindow, _ visible: NSRect) -> Void
   ) throws {
-    let names = ["Push", "Settings", "confirmation"]
+    let names = ["Settings", "confirmation"]
     for screen in NSScreen.screens {
       let visible = screen.visibleFrame
       var ran: [String] = []
@@ -782,7 +806,7 @@ class RunnerTests: XCTestCase {
   func testADialogThatOpensAtItsMaximumSizeStillMovesUpWhenItGrows() throws {
     let visible = try primaryScreen().visibleFrame
     try forEachDialog { name, dialog, _, _ in
-      guard ["Push", "Settings"].contains(name) else { return }
+      guard name == "Settings" else { return }
       // AppKit calls a resizable window at its maximum size zoomed, though no user zoomed it.
       dialog.contentMaxSize = NSSize(width: 620, height: 740)
       dialog.setContentSize(NSSize(width: 620, height: 740))
@@ -961,7 +985,7 @@ class RunnerTests: XCTestCase {
     _ body: (_ name: String, _ dialog: NSWindow, _ owner: NSWindow, _ visible: NSRect) -> Void
   ) throws {
     let visible = try primaryScreen().visibleFrame
-    let names = ["Push", "Settings", "confirmation"]
+    let names = ["Settings", "confirmation"]
     var ran: [String] = []
     try forEachDialog { name, dialog, owner, messenger in
       guard names.contains(name) else { return }
@@ -1028,7 +1052,7 @@ class RunnerTests: XCTestCase {
       for low in NSScreen.screens where low.visibleFrame.height + 100 < high.visibleFrame.height {
         for edgeClicked in [false, true] {
           try forEachDialog { kind, dialog, project, messenger in
-            guard ["Push", "Settings"].contains(kind) else { return }
+            guard kind == "Settings" else { return }
             let name = "\(kind), \(high.localizedName) to \(low.localizedName), edge clicked: \(edgeClicked)"
             let (upper, lower) = (high.visibleFrame, low.visibleFrame)
             let asked = NSSize(width: 560, height: lower.height + 60)
@@ -1204,7 +1228,7 @@ class RunnerTests: XCTestCase {
       let store = WindowFrameStore(messenger: messenger)
       let project = try visibleProjectWindow(messenger, key: keys[0])
       let push = plainWindow()
-      XCTAssertNil(restore(messenger, push, key: keys[1], chrome: "secondary", frame: "position", level: "floating"))
+      XCTAssertNil(restore(messenger, push, key: keys[1], chrome: "secondary", frame: "full", level: "floating"))
       push.orderFront(nil)
       let confirm = modalWindow(messenger, key: keys[2], over: project)
       // The levels while Zanshin is active; the test host normally is not.

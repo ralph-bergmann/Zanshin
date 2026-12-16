@@ -418,13 +418,20 @@ function ZKApp() {
     setRepo({ ...next, ops: [{ cmd: "jj redo", when: "just now" }, ...repo.ops], opCount: repo.opCount + 1 });
     showToast({ text: ["Redid ", { mono: next.ops[0] ? next.ops[0].cmd : "the operation" }] });
   };
-  // Push… — the window shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind
+  // Push… — the window shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind, in the order of
+  // jj bookmark list. It opens with the early rows; its dry runs answer after 700 ms, so that both the empty places and the Skeleton show
   const pushRows = () => repo.changes.flatMap((c) => c.bookmarks.map((b) => {
     const kind = { ahead: "forward", local: "new", diverged: "sideways", behind: "backward", remote: "delete" }[b.state] || "none";
     return { name: b.name, tracked: b.state !== "local", kind, inDefault: kind === "forward", from: kind === "new" || !c.parents[0] ? null : cidOf(c.parents[0]), to: kind === "delete" ? null : window.zkCid(c),
       refused: !c.subject && kind !== "delete" ? "empty-description" : undefined, refusedAt: window.zkCid(c) };
-  }));
-  const openPush = () => { setKey("push"); setPush({ rows: pushRows(), remote: ["origin"], selected: null, bulk: null, change: { ...cidOf(repo.wc), generated: "push-" + repo.wc.slice(0, 8), refused: (repo.changes.find((c) => c.id === repo.wc) || {}).subject ? undefined : "empty-description" }, allow: {}, state: "ready", error: null }); };
+  })).sort((a, b) => (a.name < b.name ? -1 : 1));
+  const pushChecks = !!(push && push.preview);
+  React.useEffect(() => {
+    if (!pushChecks) return;
+    const t = setTimeout(() => setPush((p) => p && { ...p, preview: false }), 700);
+    return () => clearTimeout(t);
+  }, [pushChecks]);
+  const openPush = () => { setKey("push"); setPush({ preview: true, rows: pushRows(), remote: ["origin"], selected: null, bulk: null, change: { ...cidOf(repo.wc), generated: "push-" + repo.wc.slice(0, 8), refused: (repo.changes.find((c) => c.id === repo.wc) || {}).subject ? undefined : "empty-description" }, allow: {}, state: "ready", error: null }); };
   const runPush = (cmd) => {
     setPush((p) => ({ ...p, state: "pushing", progress: 0 }));
     let k = 0; const iv = setInterval(() => { k += 1; setPush((p) => p && { ...p, progress: Math.min(1, k / 8) }); if (k >= 8) { clearInterval(iv); finishPush(cmd); } }, 140);
@@ -617,8 +624,8 @@ function ZKApp() {
     {/* windows of their own, above the project window — the last one clicked is key */}
     <div className="zk-winlayer">
       {push && PushDialog && <div onMouseDown={() => setKey("push")} style={{ left: "calc(50% - 280px)", top: 40, zIndex: key === "push" ? 3 : 1 }}>
-        <Window title="Push" active={key === "push"} buttons={{ close: true, zoom: true }} onClose={() => closeWindow("push")} width={560} style={{ maxHeight: "calc(100vh - 64px)" }}>
-          <PushDialog remotes={["origin", "upstream"]} defaultRemotes={["origin"]} bookmarks={push.rows} remote={push.remote} onRemote={(r) => setPush({ ...push, remote: r })}
+        <Window title="Push" active={key === "push"} buttons={{ close: true, zoom: true }} onClose={() => closeWindow("push")} width={560} height={640} style={{ maxHeight: "calc(100vh - 64px)" }}>
+          <PushDialog remotes={["origin", "upstream"]} defaultRemotes={["origin"]} preview={push.preview} bookmarks={push.rows} remote={push.remote} onRemote={(r) => setPush({ ...push, remote: r })}
             selected={push.selected} onSelect={(s) => setPush((p) => ({ ...p, selected: s }))} bulk={push.bulk} onBulk={(b) => setPush((p) => ({ ...p, bulk: b }))}
             change={push.change} onChange={(c) => setPush({ ...push, change: c })} allow={push.allow} onAllow={(a) => setPush({ ...push, allow: a })}
             state={push.state} progress={push.progress} error={push.error} onFetch={() => setPush({ ...push, error: null })} onRetry={() => setPush({ ...push, error: null })}

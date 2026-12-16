@@ -2200,9 +2200,9 @@ configuration `jj.invalid_input`. A tag of a non-commit object reads "new" on ev
 → `NetworkOperation<WarnedList<RemoteRefChange>>`, on the worker's helper isolate like a fetch
 (progress operation `remote_changes`, no events). The worker reads the handle's workspace root
 first (`zanshin_workspace_root`; its refusal is the poll's answer) and holds only the handle's
-network calls and its close while the poll runs: a fetch, push, fix or another poll waits for it, as
-it waits for them, and the handle closes once the poll ended. A call that arrives after one that
-waits queues behind it, so arrival order holds.
+fetch, fix, next poll and close while the poll runs. Its reads, its mutations and its pushes (a dry
+run too) go on beside the poll, which takes no lock a push needs. The poll itself waits for a running
+fetch, push or fix. A call that arrives after one that waits queues behind it, so arrival order holds.
 
 ## `GitFetchResult` payload and `zanshin_git_fetch` (Story 9.30)
 

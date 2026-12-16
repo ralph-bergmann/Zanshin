@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zanshin/src/features/graph/active_graph.dart';
+import 'package:zanshin/src/features/graph/graph_preferences.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
 import 'package:zanshin/src/features/home/home_page.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';
@@ -10,15 +14,21 @@ import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_empty_island.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
+import 'package:zanshin/src/features/sync/push_sheet.dart';
 import 'package:zanshin/src/features/sync/push_window.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/zanshin_window_root.dart';
 import 'package:zanshin/src/links.dart';
+import 'package:zanshin_core/zanshin_core.dart' show PushRef;
+import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_shell/zanshin_shell.dart' show WindowDragArea;
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../helpers/fake_remote_sync.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/recording_shell.dart';
 import '../helpers/test_component.dart';
@@ -149,22 +159,67 @@ void main() {
     expect(content.openUrl, same(openInBrowser), reason: 'the Revset reference opens in the browser');
   });
 
-  testWidgets('the graph builds the Push window under its content-sized root over the graph and the windows', (
-    tester,
-  ) async {
+  testWidgets('the graph builds the Push window under its root over the graph and the windows', (tester) async {
     final windows = AppWindows(exitProcess: () async {});
     final TestComponent graph = await component(tester, windows: windows);
 
     final Widget root = graph.coordinator.buildPush();
 
     expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', pushWindowKey));
-    expect((root as ZanshinWindowRoot).sizeToContent, isTrue);
+    expect((root as ZanshinWindowRoot).sizeToContent, isNull, reason: 'the content never sizes the window');
     final Widget content = root.child;
     expect(content, isA<PushWindow>());
     expect((content as PushWindow).graph, same(graph.activeGraph));
     expect(content.windows, same(windows));
-    expect(content.settings, same(graph.settings));
     expect(content.windowKey, pushWindowKey);
+  });
+
+  testWidgets('the Push window fills its root at every size, Push has the focus and ↩ pushes', (tester) async {
+    tester.view
+      ..physicalSize = pushWindowSpec.size!
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    shell = RecordingShell();
+    ZanshinShellPlatform.instance = shell;
+    addTearDown(shell.close);
+    final TestComponent graph = await component(tester);
+    final sync = FakeRemoteSync()
+      ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+        'origin': <PushRef>[pushRef('main')],
+      });
+    final model = GraphViewModel();
+    final toasts = ShellToasts();
+    final preferences = GraphPreferences(graph.settings);
+    final syncModel = SyncModel(
+      sync: sync,
+      graph: model,
+      toasts: toasts,
+      pollSetting: () => RemotePollSetting.off,
+    );
+    addTearDown(() {
+      graph.activeGraph.value = null;
+      syncModel.dispose();
+      preferences.dispose();
+      toasts.dispose();
+      model.dispose();
+    });
+    await tester.pump();
+    syncModel.openPush();
+    graph.activeGraph.value = GraphMenuBinding(model: model, preferences: preferences, sync: syncModel);
+
+    await tester.pumpWidget(graph.coordinator.buildPush());
+    shell.theme.complete(_shell());
+    await tester.pumpAndSettle();
+
+    for (final size in <Size>[pushWindowSpec.size!, const Size(560, 360), const Size(900, 800)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(PushSheet)), Offset.zero & size);
+    }
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(sync.pushes, hasLength(1));
   });
 
   testWidgets('the graph builds Settings under its content-sized root over the session and the graph', (tester) async {

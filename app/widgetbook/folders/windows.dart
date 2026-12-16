@@ -912,8 +912,8 @@ class _OpenRevsetConfigsWindow extends StatelessWidget {
   );
 }
 
-/// Opens Story 11.31's Push window over the Push sheet's demo plans (sync.dart) in a real dialog window with the app's
-/// spec ([pushWindowSpec]: 560 wide, its height following the list, down to 560 × 360, floating while active).
+/// Opens the Push window over the Push sheet's demo plans (sync.dart) in a real dialog window with the app's spec
+/// ([pushWindowSpec]: 560 × 640 at first, its last size afterwards, down to 560 × 360, floating while active).
 class _OpenPushWindow extends StatelessWidget {
   const _OpenPushWindow();
 
@@ -949,12 +949,8 @@ class _DemoPushWindow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => viewModelFactory(
     init: (model) => model.start(),
-    builder: (context, model, _) {
-      final SettingsStore? store = model.store;
-      return store == null
-          ? const SizedBox(width: 560, height: 360)
-          : PushWindow(graph: model.graph, windows: windows, settings: store, windowKey: windowKey);
-    },
+    builder: (context, model, _) =>
+        model.ready ? PushWindow(graph: model.graph, windows: windows, windowKey: windowKey) : const SizedBox.shrink(),
   );
 }
 
@@ -964,10 +960,12 @@ class _DemoPushModel extends ChangeNotifier {
   final graph = ActiveGraph();
   final _model = GraphViewModel();
   final _toasts = ShellToasts();
-  SettingsStore? store;
   GraphPreferences? _preferences;
   SyncModel? _sync;
   var _disposed = false;
+
+  /// Whether the sheet is open.
+  bool get ready => graph.value != null;
 
   @override
   void dispose() {
@@ -1009,7 +1007,6 @@ class _DemoPushModel extends ChangeNotifier {
     }
     sync.openPush();
     graph.value = GraphMenuBinding(model: _model, preferences: preferences, sync: sync);
-    this.store = store;
     notifyListeners();
   }
 }

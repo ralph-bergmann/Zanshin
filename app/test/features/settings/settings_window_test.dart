@@ -5,12 +5,14 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 import 'dart:async';
+import 'dart:io' show sleep;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphBookmarkTrack;
 import 'package:zanshin/src/features/graph/project_files.dart' show DetectEditors;
@@ -355,6 +357,95 @@ void main() {
       await tester.pump(Duration.zero);
       window.setSize(Size.zero);
       expect(window.contentSize, settingsWindowMinimum);
+    });
+
+    testWidgets('a window that never became key follows its tab from its first frame on, with its minimum', (
+      tester,
+    ) async {
+      final bool windowingWasEnabled = isWindowingEnabled;
+      isWindowingEnabled = true;
+      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+      final rig = _Rig(tester);
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      rig.windows.attach(registry);
+      final WindowEntry entry = await rig.windows.create(
+        key: settingsWindowKey,
+        title: 'General',
+        builder: (_) => const SizedBox(),
+        dialog: settingsWindowSpec,
+      );
+      addTearDown(entry.controller.destroy);
+      final WindowEntry confirmation = await rig.windows.create(
+        key: 'confirm-1',
+        title: 'Confirm',
+        builder: (_) => const SizedBox(),
+        dialog: confirmWindowSpec,
+      );
+      addTearDown(confirmation.controller.destroy);
+      final window = entry.controller as DialogWindowController;
+      await rig.pump(project: false);
+      expect(window.isActivated, isFalse, reason: 'the confirmation took the key');
+
+      // The engine sizes the window to its first frame's content.
+      window.setSize(const Size(620, 279));
+      await tester.pump(Duration.zero);
+      await rig.settle();
+      expect(window.contentSize.width, 620);
+      expect(window.contentSize.height, inInclusiveRange(421, 740), reason: 'the minimum, then the height of the tab');
+    });
+
+    testWidgets('a size call that blocks for 500 ms or longer leaves one record: its time and the heights, no name', (
+      tester,
+    ) async {
+      final bool windowingWasEnabled = isWindowingEnabled;
+      isWindowingEnabled = true;
+      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+      final rig = _Rig(tester);
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      rig.windows.attach(registry);
+      final WindowEntry entry = await rig.windows.create(
+        key: settingsWindowKey,
+        title: 'General',
+        builder: (_) => const SizedBox(),
+        dialog: settingsWindowSpec,
+      );
+      addTearDown(entry.controller.destroy);
+      final window = entry.controller as DialogWindowController;
+      await rig.pump(project: false);
+      // The window's first size waits for an event-loop task of its own.
+      await tester.pump(Duration.zero);
+      await rig.settle();
+      final records = <LogRecord>[];
+      final StreamSubscription<LogRecord> logs = Logger.root.onRecord
+          .where((record) => record.loggerName == 'zanshin.window')
+          .listen(records.add);
+      addTearDown(logs.cancel);
+      Future<void> zoom(int percent) async {
+        await tester.runAsync(() => rig.store.update((s) => s.copyWith.appearance(zoom: percent)));
+        await rig.settle();
+      }
+
+      final double first = window.contentSize.height;
+      await zoom(110);
+      expect(window.contentSize.height, isNot(first));
+      expect(records, isEmpty, reason: 'a quick call');
+
+      // As the engine does while it waits for a frame of the new size.
+      final double before = window.contentSize.height;
+      var blocks = true;
+      window.addListener(() {
+        if (blocks && window.contentSize.height != before) {
+          blocks = false;
+          sleep(const Duration(milliseconds: 500));
+        }
+      });
+      await zoom(125);
+      final double after = window.contentSize.height;
+      final LogRecord record = records.single;
+      expect(record.level, Level.INFO);
+      expect(record.message, matches('^a size call blocked for \\d+ ms: ${before.round()} to ${after.round()} high\$'));
     });
 
     testWidgets('a settings row gains the density step: its minimum and half the step above and below', (tester) async {

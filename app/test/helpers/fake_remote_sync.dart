@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
@@ -12,12 +13,15 @@ typedef PushAnswer = GitPushResult Function(PushRequest request);
 /// What a cancelled call answers; `ran` says whether it ran or still waited for its turn.
 typedef _CancelAnswer<T> = T Function({required bool ran});
 
-/// [RemoteSync] for the sync tests (Story 11.8): scripted remotes, a log of every call (`fetch` and the remotes it
-/// names, `changes <remote>`,
-/// and each push's command, a dry run with ` --dry-run`; a cancel as `cancel <entry>`), gates that hold a fetch, a poll,
-/// a real push or a read of the remotes, and controllable progress. A cancel ends a held call as the worker does;
-/// [handleFree] says when the worker would run a read of the handle, and the reads of the remotes wait for it. Never a
-/// real jj call.
+/// A call or a read that waits for its turn: whether a running poll holds it back, and what starts it.
+typedef _Turn = ({bool waitsForPoll, VoidCallback start});
+
+/// [RemoteSync] for the sync tests: scripted remotes, bookmarks and tags, a log of every call (`fetch` and the remotes
+/// it names, `changes <remote>`, and each push's command, a dry run with ` --dry-run`; a cancel as `cancel <entry>`),
+/// gates that hold a fetch, a poll, a push, a dry run or a read of the remotes, and controllable progress. The calls run
+/// in the worker's order: a push, a dry run, a track and a rename go on beside a poll, a fetch and the next poll wait for
+/// every call. A cancel ends a held call as the worker does; [handleFree] says when the worker would run a read of the
+/// handle, and the reads of the remotes, the bookmarks and the tags wait for it. Never a real jj call.
 class FakeRemoteSync implements RemoteSync {
   /// A cancelled fetch or poll refuses, as the worker's does, whether it ran or waited for its turn.
   static Never _cancelled({required bool ran}) => throw const ZanshinFfiException('jj.cancelled', 'Cancelled');
@@ -34,6 +38,9 @@ class FakeRemoteSync implements RemoteSync {
   /// What a poll of a remote listed here waits for, in place of [changesGate].
   final changesGates = <String, Completer<void>>{};
 
+  /// The calls and reads held back, in the order they were sent: whatever is sent after one of them waits behind it.
+  final _waiting = Queue<_Turn>();
+
   /// The default fetch remotes.
   var fetchRemoteNames = <String>['origin'];
 
@@ -43,7 +50,19 @@ class FakeRemoteSync implements RemoteSync {
   /// Every remote.
   var names = <String>['origin'];
 
-  /// The config the sheet names.
+  /// The bookmarks in jj's order.
+  var bookmarkRows = const <Bookmark>[];
+
+  /// The tags in jj's order.
+  var tagRows = const <Tag>[];
+
+  /// While set, reading the bookmarks fails with it.
+  Object? bookmarksError;
+
+  /// While set, reading the tags fails with it.
+  Object? tagsError;
+
+  /// The config the sheet reads.
   var config = const PushConfig();
 
   /// While set, only reading [config] is refused with it.
@@ -94,19 +113,16 @@ class FakeRemoteSync implements RemoteSync {
 
   late ValueChanged<ProgressEvent> _emit;
 
-  /// The fetches, pushes, dry runs and tracks running; a poll is none of them.
+  /// The fetches, pushes, dry runs, tracks and renames running: they hold back every other call and read.
   var _holding = 0;
 
-  /// Completes when [_holding] drops to zero.
-  Completer<void>? _freed;
-
-  /// The end of the fetch, poll, push or dry run sent last, null once it ended: the worker runs them one at a time.
-  Future<void>? _lastCall;
+  /// The polls running: they hold back a fetch and the next poll only.
+  var _polling = 0;
 
   /// While set, a track fails with it.
   Object? trackError;
 
-  /// While set, a track waits for it and holds the handle ([handleFree]); tag tracks and renames answer at once.
+  /// While set, a track waits for it once its turn came; a tag track and a rename do not.
   Completer<void>? trackGate;
 
   /// While set, reading every remote fails with it.
@@ -121,9 +137,13 @@ class FakeRemoteSync implements RemoteSync {
       if (entry.startsWith('jj git push') && !entry.endsWith('--dry-run')) entry,
   ];
 
-  /// Completes once no fetch, push, dry run or track runs: the worker runs a read on the handle only then. A running
-  /// poll holds no read.
-  Future<void> get handleFree => _holding == 0 ? Future<void>.value() : (_freed ??= Completer<void>()).future;
+  /// Completes once no fetch, push, dry run, track or rename runs and nothing sent before waits: the worker runs a read
+  /// on the handle only then. A running poll alone holds no read.
+  Future<void> get handleFree {
+    final turn = Completer<void>();
+    _inTurn(turn.complete, waitsForPoll: false);
+    return turn.future;
+  }
 
   /// Reports [event] as the latest call's progress.
   void emitProgress(ProgressEvent event) => _emit(event);
@@ -163,6 +183,25 @@ class FakeRemoteSync implements RemoteSync {
     return names;
   }
 
+  @override
+  Future<List<Bookmark>> bookmarks() async {
+    await handleFree;
+    if (bookmarksError case final error?) {
+      throw error;
+    }
+    return bookmarkRows;
+  }
+
+  @override
+  Future<List<Tag>> tags() async {
+    await handleFree;
+    if (tagsError case final error?) {
+      throw error;
+    }
+    return tagRows;
+  }
+
+  /// Waits for no call: the config is read without the handle.
   @override
   Future<PushConfig> pushConfig() async {
     if (configError case final error?) {
@@ -212,34 +251,26 @@ class FakeRemoteSync implements RemoteSync {
   }
 
   @override
-  Future<void> track(List<String> symbols) async {
-    log.add('track ${symbols.join(' ')}');
-    if (trackGate case final Completer<void> gate) {
-      await _holdHandle(gate.future);
-    }
-    final Object? error = trackError;
-    if (error != null) {
+  Future<void> track(List<String> symbols) => _mutation('track ${symbols.join(' ')}', () async {
+    await trackGate?.future;
+    if (trackError case final error?) {
       throw error;
     }
-  }
+  });
 
   @override
-  Future<void> trackTags(List<String> symbols) async {
-    log.add('track tags ${symbols.join(' ')}');
-    final Object? error = trackError;
-    if (error != null) {
+  Future<void> trackTags(List<String> symbols) => _mutation('track tags ${symbols.join(' ')}', () async {
+    if (trackError case final error?) {
       throw error;
     }
-  }
+  });
 
   @override
-  Future<void> rename(String oldName, String newName) async {
-    log.add('rename $oldName $newName');
-    final ZanshinFfiException? error = renameError;
-    if (error != null) {
+  Future<void> rename(String oldName, String newName) => _mutation('rename $oldName $newName', () async {
+    if (renameError case final error?) {
       throw error;
     }
-  }
+  });
 
   @override
   NetworkOperation<GitPushResult> push(PushRequest request) {
@@ -257,6 +288,7 @@ class FakeRemoteSync implements RemoteSync {
       },
       // As the bridge: a dry run has no cancel checkpoint and answers its plan.
       request.dryRun ? null : ({required ran}) => _cancelledPush(request, ran: ran),
+      waitsForPoll: false,
     );
   }
 
@@ -307,23 +339,35 @@ class FakeRemoteSync implements RemoteSync {
   Future<T> _holdHandle<T>(Future<T> call) {
     _holding++;
     return call.whenComplete(() {
-      if (--_holding == 0) {
-        _freed?.complete();
-        _freed = null;
-      }
+      _holding--;
+      _drain();
     });
   }
 
-  /// Puts [call] behind the one sent last and gives that one's end, null when [call] runs at once.
-  Future<void>? _queue(Future<Object?> call) {
-    final Future<void>? turn = _lastCall;
-    late final Future<void> ended;
-    ended = _lastCall = call.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
-      if (identical(_lastCall, ended)) {
-        _lastCall = null;
-      }
-    });
-    return turn;
+  /// Logs [entry] as it is sent, then [run]s in its turn and holds the handle until it ends.
+  Future<void> _mutation(String entry, AsyncCallback run) {
+    log.add(entry);
+    final done = Completer<void>();
+    _inTurn(() => done.complete(_holdHandle(run())), waitsForPoll: false);
+    return done.future;
+  }
+
+  bool _held({required bool waitsForPoll}) => _holding > 0 || (waitsForPoll && _polling > 0);
+
+  /// Runs [start] now, or in its turn.
+  void _inTurn(VoidCallback start, {required bool waitsForPoll}) {
+    if (_waiting.isEmpty && !_held(waitsForPoll: waitsForPoll)) {
+      start();
+    } else {
+      _waiting.add((waitsForPoll: waitsForPoll, start: start));
+    }
+  }
+
+  /// Starts what waits, in order, up to the first that is still held back.
+  void _drain() {
+    while (_waiting.isNotEmpty && !_held(waitsForPoll: _waiting.first.waitsForPoll)) {
+      _waiting.removeFirst().start();
+    }
   }
 
   /// Ends [call] with [answer], unless a cancel ended it before.
@@ -340,33 +384,36 @@ class FakeRemoteSync implements RemoteSync {
     },
   );
 
-  /// A call logged as [entry] that [run] answers once the calls sent before it have ended. Its cancel logs
-  /// `cancel <entry>` and, while the call still runs, ends it as the worker does with [cancelled]'s answer (a throw for
-  /// a fetch or a poll), told that it `ran`; a call still waiting for its turn answers that at its turn, told that it did
-  /// not. Without [cancelled] the call runs on to its answer. After the call ended the cancel changes nothing else. A
-  /// call that [holdsHandle] keeps [handleFree] pending until it ends.
+  /// A call logged as [entry] that [run] answers in its turn. Its cancel logs `cancel <entry>` and, while the call still
+  /// runs, ends it as the worker does with [cancelled]'s answer (a throw for a fetch or a poll), told that it `ran`; a
+  /// call still waiting for its turn answers that at its turn, told that it did not. Without [cancelled] the call runs on
+  /// to its answer. After the call ended the cancel changes nothing else. A call that [holdsHandle] holds every other
+  /// one back while it runs; one that [waitsForPoll] waits for a running poll too.
   NetworkOperation<T> _operation<T>(
     String entry,
     AsyncValueGetter<T> run,
     _CancelAnswer<T>? cancelled, {
     bool holdsHandle = true,
+    bool waitsForPoll = true,
   }) {
     final controller = StreamController<ProgressEvent>();
     _emit = controller.add;
     final done = Completer<T>();
-    if (holdsHandle) {
-      _holdHandle(done.future).ignore();
-    }
-    final Future<void>? turn = _queue(done.future);
-    var waiting = turn != null;
+    var waiting = true;
     var cancelledWaiting = false;
-    Future<T> inTurn() async {
-      await turn;
+    _inTurn(() {
       waiting = false;
-      return cancelledWaiting ? cancelled!(ran: false) : await run();
-    }
-
-    unawaited(_answer(done, waiting ? inTurn() : run()));
+      if (holdsHandle) {
+        _holdHandle(done.future).ignore();
+      } else {
+        _polling++;
+        done.future.whenComplete(() {
+          _polling--;
+          _drain();
+        }).ignore();
+      }
+      unawaited(_answer(done, cancelledWaiting ? Future<T>.sync(() => cancelled!(ran: false)) : run()));
+    }, waitsForPoll: waitsForPoll);
     // Not awaited: a progress stream nobody listens to never finishes closing.
     final Future<T> result = done.future.whenComplete(() => unawaited(controller.close()));
     return NetworkOperation<T>(

@@ -31,6 +31,11 @@ void main() {
     );
   });
 
+  testWidgets('one whose caller waited itself is painted in its first frame', (tester) async {
+    await tester.pumpWidget(zsHost(const ZsSkeleton(width: 120, waits: false)));
+    expect(find.byType(ZsSkeleton), paints..something(rrectOf(color: c.skeleton, size: const Size(120, 10))));
+  });
+
   test('each sweep crosses the whole bar: the band starts and ends off it, so the loop does not jump', () {
     const size = Size(120, 10);
     final Matcher offTheLeft = lessThanOrEqualTo(0);

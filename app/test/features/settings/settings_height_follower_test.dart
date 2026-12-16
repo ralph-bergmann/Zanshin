@@ -261,6 +261,30 @@ void main() {
       expect((window.follower.following, window.follower.limited), (false, false));
     });
 
+    test('a limited window called again on the display it is on asks for no size', () {
+      var asked = 0;
+      late final SettingsHeightFollower follower;
+      follower = SettingsHeightFollower(
+        setSize: (size) {
+          asked++;
+          follower
+            ..windowSized(size)
+            ..windowSized(Size(size.width, 500));
+        },
+        setConstraints: (_) {},
+      );
+      addTearDown(follower.dispose);
+      follower
+        ..windowSized(const Size(620, 450))
+        ..contentHeight(700);
+      expect((follower.limited, asked), (true, 1));
+
+      follower
+        ..windowMove(DialogMove.started)
+        ..windowMove(DialogMove.stayed);
+      expect(asked, 1, reason: 'asking would move a window the user dragged down');
+    });
+
     test('a window the user resized keeps the lower height when it is called back to a higher display', () {
       final window = _LowWindow(limit: 1000)..open(const Size(620, 450));
       addTearDown(window.follower.dispose);

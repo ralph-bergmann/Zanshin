@@ -85,6 +85,26 @@ const components = async () => {
     is("Push: plain strings", ids(".zs-push"), ["*pl*kmnvxo", "*xy*zrmwpo", "*pl*kmnvxo", "*ov*knlmro"]);
     is("Push: the command names no id", Z.PushDialog.command({ bookmarks: rows, selected: ["exp"], allow: { emptyDescription: true }, change: { ...change, on: true } }), "jj git push --bookmark exp --change @ --allow-empty-description");
   });
+  await step("Push, before the dry runs answer", async () => {
+    const two = ["origin", "upstream"], same = { tracked: true, from: "plkmnvxo", to: "plkmnvxo", kind: "none" };
+    const bookmarks = [{ name: "docs", remotes: { origin: { tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "sideways", inDefault: true }, upstream: same } }, { name: "old", remotes: { origin: { tracked: true, from: "qrvtmkxl", to: null, kind: "delete" }, upstream: same } }, { name: "v1", type: "tag", remotes: { origin: { from: null, to: "plkmnvxo", kind: "new", refused: "conflicted" }, upstream: { from: null, to: "plkmnvxo", kind: "new" } } }];
+    let ran;
+    const props = { remotes: two, defaultRemotes: two, bookmarks, preview: true, change: { id: "ovknlmro", generated: "push-ovknlmro", refused: "empty-description" }, onPush: (cmd) => { ran = cmd; } };
+    const tops = () => $$(".zs-push-row, .zs-push-change").map((r) => { const b = r.getBoundingClientRect(); return [b.top, b.height]; });
+    const push = () => $$(".zs-push-btns button").find((b) => b.textContent === "Push");
+    draw(Z.PushDialog, props);
+    is("Push: early rows name the refs and their commits", $$(".zs-push-row").map((r) => r.textContent), ["docsoriginxyzrmwpo→plkmnvxoupstream", "oldoriginqrvtmkxlupstream", "v1tagorigin→plkmnvxoupstream→plkmnvxo"]);
+    is("Push: an early row claims nothing", $$(".zs-push-row .zs-check, .zs-push-row .zs-push-kind, .zs-push .is-refused, .zs-push-note").length, 0);
+    is("Push: its places are empty at first", $$(".zs-push .zs-skel").length, 0);
+    is("Push: nothing can be chosen yet", $$(".zs-push-to button, .zs-push-bk, .zs-push-change .zs-check, .zs-push-change-in").map((b) => b.disabled), Array(8).fill(true));
+    is("Push: the command, its check, Push on", [$(".zs-push-cmd").textContent, $(".zs-push-hint").textContent, push().disabled], ["jj git push", "Checking…", false]);
+    push().click(); is("Push: it runs the shown command", ran, "jj git push");
+    const before = tops(); await wait(1500);
+    is("Push: then a Skeleton in each place with a move", $$(".zs-push-row").map((r) => r.querySelectorAll(".zs-skel").length), [2, 2, 3]);
+    is("Push: no row moves", tops(), before);
+    draw(Z.PushDialog, { ...props, preview: false, checking: true });
+    is("Push: a changed command's check leaves Push on", [$(".zs-push-hint").textContent, push().disabled], ["Checking…", false]);
+  });
   await step("Card label", () => {
     const says = (name, p, want) => is("Card label: " + name, label(p), want);
     says("the id with /n", { id: "xsytzwlpkmno", prefix: 3, offset: 1, subject: "fix: a" }, "fix: a, xsytzwlp/1, divergent");
@@ -206,12 +226,18 @@ const kit = async () => {
   await step("drag ghost", () => ghost("drag ghost", DIV));
   await step("push", async () => {
     await openPush();
+    const names = () => $$(".zs-push-name").map((n) => n.textContent), early = names();
+    is("push: opens at 560 × 640", [$('.zs-win[aria-label="Push"]').offsetWidth, $('.zs-win[aria-label="Push"]').offsetHeight], [560, Math.min(640, innerHeight - 64)]);
+    is("push: the early rows have no checkbox", [early.length > 5, $$(".zs-push-row .zs-check").length], [true, 0]);
+    await wait(2000);
+    is("push: the dry run's rows, in the same order, by name", [names(), $$(".zs-push-row .zs-check").length], [[...early].sort(), early.length]);
     const row = $$(".zs-push-row").find((r) => r.textContent.includes("exp/riverpod-3"));
     is("push: a new bookmark's change", marks($(".zs-push-move .zs-cid", row)), want(DIV));
     const ids = $$(".zs-push .zs-cid");
     is("push: rows", ids.length > 5, true);
     is("push: a window of its own, the key one", [!!$('.zk-winlayer .zs-win[aria-label="Push"]:not(.is-inactive)'), !!$(".zs-scrim"), $(".zk-win").dataset.window], [true, false, "inactive"]);
-    is("push: no id is covered", ids.filter((x) => { const r = x.getBoundingClientRect(); return !x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map((x) => x.textContent), []);
+    // the list scrolls in a window of a fixed height
+    is("push: no id is covered", ids.filter((x) => { x.scrollIntoView({ block: "nearest", behavior: "instant" }); const r = x.getBoundingClientRect(); return !x.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }).map((x) => x.textContent), []);
     ids.forEach((x) => is("push " + idOf(x), marks(x), want(idOf(x))));
     pushButton("Cancel").click(); await wait(100);
     is("push: closed, the project window is key", [!!$(".zs-push"), $(".zk-win").dataset.window], [false, undefined]);

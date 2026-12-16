@@ -4,7 +4,9 @@
    Kinds: new (add green) and forward (quiet) · backwards, sideways, delete, refused, moved on <remote> (warn) · rejected (rem) · pushed (add).
    The scrim takes no clicks: a sheet closes with Esc, Cancel or Done only.
    Since sync #35 Push is a dialog window of its own (.is-window inside a Window): the window draws frame, title and shadow, the
-   content fills it; 560 wide at first, resizable to 560 × 360. */
+   content fills it and never sizes it: 560 × 640 at first, its last size afterwards, resizable to 560 × 360; the body scrolls.
+   Until the first dry runs answer, the rows are a preview (.is-preview): name and commits, and places (.zs-push-place) as large as
+   the checkbox and the kind, empty for 300 ms, then a Skeleton — so nothing moves when they fill. */
 .zs-push{display:flex;flex-direction:column;max-width:calc(100% - 48px);max-height:calc(100% - 48px);overflow:hidden;border-radius:var(--radius-dialog);background:var(--fl-sheen),var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:var(--shadow-dialog);color:var(--text);animation:zs-dialog-in var(--dur-dialog) var(--ease-glide)}
 .zs-push.is-window{flex:1;width:100%;max-width:none;max-height:none;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;animation:none}
 .zs-push.is-window .zs-push-title{display:none}
@@ -21,11 +23,12 @@
 .zs-push-bk:hover{background:var(--fl-hover);color:var(--text)}
 .zs-push-bk:active{background:var(--fl-on);color:var(--text)}
 .zs-push-bk.is-on{background:var(--fl-on);color:var(--text)}
+.zs-push-bk:disabled{opacity:var(--disabled-opacity);pointer-events:none}
 .zs-push-list{display:flex;flex-direction:column;gap:1px;padding:4px;border-radius:var(--radius-well);background:var(--fl-hover)}
 .zs-push-row{display:grid;grid-template-columns:15px minmax(0,1fr) auto minmax(92px,max-content);align-items:center;gap:12px;min-height:var(--control-lg);padding:4px 10px;border-radius:var(--radius-md);cursor:default;transition:background var(--dur-hover) var(--ease-state)}
 .zs-push-row:hover{background:var(--fl-hover)}
 .zs-push-row:active{background:var(--fl-on)}
-.zs-push-row.is-refused{background:none}
+.zs-push-row.is-refused,.zs-push-row.is-preview{background:none}
 .zs-push-row.is-refused .zs-push-name,.zs-push-row.is-refused .zs-push-move{opacity:var(--disabled-opacity)}
 .zs-push-what{display:flex;flex-direction:column;gap:1px;min-width:0}
 .zs-push-l1{display:flex;align-items:center;gap:7px;min-width:0}
@@ -38,7 +41,7 @@
 .zs-push-dest{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(92px,max-content);align-items:center;gap:10px;min-height:22px}
 .zs-push-remote{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--fs-sm) var(--font-mono);color:var(--text-dim)}
 .zs-push-row.is-multi{align-items:start;padding-top:7px;padding-bottom:7px}
-.zs-push-row.is-multi>.zs-check{margin-top:2px}
+.zs-push-row.is-multi>.zs-check,.zs-push-row.is-multi>.zs-push-place{margin-top:2px}
 .zs-push-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 var(--fs-control) var(--font-mono);color:var(--text)}
 .zs-push-sub{font-size:var(--fs-sm);line-height:1.4;color:var(--text-dim);text-wrap:pretty;overflow-wrap:anywhere}
 .zs-push-sub code{font:var(--fs-sm) var(--font-mono);color:var(--text-muted)}
@@ -59,6 +62,9 @@
 .zs-push-kind.is-none{color:var(--text-dim);background:none}
 .zs-push-kind.is-error{color:var(--rem);background:var(--rem-bg)}
 .zs-push-row>.zs-chip{justify-self:end}
+.zs-push-place{display:flex;align-items:center}
+.zs-push-place.is-check{width:15px;height:15px}
+.zs-push-place.is-kind{width:92px;height:20px}
 .zs-push-change{display:grid;grid-template-columns:15px minmax(0,1fr);gap:12px;align-items:start;padding:12px 14px;border-radius:var(--radius-well);background:var(--fl-hover)}
 .zs-push-change>.zs-check{margin-top:2px}
 .zs-push-change-t{display:flex;flex-direction:column;gap:7px;min-width:0}

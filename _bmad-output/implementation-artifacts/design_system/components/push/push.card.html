@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1800x2860" name="Push dialog — Night" subtitle="jj git push in a window of its own (sync #35): the default with tags, by hand, bulk, two remotes, tracking without a Track step (new · tracked first · behind · diverged), refusals with and without Allow (also on @), partial success, nothing to push, pushing, errors" -->
+<!-- @dsCard group="Components" viewport="1800x3550" name="Push dialog — Night" subtitle="jj git push in a window of its own (sync #35): just opened, with the early rows as a preview, the default with tags, by hand, bulk, two remotes, tracking without a Track step (new · tracked first · behind · diverged), refusals with and without Allow (also on @), partial success, nothing to push, pushing, errors" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -46,9 +46,10 @@
     tag: { name: "v1.5.0", type: "tag", remotes: { origin: { tracked: true, from: null, to: "plkmnvxo", kind: "new", inDefault: true }, upstream: { tracked: true, from: null, to: "plkmnvxo", kind: "new", inDefault: true } } },
   };
   const change = { id: "ovknlmro", generated: "push-ovknlmro" };
-  // Push is a window of its own since sync #35: 560 wide at first, resizable to 560 × 360, zoom
-  const P = (p) => (
-    <Window title="Push" buttons={{ close: true, zoom: true }} width={560}>
+  // Push is a window of its own since sync #35: 560 × 640 at first, its last size afterwards, resizable to 560 × 360, zoom. Its content never
+  // sizes it; most cells show the window just high enough for their state.
+  const P = (p, height) => (
+    <Window title="Push" buttons={{ close: true, zoom: true }} width={560} height={height}>
       <PushDialog remotes={["origin", "upstream"]} defaultRemotes={["origin"]} onPush={noop} onCancel={noop} onFix={noop} {...p}/>
     </Window>
   );
@@ -65,29 +66,33 @@
     const [c10, setC10] = React.useState({ ...change, on: true, refused: "empty-description" });
     return (
       <div className="grid">
+        <div className="cell"><span className="cap"><b>Just opened</b>, at its first size 560 × 640 · the dry runs are out: the early rows are a preview, the dry run’s rows count · for 300 ms the places of the checkbox and the kind are empty · Push runs jj git push at once</span>
+          {P({ bookmarks: [B.docs, B.swipe, B.review, B.tag], change, preview: true, skeletons: false }, 640)}</div>
+        <div className="cell"><span className="cap"><b>After 300 ms</b> · the Skeleton in every place at once, no row moves · two remotes: upstream already has docs/… · nothing can be chosen yet</span>
+          {P({ bookmarks: [M.docs, M.swipe, M.main, M.tag], defaultRemotes: ["origin", "upstream"], change, preview: true, skeletons: true }, 640)}</div>
         <div className="cell"><span className="cap"><b>Ready</b> · the preselection is what jj git push alone sends — tracked bookmarks and tracked tags; the new review/… is not ticked, and has no refusal · @ has no description: refused until allowed</span>
-          {P({ bookmarks: [B.swipe, B.docs, B.tag, B.review], change: c1, onChange: setC1, allow: a1, onAllow: setA1 })}</div>
+          {P({ bookmarks: [B.docs, B.swipe, B.review, B.tag], change: c1, onChange: setC1, allow: a1, onAllow: setA1 })}</div>
         <div className="cell"><span className="cap"><b>Hand-picked</b> · a change under its own name · a tag by hand (--tag) · warnings, one between two commits of a divergent change (/n) · a refusal with Allow</span>
-          {P({ bookmarks: [B.swipe, B.exp, B.spike, B.wip, B.tagRc, B.review], selected: s2, onSelect: setS2, change: c2, onChange: setC2, allow: a2, onAllow: setA2 })}</div>
+          {P({ bookmarks: [B.exp, B.swipe, B.spike, B.review, B.wip, B.tagRc], selected: s2, onSelect: setS2, change: c2, onChange: setC2, allow: a2, onAllow: setA2 })}</div>
         <div className="cell"><span className="cap"><b>Bulk</b> · Tracked → --tracked (tags included) · a remote other than the default · point at a chip: what it picks, then the command</span>
-          {P({ bookmarks: [B.swipe, B.docs, B.back, B.tag, B.review], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], bulk: "tracked", remote: ["upstream"] })}</div>
+          {P({ bookmarks: [B.docs, B.swipe, B.back, B.review, B.tag], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], bulk: "tracked", remote: ["upstream"] })}</div>
         <div className="cell"><span className="cap"><b>Tracking, no Track step</b> (sync #35) · <b>review/…</b> is new: ticked, --bookmark tracks it · <b>main</b>: origin has a main you don’t track, yours is ahead — ticked, the push tracks it first (two lines) · <b>docs</b>: origin’s is ahead, nothing to push · <b>fix</b>: both moved — each asks</span>
-          {P({ bookmarks: [B.swipe, B.review, T.main, T.docs, T.fix], selected: s7, onSelect: setS7 })}</div>
+          {P({ bookmarks: [T.docs, B.swipe, T.fix, T.main, B.review], selected: s7, onSelect: setS7 })}</div>
         <div className="cell"><span className="cap"><b>Two remotes</b> · git.push = ["origin", "upstream"] — both preselected, no flag · one line per remote · not sent where the default doesn’t send it</span>
-          {P({ bookmarks: [M.main, M.swipe, M.docs, M.tag], defaultRemotes: ["origin", "upstream"] })}</div>
+          {P({ bookmarks: [M.docs, M.swipe, M.main, M.tag], defaultRemotes: ["origin", "upstream"] })}</div>
         <div className="cell"><span className="cap"><b>Two remotes, by hand</b> · each ticked ref goes to both — feature/ZAN-412_swipe is new on upstream, and --bookmark tracks it there</span>
-          {P({ bookmarks: [M.main, M.swipe, M.docs, M.tag], defaultRemotes: ["origin", "upstream"], selected: ["main", "feature/ZAN-412_swipe", "tag:v1.5.0"] })}</div>
+          {P({ bookmarks: [M.docs, M.swipe, M.main, M.tag], defaultRemotes: ["origin", "upstream"], selected: ["main", "feature/ZAN-412_swipe", "tag:v1.5.0"] })}</div>
         <div className="cell"><span className="cap"><b>Refused</b> · two reasons, each with its Allow · no author · conflicted — no switch, jj’s hint instead</span>
-          {P({ bookmarks: [B.swipe, R.two, R.author, R.conflicted], allow: a5, onAllow: setA5 })}</div>
+          {P({ bookmarks: [B.swipe, R.author, R.conflicted, R.two], allow: a5, onAllow: setA5 })}</div>
         <div className="cell"><span className="cap"><b>Allowed</b> · the Allow chips stay and show on — the flag joins the command · a second tap takes it back: the refusal returns and the checkboxes it freed turn off</span>
           {P({ bookmarks: [B.swipe, B.wip], selected: s10, onSelect: setS10, change: c10, onChange: setC10, allow: a10, onAllow: setA10 })}</div>
         <div className="cell"><span className="cap"><b>Done — some pushed, some not</b> · the lease failed for one, the remote rejected one; the push is recorded</span>
-          {P({ bookmarks: [B.swipe, B.docs, B.back, B.tag], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], state: "done", onFetch: noop, onDone: noop,
+          {P({ bookmarks: [B.docs, B.swipe, B.back, B.tag], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], state: "done", onFetch: noop, onDone: noop,
             results: [{ ref: "feature/ZAN-412_swipe", remote: "origin", status: "pushed" }, { ref: "tag:v1.5.0", remote: "origin", status: "pushed" }, { ref: "docs/api-reference", remote: "origin", status: "lease" }, { ref: "release/1.5", remote: "origin", status: "rejected", message: "protected branch — force-push is not allowed" }] })}</div>
         <div className="cell"><span className="cap"><b>Nothing to push</b> · nothing ticked: “Tick a bookmark, or push @ as a new one.” — never jj’s “Nothing changed.”</span>
           {P({ bookmarks: [B.review], selected: [], change: { ...change, on: false } })}</div>
         <div className="cell"><span className="cap"><b>Pushing</b> · progress in the footer, Push busy · <b>Error</b> · credentials refused (network: the same note)</span>
-          {P({ bookmarks: [B.swipe, B.docs], state: "pushing", progress: .55 })}
+          {P({ bookmarks: [B.docs, B.swipe], state: "pushing", progress: .55 })}
           {P({ bookmarks: [B.swipe], error: { kind: "auth", remote: "origin" } })}</div>
       </div>
     );

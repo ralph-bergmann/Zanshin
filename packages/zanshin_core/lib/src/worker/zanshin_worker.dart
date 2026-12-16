@@ -1264,10 +1264,10 @@ class ZanshinWorker {
   /// Sends a [GitRemoteChangesCommand] via [send] and decodes the returned
   /// FlatBuffers `Envelope<RemoteChanges>` bytes. A [NetworkOperation] like
   /// [gitFetch]: it runs on a helper isolate, on a repository of its own, so
-  /// only the network calls and the close for [handleId] wait for it — reads
-  /// and mutations go on — and `cancel()` stops
-  /// its git (`jj.cancelled`). git sends no progress for it, so `progress`
-  /// stays empty.
+  /// only the next poll, a fetch, `fix` and the close for [handleId] wait for
+  /// it, with every command queued behind them — reads, mutations and pushes
+  /// (a dry run too) go on — and `cancel()` stops its git (`jj.cancelled`).
+  /// git sends no progress for it, so `progress` stays empty.
   NetworkOperation<WarnedList<repo_ffi_remotes.RemoteRefChange>> remoteChanges(int handleId, String remoteName) {
     final int commandId = _correlator.allocateId();
     return _networkOperation(
@@ -4638,7 +4638,7 @@ final class _WorkerDispatcher {
   /// Runs a network call of [commandId] that holds [handleId] on a helper
   /// isolate; [what] names the call in the failure warning. A call that
   /// [holdsHandle] holds every command for [handleId], one that does not only
-  /// its network calls and its close.
+  /// its fetch, fix, next poll and close.
   void _runOnHelper(int commandId, int handleId, String what, _NetworkCall helper, {bool holdsHandle = true}) {
     _scheduler.run(
       commandId: commandId,
@@ -4683,7 +4683,7 @@ final class _WorkerDispatcher {
       return;
     }
     // The poll opens a repository of its own at the root, so the session stays
-    // free for reads and mutations while it runs.
+    // free for reads, mutations and pushes while it runs.
     _runOnHelper(
       commandId,
       handleId,
@@ -5579,9 +5579,11 @@ bool _isNetwork(WorkerCommand command) =>
 /// included — waits in arrival order and runs after it, so the helper is the
 /// only isolate that touches H's raw session (AD-2: Rust adds no handle
 /// locking). A poll touches no session (it opens a repository of its own), so
-/// while one runs only H's network calls and its close wait (the handle closes
-/// once the poll ended); reads and mutations go on. Once a command for H
-/// waits, every later one for H queues behind it, so arrival order holds.
+/// while one runs only H's fetch, fix, next poll and close wait (the handle
+/// closes once the poll ended); reads, mutations and pushes — dry runs
+/// included — go on, so a push can hold H while a poll runs. Once a command
+/// for H waits, every later one for H queues behind it, so arrival order
+/// holds.
 /// Calls on other handles, handle-free commands and events do not wait.
 ///
 /// Each call carries a cancel token (`zanshin_network_token`, allocated when
@@ -5600,7 +5602,8 @@ final class _NetworkScheduler {
   /// Handles a fetch, push or fix holds: every command for them waits.
   final Set<int> _busy = {};
 
-  /// Handles a poll holds: only their network calls and their close wait.
+  /// Handles a poll holds: only their fetch, fix, next poll and close wait. A
+  /// push beside the poll puts its handle in [_busy] too.
   final Set<int> _polling = {};
   final Map<int, Queue<WorkerCommand>> _waiting = {};
   final Map<int, int> _tokens = {};
@@ -5610,8 +5613,8 @@ final class _NetworkScheduler {
   /// without starting.
   final Set<int> _cancelledWhileQueued = {};
 
-  /// How long each command queued during a poll has waited, by command id: the user did not start the poll, so a long
-  /// wait leaves a record.
+  /// How long a running poll has held each queued command back, by command id: the user did not start the poll, so a
+  /// long wait leaves a record. A command that waits only for a push beside the poll is not here.
   final Map<int, Stopwatch> _heldByPoll = {};
   var _inFlight = 0;
   var _shuttingDown = false;
@@ -5625,8 +5628,8 @@ final class _NetworkScheduler {
   void accept(WorkerCommand command) {
     if (command case HandleScopedCommand(:final int handleId)
         when _waits(command) || (_waiting[handleId]?.isNotEmpty ?? false)) {
-      _waiting.putIfAbsent(handleId, Queue.new).add(command);
-      if (_polling.contains(handleId)) {
+      final Queue<WorkerCommand> queue = _waiting.putIfAbsent(handleId, Queue.new)..add(command);
+      if (_polling.contains(handleId) && queue.any(_waitsForPoll)) {
         _heldByPoll[command.commandId] = Stopwatch()..start();
       }
     } else {
@@ -5635,8 +5638,8 @@ final class _NetworkScheduler {
   }
 
   /// Starts the network call of [commandId]: allocates its token, holds
-  /// [handleId] (if any) — all of it when [holdsHandle], else only its network
-  /// calls and its close — and runs [call] — which must hand the FFI call to a helper
+  /// [handleId] (if any) — all of it when [holdsHandle], else only what
+  /// [_waitsForPoll] — and runs [call] — which must hand the FFI call to a helper
   /// isolate — then hands its bytes to [reply], or its error to [fail], and
   /// releases the handle.
   void run({
@@ -5682,8 +5685,7 @@ final class _NetworkScheduler {
           _tokens.remove(commandId);
           _inFlight--;
           if (handleId != null) {
-            held.remove(handleId);
-            _drain(handleId);
+            _release(handleId, held);
           }
           if (_inFlight == 0) {
             final VoidCallback? idle = _whenIdle;
@@ -5723,13 +5725,31 @@ final class _NetworkScheduler {
   }
 
   /// Whether [command] must wait for a network call on its handle: every
-  /// command while a fetch, push or fix runs; a network call or a close while
-  /// a poll runs.
+  /// command while a fetch, push or fix runs; while a poll runs, those that
+  /// [_waitsForPoll].
   bool _waits(WorkerCommand command) => switch (command) {
     HandleScopedCommand(:final int handleId) =>
-      _busy.contains(handleId) || (_polling.contains(handleId) && (_isNetwork(command) || command is CloseRepoCommand)),
+      _busy.contains(handleId) || (_polling.contains(handleId) && _waitsForPoll(command)),
     _ => false,
   };
+
+  /// Whether a running poll on its handle holds [command] back: a close and every network call but a push. A push and
+  /// its dry run go on, as the user waits for them and the poll shares no session with them.
+  bool _waitsForPoll(WorkerCommand command) =>
+      command is CloseRepoCommand || (_isNetwork(command) && command is! GitPushCommand);
+
+  /// Frees [handleId] from the call that held it in [held], then runs what
+  /// waited for that.
+  void _release(int handleId, Set<int> held) {
+    held.remove(handleId);
+    if (identical(held, _polling)) {
+      // A push beside the poll can still hold these back: the poll's part of their wait ends here.
+      for (final WorkerCommand command in _waiting[handleId] ?? const <WorkerCommand>[]) {
+        _heldByPoll[command.commandId]?.stop();
+      }
+    }
+    _drain(handleId);
+  }
 
   /// Runs the queued commands for [handleId] in arrival order, up to the first
   /// that still waits.

@@ -4,11 +4,15 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
+import 'package:zanshin/src/features/sync/push_early_rows.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
+import '../../helpers/fake_bookmark_list.dart' show localRow, remoteRow;
+import '../../helpers/fake_graph_search_source.dart' show localTag;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/push_answers.dart';
 
@@ -52,7 +56,7 @@ void main() {
     expect(model.request.command, 'jj git push --allow-empty-description');
   });
 
-  test('a hand-pick makes "As jj git push" inactive and names the refs; a bulk flag waits for its dry run', () async {
+  test('a hand-pick makes "As jj git push" inactive and names the refs; a bulk flag names none', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     model.toggle(_main);
     expect(model.mode, PushMode.custom);
@@ -61,18 +65,13 @@ void main() {
     final String commandAfterRetick = model.request.command;
     expect(commandAfterRetick, 'jj git push --bookmark main --tag v1');
 
-    final gate = Completer<void>();
-    sync.pushAnswer = (request) {
-      unawaited(gate.future);
-      return _plans(request);
-    };
     model.setMode(PushMode.tracked);
     final String commandTracked = model.request.command;
     expect(commandTracked, 'jj git push --tracked');
-    expect(model.canPush, isFalse, reason: 'its dry run is still out');
+    expect((model.checking, model.canPush), (true, true), reason: 'its dry run is still out');
     await pumpEventQueue();
     expect(sync.log.last, 'jj git push --tracked --dry-run');
-    expect(model.canPush, isTrue);
+    expect((model.checking, model.canPush), (false, true));
   });
 
   test('two remotes: one line each; a new remote ref the bare plan leaves out is no skip', () async {
@@ -686,6 +685,27 @@ void main() {
       expect(pushed, hasLength(1));
     });
 
+    test('reports an early push that sends nothing: nobody sees the sheet that would say so', () async {
+      final sync = FakeRemoteSync()
+        ..dryRunGate = Completer<void>()
+        ..cancelTooLate = true
+        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{}, nothingChanged: !request.dryRun);
+      final pushed = <GitPushResult>[];
+      final model = PushSheetModel(sync: sync, onPushed: pushed.add, fetch: ({remotes}) async {});
+      final Future<void> load = model.load();
+      await pumpEventQueue();
+      final Completer<void> gate = sync.pushGate = Completer<void>();
+      final Future<void> push = model.push();
+      await _answer(sync);
+      await load;
+      expect(sync.pushes, hasLength(1));
+
+      model.dispose();
+      gate.complete();
+      await push;
+      expect(pushed.map((result) => result.nothingChanged), <bool>[true]);
+    });
+
     test('drops the dry runs still out and plans nothing more', () async {
       final sync = FakeRemoteSync()
         ..pushAnswer = _plans
@@ -699,7 +719,7 @@ void main() {
       final Future<void> load = model.load();
       await pumpEventQueue();
       final out = List<String>.of(sync.log);
-      expect(out, hasLength(4), reason: "the four modes' dry runs");
+      expect(out, hasLength(5), reason: "the four modes' dry runs and the change row's");
 
       model.dispose();
       // The sheet sends no cancel to a dry run (the bridge has no cancel checkpoint for one); the plans that arrive are
@@ -762,6 +782,19 @@ void main() {
       final (PushSheetModel model, _, _) = await _sheet(configure: (sync) => sync.namesError = RepoHandleClosedError());
       expect(model.phase, PushSheetPhase.ready);
       expect(model.planError, isNull);
+    });
+
+    test('at the bookmark and tag lists: ready with the rows in plan order, no plan error, no log record', () async {
+      final List<String> logged = _log();
+      final (PushSheetModel model, _, _) = await _sheet(
+        configure: (sync) => _refs(sync)
+          ..bookmarksError = RepoHandleClosedError()
+          ..tagsError = RepoHandleClosedError(),
+      );
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.planError, isNull);
+      expect(model.rows, <PushRowKey>[_main, _wip, _feature, _v1]);
+      expect(logged, isEmpty);
     });
 
     test('at the plans: ready, no plan error', () async {
@@ -931,6 +964,308 @@ void main() {
       expect(PushAllow.of(PushRejectReason.conflicts), PushAllow.conflicts);
       expect(PushAllow.of(PushRejectReason.noAuthor), isNull);
     });
+  });
+
+  group('before the first dry runs answer', () {
+    const PushRowKey zeta = (kind: PushRefKind.bookmark, name: 'zeta');
+
+    /// The sheet with its dry runs held out, over [_refs]; its load ends with them.
+    Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> opening({
+      ValueChanged<FakeRemoteSync>? configure,
+    }) => _sheet(
+      dryRunsOut: true,
+      configure: (sync) {
+        _refs(sync);
+        configure?.call(sync);
+      },
+    );
+
+    test("the refs that differ are listed in jj's order; the dry runs' rows replace them in that order", () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await opening();
+      expect(model.phase, PushSheetPhase.loading);
+      expect(model.earlyRows.map((row) => row.key), <PushRowKey>[zeta, _wip, _main, _v1]);
+      final PushEarlyLine line = model.earlyRows.first.lines['origin']!;
+      expect((line.from?.change.id, line.to?.change.id), ('old', 'new'));
+      expect(model.rows, isEmpty, reason: 'the early rows are a preview: they are no rows to choose from');
+
+      await _answer(sync);
+      expect(model.earlyRows, isEmpty);
+      expect(model.rows, <PushRowKey>[_wip, _main, _feature, _v1], reason: 'no zeta: the dry runs do not name it');
+      model
+        ..toggle(_main)
+        ..toggle(_main);
+      expect(model.command, 'jj git push --bookmark main --tag v1');
+    });
+
+    test("the change's dry run is sent with the modes', so an early push comes after all of them", () async {
+      final (_, FakeRemoteSync sync, _) = await opening();
+      expect(sync.log, <String>[
+        'jj git push --dry-run',
+        'jj git push --tracked --dry-run',
+        'jj git push --all --dry-run',
+        'jj git push --deleted --dry-run',
+        'jj git push --change @ --dry-run',
+      ]);
+    });
+
+    const refusal = ZanshinFfiException('jj.jj_lib_error', 'secret-name');
+    for (final (String list, ValueChanged<FakeRemoteSync> refuse) in <(String, ValueChanged<FakeRemoteSync>)>[
+      ('bookmark', (sync) => sync.bookmarksError = refusal),
+      ('tag', (sync) => sync.tagsError = refusal),
+    ]) {
+      test(
+        'a $list list jj refuses: no early rows; the rows are the bookmarks, then the tags, in plan order',
+        () async {
+          final List<String> logged = _log();
+          final (PushSheetModel model, FakeRemoteSync sync, _) = await opening(
+            configure: (sync) => refuse(
+              sync
+                ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+                  'origin': <PushRef>[pushRef('v1', kind: PushRefKind.tag), pushRef('main'), pushRef('wip')],
+                }),
+            ),
+          );
+          expect(model.earlyRows, isEmpty);
+          expect(logged.where((line) => line.contains('jj.jj_lib_error')), hasLength(1));
+          expect(logged, everyElement(isNot(contains('secret-name'))));
+
+          await _answer(sync);
+          expect(model.rows, <PushRowKey>[_main, _wip, _v1], reason: "jj's lists would have wip first");
+          expect(model.planError, isNull);
+        },
+      );
+    }
+
+    test("dry runs jj refuses leave no row, early or not, and jj's text", () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await opening(
+        configure: (sync) => sync.pushAnswer = (_) => throw const ZanshinFfiException('jj.invalid_input', 'no remote'),
+      );
+      expect(model.earlyRows, isNotEmpty);
+      await _answer(sync);
+      expect((model.earlyRows.length, model.rows.length, model.planError?.context), (0, 0, 'no remote'));
+      expect((model.empty, model.canPush), (true, false));
+    });
+
+    test('Push sends the shown command at once; the dry runs that answer while it runs stop nothing', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await opening();
+      expect((model.canPush, model.ready, model.empty), (true, false, false));
+      final String command = model.command;
+      sync.pushGate = Completer<void>();
+      final Future<void> push = model.push();
+      await pumpEventQueue();
+      expect(sync.pushes, <String>[command]);
+      expect(command, 'jj git push');
+
+      await _answer(sync);
+      expect(model.phase, PushSheetPhase.pushing);
+      expect((model.ready, model.canPush), (false, false));
+      expect(model.rows, isNotEmpty, reason: 'the dry runs answered');
+      model.setMode(PushMode.all);
+      await model.push();
+      expect(model.mode, PushMode.bare, reason: 'no choice while it pushes');
+      expect(sync.pushes, <String>[command], reason: 'no second push');
+
+      model.cancel();
+      await push;
+      expect(sync.log, contains('cancel jj git push'));
+      expect(model.stopped, isNotNull);
+      expect((model.closing, pushed.length), (false, 0));
+      await pumpEventQueue();
+      expect((model.phase, model.checking, model.canPush), (PushSheetPhase.ready, false, true));
+    });
+
+    test('an early push that succeeds finishes and reports as any other', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await opening(
+        configure: (sync) => sync.pushAnswer = (request) => request.dryRun
+            ? _plans(request)
+            : pushResult(<String, List<PushRef>>{
+                'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+              }, recorded: true),
+      );
+      final Future<void> push = model.push();
+      await _answer(sync);
+      await push;
+      expect((pushed.single.recorded, model.closing), (true, true));
+    });
+
+    test('a git.push changed since the remotes were read: nothing is pushed, the sheet loads again', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await opening(
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..config = const PushConfig(gitPush: '"origin"'),
+      );
+      sync
+        ..config = const PushConfig(gitPush: '"upstream"')
+        ..pushRemoteNames = <String>['upstream'];
+      final Future<void> push = model.push();
+      await _answer(sync);
+      await push;
+      await pumpEventQueue();
+      expect(sync.pushes, isEmpty);
+      expect(model.chosen, <String>['upstream']);
+      expect((model.phase, model.canPush), (PushSheetPhase.ready, true));
+    });
+
+    test('a git.push changed between the reads of the config and of the default remotes counts as changed', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        over: _MovingPushSync(),
+        dryRunsOut: true,
+      );
+      final Future<void> push = model.push();
+      await _answer(sync);
+      await push;
+      await pumpEventQueue();
+      expect(sync.pushes, isEmpty);
+      final int plans = sync.log.where((entry) => entry == 'jj git push --all --dry-run').length;
+      expect(plans, 2, reason: 'the sheet loads again');
+      expect(model.chosen, <String>['upstream']);
+      expect((model.phase, model.canPush), (PushSheetPhase.ready, true));
+    });
+
+    test("jj refuses an early push: its text stays over the new dry runs' rows, and the sheet is usable", () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await opening(
+        configure: (sync) => sync.pushAnswer = (request) => request.dryRun
+            ? _plans(request)
+            : throw const ZanshinFfiException('jj.invalid_input', 'Bookmark already exists'),
+      );
+      final Future<void> push = model.push();
+      await _answer(sync);
+      await push;
+      await pumpEventQueue();
+      expect((model.pushError?.context, model.closing, pushed.length), ('Bookmark already exists', false, 0));
+      expect((model.phase, model.checking, model.rows.isEmpty), (PushSheetPhase.ready, false, false));
+      expect(model.canPush, isTrue);
+      final int plans = sync.log.where((entry) => entry == 'jj git push --all --dry-run').length;
+      expect(plans, 2, reason: 'the dry runs are read again');
+    });
+
+    test('an early push that sends nothing: the sheet stays, plans again and says so; nobody hears of it', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await opening(
+        configure: (sync) =>
+            sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{}, nothingChanged: !request.dryRun),
+      );
+      final Future<void> push = model.push();
+      await _answer(sync);
+      await push;
+      await pumpEventQueue();
+      expect(sync.pushes, hasLength(1));
+      expect((pushed.length, model.closing), (0, false));
+      expect((model.phase, model.empty, model.canPush), (PushSheetPhase.ready, true, false));
+    });
+
+    test('Push is off while the remotes are read and with nothing chosen', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+      expect(model.canPush, isTrue);
+      final Completer<void> names = sync.namesGate = Completer<void>();
+      final Future<void> load = model.load();
+      await pumpEventQueue();
+      expect(model.canPush, isFalse);
+      sync.namesGate = null;
+      names.complete();
+      await load;
+      expect(model.canPush, isTrue);
+      model
+        ..toggle(_main)
+        ..toggle(_v1);
+      expect((model.empty, model.canPush), (true, false));
+    });
+  });
+
+  test('another choice leaves Push on while its dry run is out, and Push sends the new command', () async {
+    final choices = <String, ValueChanged<PushSheetModel>>{
+      'jj git push --tracked': (model) => model.setMode(PushMode.tracked),
+      'jj git push --remote origin --remote upstream': (model) => model.toggleRemote('upstream'),
+      'jj git push --tag v1': (model) => model.toggle(_main),
+      'jj git push --allow-empty-description': (model) => model.setAllow(PushAllow.emptyDescription, true),
+    };
+    for (final MapEntry<String, ValueChanged<PushSheetModel>>(key: command, value: choose) in choices.entries) {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync.names = <String>['origin', 'upstream'],
+      );
+      sync.dryRunGate = Completer<void>();
+      choose(model);
+      await pumpEventQueue();
+      expect((model.command, model.canPush), (command, true));
+      unawaited(model.push());
+      await pumpEventQueue();
+      expect(sync.pushes, <String>[command]);
+      await _answer(sync);
+    }
+  });
+
+  test('a remote with nothing to push, then another one ticked: Push is on while their dry runs are out', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+      configure: (sync) => sync
+        ..names = <String>['origin', 'upstream']
+        ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{'origin': <PushRef>[]}),
+    );
+    expect((model.empty, model.canPush), (true, false));
+    sync.dryRunGate = Completer<void>();
+    model.toggleRemote('upstream');
+    expect((model.empty, model.canPush), (false, true));
+    expect(model.command, 'jj git push --remote origin --remote upstream');
+    await _answer(sync);
+    expect((model.empty, model.canPush), (true, false));
+  });
+
+  test('replanFailed answers false when another choice, not checked yet, replaced the command it waited for', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    final check = Completer<void>();
+    sync.pushAnswer = (request) {
+      // The change row's dry run, the last of the plans, holds the command's dry run, which starts after it.
+      if (request.changes.isNotEmpty) {
+        sync.dryRunGate = check;
+      }
+      return request.dryRun ? _plans(request) : throw const ZanshinFfiException('jj.git_push_failed', 'hung up');
+    };
+    await model.push();
+    expect(model.pushError, isNotNull);
+    final Future<bool> again = model.replanFailed();
+    await pumpEventQueue();
+    expect((model.phase, model.checking), (PushSheetPhase.ready, true), reason: 'the dry run of the command is out');
+
+    sync.dryRunGate = Completer<void>();
+    model.setMode(PushMode.tracked);
+    check.complete();
+    expect(await again, isFalse);
+    expect((model.checking, model.canPush), (true, true), reason: 'the user can still press Push');
+    await _answer(sync);
+  });
+
+  test('a push that is not early and sends nothing finishes as before', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet();
+    sync.pushAnswer = (request) =>
+        request.dryRun ? _plans(request) : pushResult(<String, List<PushRef>>{}, nothingChanged: true);
+    await model.push();
+    expect((pushed.length, model.closing), (1, true));
+  });
+
+  test("the result's rows, the tracking and the named refs stand in jj's order", () async {
+    const PushRowKey docs = (kind: PushRefKind.bookmark, name: 'docs');
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+      configure: (sync) => _refs(sync)
+        ..bookmarkRows = <Bookmark>[localRow('wip', 'new'), localRow('main', 'new'), localRow('docs', 'new')]
+        ..pushAnswer = (request) => pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[
+              for (final name in <String>['push-made', 'docs', 'main', 'wip'])
+                if (name != 'push-made' || !request.dryRun) pushRef(name, untracked: PushUntracked.localAhead),
+            ],
+          },
+          failure: request.dryRun
+              ? null
+              : const PushFailure(kind: PushFailureKind.someRefsFailed, message: 'Failed to push some bookmarks'),
+        ),
+    );
+    model
+      ..toggle(_main)
+      ..toggle(_main);
+    await pumpEventQueue();
+    expect(model.request.command, 'jj git push --bookmark wip --bookmark main --bookmark docs');
+    expect(model.tracks.map((track) => track.key), <PushRowKey>[_wip, _main, docs]);
+    await model.push();
+    expect(model.phase, PushSheetPhase.done);
+    expect(model.resultRows, <PushRowKey>[_wip, _main, docs, (kind: PushRefKind.bookmark, name: 'push-made')]);
   });
 
   test('a failing dry run of the composed command keeps Push disabled with its text', () async {
@@ -1287,6 +1622,28 @@ void main() {
         expect(model.tracks.map((track) => track.remote), <String>['upstream']);
         expect(model.emptyRemotes, <String>['upstream']);
       });
+
+      test('a remote unticked while the dry runs are out: the footer and Push track nothing on it any more', () async {
+        final (PushSheetModel model, FakeRemoteSync sync) = await sheet(<String, PushUntracked?>{
+          'origin': PushUntracked.localAhead,
+          'upstream': PushUntracked.localAhead,
+        });
+        model.toggle(side);
+        await pumpEventQueue();
+        expect(model.tracks.map((track) => track.symbol), <String>['side@origin', 'side@upstream']);
+
+        sync.dryRunGate = Completer<void>();
+        model.toggleRemote('upstream');
+        expect((model.command, model.canPush), ('jj git push --bookmark main --bookmark side', true));
+        expect(model.tracks.map((track) => track.symbol), <String>['side@origin']);
+        final Future<void> push = model.push();
+        await _answer(sync);
+        await push;
+        expect(sync.log.where((entry) => !entry.endsWith('--dry-run')), <String>[
+          'track side@origin',
+          'jj git push --bookmark main --bookmark side',
+        ]);
+      });
     });
 
     test('Rename mine… renames the bookmark, then re-plans; a failure lands on the row', () async {
@@ -1364,11 +1721,65 @@ List<PushRef> _planRows(PushRequest request, String remote) {
   };
 }
 
-/// The sheet over a fake port answering [_plans], with @ as its change row.
+/// Gives [sync] bookmarks and a tag that differ from origin, in an order that is not by name, and `same`, which does not.
+FakeRemoteSync _refs(FakeRemoteSync sync) => sync
+  ..bookmarkRows = <Bookmark>[
+    localRow('zeta', 'new', synced: false),
+    remoteRow('zeta', 'origin', 'old', synced: false),
+    localRow('wip', 'new'),
+    localRow('same', 'new'),
+    remoteRow('same', 'origin', 'new'),
+    localRow('main', 'new'),
+  ]
+  ..tagRows = <Tag>[localTag('v1', 'new')];
+
+/// Lets the held dry runs of [sync] answer.
+Future<void> _answer(FakeRemoteSync sync) async {
+  final Completer<void>? gate = sync.dryRunGate;
+  sync.dryRunGate = null;
+  gate?.complete();
+  await pumpEventQueue();
+}
+
+/// The messages the sync writes to the log from now until the test ends.
+List<String> _log() {
+  final messages = <String>[];
+  final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen((record) => messages.add(record.message));
+  addTearDown(logs.cancel);
+  return messages;
+}
+
+/// A port whose `git.push` moves from `origin` to `upstream` after the first read of the config or of the default push
+/// remotes, so the two reads of one load differ.
+class _MovingPushSync extends FakeRemoteSync {
+  _MovingPushSync() {
+    names = <String>['origin', 'upstream'];
+    config = const PushConfig(gitPush: '"origin"');
+  }
+
+  @override
+  Future<PushConfig> pushConfig() => super.pushConfig().whenComplete(_move);
+
+  @override
+  Future<List<String>> pushRemotes() => super.pushRemotes().whenComplete(_move);
+
+  void _move() {
+    config = const PushConfig(gitPush: '"upstream"');
+    pushRemoteNames = <String>['upstream'];
+  }
+}
+
+/// The sheet over a fake port answering [_plans], with @ as its change row. With [dryRunsOut] it comes back while its
+/// first dry runs are held. [over] replaces the fake port.
 Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
   ValueChanged<FakeRemoteSync>? configure,
+  bool dryRunsOut = false,
+  FakeRemoteSync? over,
 }) async {
-  final sync = FakeRemoteSync()..pushAnswer = _plans;
+  final FakeRemoteSync sync = (over ?? FakeRemoteSync())..pushAnswer = _plans;
+  if (dryRunsOut) {
+    sync.dryRunGate = Completer<void>();
+  }
   configure?.call(sync);
   final pushed = <GitPushResult>[];
   final model = PushSheetModel(
@@ -1379,7 +1790,10 @@ Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
     fetch: ({remotes}) => sync.fetch(remotes: remotes).result,
   );
   addTearDown(model.dispose);
-  await model.load();
+  final Future<void> load = model.load();
+  if (!dryRunsOut) {
+    await load;
+  }
   await pumpEventQueue();
   return (model, sync, pushed);
 }

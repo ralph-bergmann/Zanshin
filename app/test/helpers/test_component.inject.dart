@@ -236,7 +236,6 @@ class TestComponent$Component implements _i1.TestComponent {
     final pushWindowFactory$Provider = _PushWindowFactory$Provider(
       _activeGraph$Provider,
       _appWindows$Provider,
-      _settingsStore$Provider,
     );
     final settingsViewModel$Provider = _SettingsViewModel$Provider(
       _settingsStore$Provider,
@@ -2166,20 +2165,16 @@ class _PushWindowFactory$Factory implements _i61.PushWindowFactory {
   const _PushWindowFactory$Factory(
     this._activeGraph$Provider,
     this._appWindows$Provider,
-    this._settingsStore$Provider,
   );
 
   final _ActiveGraph$Provider _activeGraph$Provider;
 
   final _AppWindows$Provider _appWindows$Provider;
 
-  final _SettingsStore$Provider _settingsStore$Provider;
-
   @override
   _i61.PushWindow create({String? windowKey, _i31.Key? key}) => _i61.PushWindow(
     graph: _activeGraph$Provider.get(),
     windows: _appWindows$Provider.get(),
-    settings: _settingsStore$Provider.get(),
     windowKey: windowKey,
     key: key,
   );
@@ -2190,19 +2185,15 @@ class _PushWindowFactory$Provider
   _PushWindowFactory$Provider(
     this._activeGraph$Provider,
     this._appWindows$Provider,
-    this._settingsStore$Provider,
   );
 
   final _ActiveGraph$Provider _activeGraph$Provider;
 
   final _AppWindows$Provider _appWindows$Provider;
 
-  final _SettingsStore$Provider _settingsStore$Provider;
-
   late final _i61.PushWindowFactory _factory = _PushWindowFactory$Factory(
     _activeGraph$Provider,
     _appWindows$Provider,
-    _settingsStore$Provider,
   );
 
   @override

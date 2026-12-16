@@ -13,9 +13,10 @@ import 'zs_control.dart';
 /// controls.css:68-75): `--skeleton` bars with a `--skeleton-hi` sweep every `--dur-shimmer`, linear; the card on
 /// `--card-solid` with a 1 px `--border-strong`, radius `--radius-card`.
 ///
-/// It paints nothing until `--delay-skeleton` has passed, so a load that ends sooner never flashes it. Under reduce
-/// motion the highlight stays off the bars and they pulse instead (opacity 1 → .55 → 1; DS
-/// components/controls/controls.css:74-75). Hidden from VoiceOver; the region it stands in is the busy one.
+/// It paints nothing until `--delay-skeleton` has passed, so a load that ends sooner never flashes it; where the caller
+/// waits itself ([waits] false), it paints at once. Under reduce motion the highlight stays off the bars and they pulse
+/// instead (opacity 1 → .55 → 1; DS components/controls/controls.css:74-75). Hidden from VoiceOver; the region it stands
+/// in is the busy one.
 // WHY: Flutter needs a State as the vsync of the sweep's AnimationController.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSkeleton extends StatefulWidget implements ZsControl {
@@ -25,6 +26,7 @@ class ZsSkeleton extends StatefulWidget implements ZsControl {
     this.width,
     this.height = 10,
     this.radius,
+    this.waits = true,
     this.identifier,
     super.key,
   });
@@ -46,6 +48,9 @@ class ZsSkeleton extends StatefulWidget implements ZsControl {
 
   /// A bar's radius; `--radius-xs` when null.
   final double? radius;
+
+  /// Whether it waits `--delay-skeleton` before it paints; false where the caller waits itself.
+  final bool waits;
 
   @override
   final String? identifier;
@@ -76,14 +81,20 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
     super.didChangeDependencies();
     final ZsMotion motion = ZsMotion.of(context);
     _sweep.duration = motion.durShimmer;
-    if (!_shown && _wait == null) {
-      _wait = Timer(motion.delaySkeleton, () {
-        if (mounted) {
-          setState(() => _shown = true);
-          _sweep.repeat();
-        }
-      });
+    if (_shown || _wait != null) {
+      return;
     }
+    if (!widget.waits) {
+      _shown = true;
+      _sweep.repeat();
+      return;
+    }
+    _wait = Timer(motion.delaySkeleton, () {
+      if (mounted) {
+        setState(() => _shown = true);
+        _sweep.repeat();
+      }
+    });
   }
 
   @override

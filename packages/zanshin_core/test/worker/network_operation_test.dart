@@ -352,39 +352,42 @@ void main() {
       expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)), reason: 'the cancel killed the slow git');
     });
 
-    test('a running poll lets reads through and holds the network calls and the close', () async {
-      final root = '${tempDir.resolveSymbolicLinksSync()}/a';
-      final RepoHandle repo = await worker.initRepo(root, backend: 1, noColocate: true);
-      // Not `origin`: a poll that fell back to a default remote would refuse at once.
-      await repo.gitRemoteAdd(name: 'upstream', url: bare);
-      final marker = File('${tempDir.path}/listed');
-      await slowGit('a', '"\$GIT" "\$@"; s=\$?; touch \'${marker.path}\'; sleep 30; exit \$s');
-      final NetworkOperation<Object?> poll = repo.remoteChanges('upstream');
-      final DateTime deadline = DateTime.now().add(const Duration(seconds: 20));
-      while (!marker.existsSync() && DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      expect(marker.existsSync(), isTrue, reason: 'the poll reached git');
+    // Not `origin`: a poll that fell back to a default remote would refuse at once.
+    NetworkOperation<Object?> pollUpstream(RepoHandle repo) => repo.remoteChanges('upstream');
+    for (final (String what, NetworkOperation<Object?> Function(RepoHandle) send) in [
+      ('a fetch', (repo) => repo.gitFetch()),
+      ('fix', (repo) => repo.fix()),
+      ('the next poll', pollUpstream),
+    ]) {
+      test('a running poll lets reads through and holds $what and the close', () async {
+        final root = '${tempDir.resolveSymbolicLinksSync()}/a';
+        final RepoHandle repo = await worker.initRepo(root, backend: 1, noColocate: true);
+        await repo.gitRemoteAdd(name: 'upstream', url: bare);
+        final marker = File('${tempDir.path}/listed');
+        await slowGit('a', '"\$GIT" "\$@"; s=\$?; touch \'${marker.path}\'; sleep 30; exit \$s');
+        final NetworkOperation<Object?> poll = pollUpstream(repo);
+        await _appears(marker);
 
-      const answers = Duration(seconds: 5);
-      await repo.status().timeout(answers);
-      await repo.opLog(limit: 1).timeout(answers);
-      final NetworkOperation<Object?> fetch = repo.gitFetch();
-      final done = <String>[];
-      final Future<Object?> fetched = fetch.result
-          .then<Object?>((value) => value, onError: (Object e) => e)
-          .whenComplete(() => done.add('fetch'));
-      final Future<void> closed = repo.close().whenComplete(() => done.add('close'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(done, isEmpty, reason: 'the fetch and the close wait for the poll');
+        const answers = Duration(seconds: 5);
+        await repo.status().timeout(answers);
+        await repo.opLog(limit: 1).timeout(answers);
+        final NetworkOperation<Object?> call = send(repo);
+        final done = <String>[];
+        final Future<Object?> ended = call.result
+            .then<Object?>((value) => value, onError: (Object e) => e)
+            .whenComplete(() => done.add(what));
+        final Future<void> closed = repo.close().whenComplete(() => done.add('close'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(done, isEmpty, reason: '$what and the close wait for the poll');
 
-      await fetch.cancel();
-      await poll.cancel();
-      await expectLater(poll.result, ffiError('jj.cancelled'));
-      expect(await fetched, isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.cancelled'));
-      await closed.timeout(answers);
-      expect(done, <String>['fetch', 'close'], reason: 'the handle closed once the calls before it ended');
-    });
+        await call.cancel();
+        await poll.cancel();
+        await expectLater(poll.result, ffiError('jj.cancelled'));
+        expect(await ended, isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.cancelled'));
+        await closed.timeout(answers);
+        expect(done, <String>[what, 'close'], reason: 'the handle closed once the calls before it ended');
+      });
+    }
 
     test('a call a poll holds back for 500 ms or longer leaves one record: its kind and the time, no name', () async {
       final String logDir = ZanshinDiagnosticsModule().zanshinDiagnostics()().logPath;
@@ -400,23 +403,138 @@ void main() {
       Future<List<String>> recordsAfter(Duration wait) async {
         final Map<String, int> logged = _logSizes(logDir);
         final NetworkOperation<Object?> poll = repo.remoteChanges(marker);
-        final NetworkOperation<GitPushResult> push = repo.gitPush(
-          remotes: [marker],
-          bookmarks: ['$marker-bookmark'],
-          dryRun: true,
-        );
-        final Future<Object?> pushed = push.result.then<Object?>((value) => value, onError: (Object e) => e);
+        // Not the poll's remote: this one is missing, so the fetch ends without git once it starts.
+        final NetworkOperation<Object?> fetch = repo.gitFetch(remotes: NamedFetchRemotes(['$marker-missing']));
+        final Future<Object?> fetched = fetch.result.then<Object?>((value) => value, onError: (Object e) => e);
         await Future<void>.delayed(wait);
         await poll.cancel();
         await expectLater(poll.result, ffiError('jj.cancelled'));
-        await pushed;
+        await fetched;
         return _logTail(logDir, logged).split('\n').where((line) => line.contains('behind a remote check')).toList();
       }
 
       expect(await recordsAfter(Duration.zero), isEmpty, reason: 'a short wait');
       final String record = (await recordsAfter(const Duration(milliseconds: 700))).single;
-      expect(record, matches(r'INFO.*GitPushCommand waited \d{3,} ms behind a remote check'));
-      expect(record, isNot(contains(marker)), reason: 'no remote, URL or bookmark');
+      expect(record, matches(r'INFO.*GitFetchCommand waited \d{3,} ms behind a remote check'));
+      expect(record, isNot(contains(marker)), reason: 'no remote or URL');
+    });
+
+    test('a dry run and a push run beside a poll; a read behind the push waits for the push alone', () async {
+      final String logDir = ZanshinDiagnosticsModule().zanshinDiagnostics()().logPath;
+      final RepoHandle repo = await repoWithOrigin('a');
+      // Not jj's defaults: two remotes, the second one chosen, and a bookmark that is not the only one.
+      final upstream = '${tempDir.resolveSymbolicLinksSync()}/upstream.git';
+      await git(['init', '--bare', upstream], tempDir.path);
+      await repo.gitRemoteAdd(name: 'upstream', url: upstream);
+      await repo.describe(changeId: (await repo.status()).workingCopyChangeId!, description: 'A\n');
+      await repo.bookmarkCreate(const ['main', 'side']);
+      final listed = File('${tempDir.path}/listed');
+      final pushing = File('${tempDir.path}/pushing');
+      // Both git calls are held: the poll's until it is cancelled, the push's long enough for a record.
+      await slowGit(
+        'a',
+        'case "\$*" in\n'
+            "*ls-remote*) touch '${listed.path}'; sleep 30 ;;\n"
+            "*push*) touch '${pushing.path}'; sleep 1; exec \"\$GIT\" \"\$@\" ;;\n"
+            '*) exec "\$GIT" "\$@" ;;\n'
+            'esac',
+      );
+      final Map<String, int> logged = _logSizes(logDir);
+      final NetworkOperation<Object?> poll = repo.remoteChanges('origin');
+      var polled = false;
+      final Future<Object?> pollEnded = poll.result
+          .then<Object?>((value) => value, onError: (Object e) => e)
+          .whenComplete(() => polled = true);
+      await _appears(listed);
+
+      const answers = Duration(seconds: 10);
+      final GitPushResult plan = await repo
+          .gitPush(remotes: const ['upstream'], bookmarks: const ['side'], dryRun: true)
+          .result
+          .timeout(answers);
+      expect((plan.remotes.single.name, plan.remotes.single.refs.single.name), ('upstream', 'side'));
+      expect(polled, isFalse, reason: 'the dry run answered while the poll ran');
+
+      final NetworkOperation<GitPushResult> push = repo.gitPush(
+        remotes: const ['upstream'],
+        bookmarks: const ['side'],
+      );
+      final done = <String>[];
+      final Future<Object?> pushed = push.result
+          .then<Object?>((value) => value, onError: (Object e) => e)
+          .whenComplete(() => done.add('push'));
+      final Future<void> read = repo.status().whenComplete(() => done.add('status'));
+      final NetworkOperation<Object?> fetch = repo.gitFetch(remotes: const NamedFetchRemotes(['missing']));
+      final Future<Object?> fetched = fetch.result
+          .then<Object?>((value) => value, onError: (Object e) => e)
+          .whenComplete(() => done.add('fetch'));
+      await _appears(pushing);
+      final result = (await pushed.timeout(answers))! as GitPushResult;
+      await read.timeout(answers);
+      expect(result.remotes.single.name, 'upstream');
+      expect(polled, isFalse, reason: 'the push and the read behind it answered while the poll ran');
+      expect(done, <String>[
+        'push',
+        'status',
+      ], reason: 'the read waited for the push, and the fetch waits for the poll');
+      expect(
+        _logTail(logDir, logged).split('\n').where((line) => line.contains('behind a remote check')),
+        isEmpty,
+        reason: 'the read waited for the push, not for the check',
+      );
+
+      await poll.cancel();
+      expect(await pollEnded, isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.cancelled'));
+      await fetched.timeout(answers);
+      final String record = _logTail(
+        logDir,
+        logged,
+      ).split('\n').singleWhere((l) => l.contains('behind a remote check'));
+      expect(record, contains('GitFetchCommand'));
+    });
+
+    test('a fetch that waits for a poll and then for a push counts only the poll', () async {
+      final String logDir = ZanshinDiagnosticsModule().zanshinDiagnostics()().logPath;
+      final RepoHandle repo = await repoWithOrigin('a');
+      await repo.describe(changeId: (await repo.status()).workingCopyChangeId!, description: 'A\n');
+      await repo.bookmarkCreate(const ['side']);
+      final listed = File('${tempDir.path}/listed');
+      final pushing = File('${tempDir.path}/pushing');
+      // The poll's git ends by itself once `go` exists: a shell outlives the cancel's SIGTERM for 2 s.
+      final go = File('${tempDir.path}/go');
+      await slowGit(
+        'a',
+        'case "\$*" in\n'
+            "*ls-remote*) touch '${listed.path}'; until [ -f '${go.path}' ]; do sleep 0.05; done; exit 1 ;;\n"
+            "*push*) touch '${pushing.path}'; sleep 2; exec \"\$GIT\" \"\$@\" ;;\n"
+            '*) exec "\$GIT" "\$@" ;;\n'
+            'esac',
+      );
+      final Map<String, int> logged = _logSizes(logDir);
+      final NetworkOperation<Object?> poll = repo.remoteChanges('origin');
+      final Future<Object?> pollEnded = poll.result.then<Object?>((value) => value, onError: (Object e) => e);
+      await _appears(listed);
+      final Future<Object?> pushed = repo
+          .gitPush(bookmarks: const ['side'])
+          .result
+          .then<Object?>((value) => value, onError: (Object e) => e);
+      await _appears(pushing);
+      final Future<Object?> fetched = repo
+          .gitFetch(remotes: const NamedFetchRemotes(['missing']))
+          .result
+          .then<Object?>((value) => value, onError: (Object e) => e);
+      final waited = Stopwatch()..start();
+      go.createSync();
+      await pollEnded;
+      expect(waited.elapsedMilliseconds, lessThan(500), reason: 'the poll ended long before the push');
+
+      await Future.wait([pushed, fetched]).timeout(const Duration(seconds: 10));
+      expect(waited.elapsedMilliseconds, greaterThan(1000), reason: 'the push held the fetch for long');
+      expect(
+        _logTail(logDir, logged).split('\n').where((line) => line.contains('behind a remote check')),
+        isEmpty,
+        reason: 'the check ended at once; the fetch then waited for the push',
+      );
     });
 
     test('a close during a poll waits for it: the handle closes once the poll ended', () async {
@@ -578,6 +696,15 @@ void main() {
       await expectLater(repo.gitFetch().result, throwsStateError, reason: 'a closed worker fails the result');
     });
   });
+}
+
+/// Waits until [marker] exists: the held git that writes it runs then.
+Future<void> _appears(File marker) async {
+  final DateTime deadline = DateTime.now().add(const Duration(seconds: 20));
+  while (!marker.existsSync() && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(marker.existsSync(), isTrue, reason: 'git runs');
 }
 
 /// The size of every `zanshin.log*` file of the tracing sink's directory, by path.

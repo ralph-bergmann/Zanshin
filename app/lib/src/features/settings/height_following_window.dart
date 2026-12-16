@@ -14,7 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 
-import '../window/app_windows.dart' show AppWindows, settingsWindowMinimum;
+import '../window/app_windows.dart' show AppWindows;
 import '../window/window_zoom_box.dart' show zoomScaleOf;
 import 'settings_height_follower.dart';
 
@@ -69,15 +69,12 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
   /// The content's natural height, for the follower.
   void contentHeight(double height) => _follower?.contentHeight(height);
 
-  /// Follows the height of [window], the window [key] of [windows], with [minimum] and [maxHeight] at Actual Size, scaled
-  /// by [settings]' zoom.
+  /// Follows the height of [window], the window [key] of [windows], at [settings]' zoom.
   void bindFollowedWindow(
     DialogWindowController window, {
     required AppWindows windows,
     required String key,
     required SettingsStore settings,
-    Size minimum = settingsWindowMinimum,
-    double? maxHeight,
   }) {
     _window = window..addListener(_windowChanged);
     _boundSize = window.contentSize;
@@ -86,8 +83,6 @@ mixin HeightFollowingWindow on ChangeNotifier, WidgetsBindingObserver {
       setSize: (size) => _setSize(window, size),
       setConstraints: window.setConstraints,
       run: (calls) => _outsideFrame(window, calls),
-      minimum: minimum,
-      maxHeight: maxHeight,
       zoom: _zoom(settings),
     )..addListener(notifyListeners);
     windows.setMoveHandler(key, (move) => _follower?.windowMove(move));

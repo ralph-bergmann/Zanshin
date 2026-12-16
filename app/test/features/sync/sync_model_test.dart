@@ -1403,19 +1403,21 @@ void main() {
         );
       });
 
-      _rigTest('stopPush while the push waits behind a check: the neutral toast says nothing was sent', (tester) async {
+      _rigTest('stopPush while the push waits behind a dry run: the neutral toast says nothing was sent', (
+        tester,
+      ) async {
         final rig = _Rig();
         await tester.pump();
-        final Completer<void> check = rig.sync.changesGate = Completer<void>();
-        final NetworkOperation<WarnedList<RemoteRefChange>> poll = rig.sync.remoteChanges('origin');
+        final Completer<void> dryRun = rig.sync.dryRunGate = Completer<void>();
+        final NetworkOperation<GitPushResult> before = rig.sync.push(const PushRequest(dryRun: true));
         rig.sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
           'origin': <PushRef>[pushRef('feat')],
         });
         final Future<bool> pushed = rig.model.pushNow(request);
         await tester.pump();
         rig.model.stopPush();
-        check.complete();
-        await poll.result;
+        dryRun.complete();
+        await before.result;
         expect(await pushed, isFalse);
         expect(rig.toasts.current?.tone, ZsToastTone.success);
         expect(await _toastText(tester, rig.toasts), 'Push stopped. Nothing was sent.');

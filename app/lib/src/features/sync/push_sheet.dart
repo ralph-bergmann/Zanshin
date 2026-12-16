@@ -16,6 +16,7 @@ import '../graph/graph_card_menu.dart' show GraphNameRequest;
 import '../graph/graph_layout.dart' show shownRefName;
 import '../graph/graph_name_sheet.dart';
 import '../shell/shell_toasts.dart' show toastListText;
+import 'push_early_rows.dart';
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
@@ -25,33 +26,38 @@ import 'remote_sync.dart';
 /// partial push). Focus starts on Push. Push (in done: Done) is the default button: ↩ runs it wherever the focus is, a
 /// row checkbox or Cancel included, except from the name field; while Push is off ↩ does nothing. Space acts on the
 /// focused control. Esc and Cancel cancel. While the push runs Cancel reads Stop, and it and Esc stop the push; above
-/// the buttons a note then says what the stopped push reached, with a Fetch from those remotes. The body takes its
-/// natural height, or fills the window when [fill] is set (the user resized it).
-// WHY: Flutter needs a State for the sheet's FocusNodes, the name field's text controller and the scroll controller.
+/// the buttons a note then says what the stopped push reached, with a Fetch from those remotes. The body fills the
+/// window and scrolls above the footer: its content never sizes the window.
+///
+/// Until the first dry runs answer, the early rows ([PushSheetModel.earlyRows]) stand in: a preview of the rows, with the
+/// places of the checkbox and of the kind of move left open. The dry runs' rows count and replace them.
+// WHY: Flutter needs a State for the sheet's FocusNodes, the name field's text controller, the scroll controller and
+// the Skeletons' timer.
 // ignore: extra_lints/avoid_stateful_widget
 class PushSheet extends StatefulWidget {
   /// The content of [model].
-  const PushSheet({required this.model, this.fill = false, super.key});
-
-  /// The window's width (DS PushDialog.jsx:60).
-  static const double width = 560;
+  const PushSheet({required this.model, super.key});
 
   /// The sheet's state.
   final PushSheetModel model;
-
-  /// Whether the body fills the window instead of taking its natural height.
-  final bool fill;
 
   @override
   State<PushSheet> createState() => _PushSheetState();
 }
 
 class _PushSheetState extends State<PushSheet> {
+  /// How long the early rows' places stay empty: twice `--delay-skeleton`, as the dry runs mostly answer sooner, and one
+  /// wait for all places, so that they fill together.
+  static const _skeletonDelay = Duration(milliseconds: 300);
+
   late final _sheet = _PushSheetController(widget.model);
+  late final Timer _skeletonWait;
+  var _skeletons = false;
 
   @override
   void initState() {
     super.initState();
+    _skeletonWait = Timer(_skeletonDelay, () => setState(() => _skeletons = true));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _sheet.push.requestFocus();
@@ -67,6 +73,7 @@ class _PushSheetState extends State<PushSheet> {
 
   @override
   void dispose() {
+    _skeletonWait.cancel();
     _sheet.dispose();
     super.dispose();
   }
@@ -96,7 +103,7 @@ class _PushSheetState extends State<PushSheet> {
             child: FocusScope(
               node: _sheet.scope,
               autofocus: true,
-              child: _SheetWindow(model: model, sheet: _sheet, fill: widget.fill),
+              child: _SheetWindow(model: model, sheet: _sheet, skeletons: _skeletons),
             ),
           ),
         ),
@@ -151,15 +158,15 @@ class _RenameOverlay extends StatelessWidget {
 
 /// The Push window: the header with the remotes, the scrolling body, and the footer.
 class _SheetWindow extends StatelessWidget {
-  const _SheetWindow({required this.model, required this.sheet, required this.fill});
+  const _SheetWindow({required this.model, required this.sheet, required this.skeletons});
 
   final PushSheetModel model;
 
   /// The sheet's focus nodes, name field, scroll position and rename popover.
   final _PushSheetController sheet;
 
-  /// Whether the body fills the window instead of taking its natural height.
-  final bool fill;
+  /// Whether the early rows' places show a Skeleton.
+  final bool skeletons;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -171,17 +178,21 @@ class _SheetWindow extends StatelessWidget {
       // The remotes may take three quarters of the header beside the title.
       header: <Widget>[Flexible(flex: 3, child: _Remotes(model: model))],
       body: Column(
-        mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Flexible(
-            fit: fill ? FlexFit.tight : FlexFit.loose,
+          Expanded(
             child: ZsScrollArea(
               controller: sheet.scroll,
               child: SingleChildScrollView(
                 controller: sheet.scroll,
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-                child: _Body(model: model, name: sheet.name, nameFocus: sheet.nameFocus, onRename: sheet.rename.open),
+                child: _Body(
+                  model: model,
+                  name: sheet.name,
+                  nameFocus: sheet.nameFocus,
+                  onRename: sheet.rename.open,
+                  skeletons: skeletons,
+                ),
               ),
             ),
           ),
@@ -378,20 +389,29 @@ class _RemoteChip extends StatelessWidget {
 
 /// The notes, the rows (or after pushing, the results), the change row and the quiet lines.
 class _Body extends StatelessWidget {
-  const _Body({required this.model, required this.name, required this.nameFocus, required this.onRename});
+  const _Body({
+    required this.model,
+    required this.name,
+    required this.nameFocus,
+    required this.onRename,
+    required this.skeletons,
+  });
 
   final PushSheetModel model;
   final ZsTextEditingController name;
   final FocusNode nameFocus;
   final _RenameAt onRename;
+  final bool skeletons;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final done = model.phase == PushSheetPhase.done;
     final List<String> remotes = model.chosen;
-    final List<PushRowKey> rows = model.rows;
-    final bool hasTags = rows.any((key) => key.kind == PushRefKind.tag);
+    final bool hasTags = <PushRowKey>[
+      ...model.rows,
+      for (final PushEarlyRow row in model.earlyRows) row.key,
+    ].any((key) => key.kind == PushRefKind.tag);
     final bool signOnPush = model.config.signOnPush;
     final List<String> emptyRemotes = model.emptyRemotes;
     final PushSignPlan? signPlan = model.signPlan;
@@ -411,7 +431,7 @@ class _Body extends StatelessWidget {
             identifier: 'push-signing-skipped',
             details: _SkippedCommits(commits: skipped),
           ),
-        _Rows(model: model, hasTags: hasTags, done: done, onRename: onRename),
+        _Rows(model: model, hasTags: hasTags, done: done, onRename: onRename, skeletons: skeletons),
         if (model.change != null && !done) _ChangeRow(model: model, name: name, nameFocus: nameFocus),
         if (!done && emptyRemotes.isNotEmpty)
           _Note(text: strings.pushSheetEmptyRemotes(emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
@@ -452,18 +472,27 @@ class _SigningNote extends StatelessWidget {
   }
 }
 
-/// The rows' title with the bulk chips, then the rows to push, or after pushing, the results.
+/// The rows' title with the bulk chips, then the rows to push (until the first dry runs answer, the early rows), or
+/// after pushing, the results.
 class _Rows extends StatelessWidget {
-  const _Rows({required this.model, required this.hasTags, required this.done, required this.onRename});
+  const _Rows({
+    required this.model,
+    required this.hasTags,
+    required this.done,
+    required this.onRename,
+    required this.skeletons,
+  });
 
   final PushSheetModel model;
   final bool hasTags;
   final bool done;
   final _RenameAt onRename;
+  final bool skeletons;
 
   @override
   Widget build(BuildContext context) {
     final List<PushRowKey> rows = model.rows;
+    final List<PushEarlyRow> early = model.earlyRows;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 7,
@@ -471,12 +500,18 @@ class _Rows extends StatelessWidget {
         _SectionHeader(model: model, hasTags: hasTags, done: done),
         if (done)
           _List(
-            children: <Widget>[for (final PushRowKey key in _resultRows(model)) _ResultRow(model: model, row: key)],
+            children: <Widget>[for (final PushRowKey key in model.resultRows) _ResultRow(model: model, row: key)],
           )
         else if (rows.isNotEmpty)
           _List(
             children: <Widget>[
               for (final PushRowKey key in rows) _Row(model: model, row: key, onRename: onRename),
+            ],
+          )
+        else if (early.isNotEmpty)
+          _List(
+            children: <Widget>[
+              for (final PushEarlyRow row in early) _EarlyRow(row: row, remotes: model.chosen, skeletons: skeletons),
             ],
           ),
       ],
@@ -621,6 +656,95 @@ class _BulkChip extends StatelessWidget {
 
 /// Opens "Rename mine…"'s name popover for a row, beside the row's global rect.
 typedef _RenameAt = void Function(PushRowKey row, Rect at);
+
+/// A row before the first dry runs answer: the name and, per remote of [remotes], the ids of its move. It claims nothing
+/// that only a dry run knows: the checkbox and the kind of move are open places, which show a Skeleton once [skeletons]
+/// is set. A place takes the same room in both states and as the control that comes, so no row changes its height.
+class _EarlyRow extends StatelessWidget {
+  const _EarlyRow({required this.row, required this.remotes, required this.skeletons});
+
+  final PushEarlyRow row;
+  final List<String> remotes;
+  final bool skeletons;
+
+  @override
+  Widget build(BuildContext context) {
+    final PushRowKey key = row.key;
+    const ZsCheckboxSize box = ZsCheckboxSize.md;
+    return _RowShell(
+      identifier: 'push-early-${key.kind.name}-${key.name}',
+      checkbox: SizedBox.square(
+        dimension: box.side,
+        child: skeletons ? ZsSkeleton(height: box.side, radius: box.radius, waits: false) : null,
+      ),
+      name: _Name(name: key.name, tag: key.kind == PushRefKind.tag),
+      subs: const <Widget>[],
+      lines: <Widget>[
+        for (final String remote in remotes)
+          _EarlyLine(remote: remotes.length > 1 ? remote : null, line: row.lines[remote], skeleton: skeletons),
+      ],
+    );
+  }
+}
+
+/// One remote's line of an early row, where [_RemoteLine] comes: the remote (with several), the place of the kind of
+/// move, then the ids of its [line]; nothing after the remote where the ref does not differ.
+class _EarlyLine extends StatelessWidget {
+  const _EarlyLine({required this.remote, required this.line, required this.skeleton});
+
+  /// The advance of a character of [ZsType.id] at [ZsType.fsSm]: JetBrains Mono's 600 of 1000 units.
+  static const double _char = ZsType.fsSm * .6;
+
+  final String? remote;
+  final PushEarlyLine? line;
+  final bool skeleton;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm);
+    final TextStyle style = mono.copyWith(color: _toneColor(colors, _Tone.quiet));
+    final PushEarlyLine? line = this.line;
+    return Row(
+      spacing: 10,
+      children: <Widget>[
+        if (remote case final String remote) Text(remote, style: mono.copyWith(color: colors.textDim)),
+        Expanded(
+          child: Row(
+            spacing: _char,
+            children: <Widget>[
+              // As wide as "move forward", the most common move, so that its ids stay where they are.
+              SizedBox(
+                width: 12 * _char,
+                child: skeleton && line != null ? const ZsSkeleton(waits: false) : null,
+              ),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: <InlineSpan>[
+                      if (line?.from case final PushEarlyTarget from) ...<InlineSpan>[
+                        const TextSpan(text: 'from '), // l10n-ignore: jj's word
+                        ..._idSpans(from.change, from.commit, style, colors),
+                      ],
+                      if (line case (from: _?, to: _?)) const TextSpan(text: ' '),
+                      if (line?.to case final PushEarlyTarget to) ...<InlineSpan>[
+                        const TextSpan(text: 'to '), // l10n-ignore: jj's word
+                        ..._idSpans(to.change, to.commit, style, colors),
+                      ],
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// One row to push: the checkbox, the name, the refusal, untracked or rejection lines, one line per remote and the
 /// inline chip.
@@ -1215,16 +1339,6 @@ class _ChangeDetails extends StatelessWidget {
 bool _nameHasError(PushSheetModel model) =>
     model.changeOn && model.named && !JjMessage(model.checkError ?? '').hasDiagram;
 
-/// The rows a finished push reports, each pushed ref once, in the order of the result.
-List<PushRowKey> _resultRows(PushSheetModel model) {
-  final seen = <PushRowKey>{};
-  return <PushRowKey>[
-    for (final PushRemote remote in model.result?.remotes ?? const <PushRemote>[])
-      for (final PushRef ref in remote.refs)
-        if (ref.path == PushPath.push && seen.add((kind: ref.kind, name: ref.name))) (kind: ref.kind, name: ref.name),
-  ];
-}
-
 /// One row of a finished push: what each remote did with the ref, and why it refused.
 class _ResultRow extends StatelessWidget {
   const _ResultRow({required this.model, required this.row});
@@ -1326,10 +1440,7 @@ class _Footer extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 10,
           children: <Widget>[
-            if (pushing)
-              _Progress(model: model)
-            else if (showCommand && model.phase != PushSheetPhase.loading)
-              _Command(model: model),
+            if (pushing) _Progress(model: model) else if (showCommand) _Command(model: model),
             if (checkError != null && !done) _Sub(text: checkError, tone: _Tone.error),
             if (model.stopped case final List<String> reached) _StoppedNote(model: model, reached: reached),
             _FooterActions(model: model, push: push),
@@ -1454,11 +1565,7 @@ class _FooterActions extends StatelessWidget {
       children: <Widget>[
         Expanded(
           child: Text(
-            done
-                ? strings.pushSheetRan
-                : model.checking || phase == PushSheetPhase.loading
-                ? strings.pushSheetChecking
-                : strings.pushSheetChecked,
+            _checkHint(strings, model),
             style: ZsType.body.copyWith(fontSize: ZsType.fsSm, color: ZsColors.of(context).textDim),
           ),
         ),
@@ -1494,6 +1601,15 @@ class _FooterActions extends StatelessWidget {
     );
   }
 }
+
+/// The footer's word on the check of [model]'s command; empty while the command runs unchecked, as no dry run checks it
+/// any more.
+String _checkHint(AppLocalizations strings, PushSheetModel model) => switch (model.phase) {
+  PushSheetPhase.done => strings.pushSheetRan,
+  _ when !model.checking => strings.pushSheetChecked,
+  PushSheetPhase.pushing => '',
+  _ => strings.pushSheetChecking,
+};
 
 enum _Tone { quiet, add, warn, error, none }
 

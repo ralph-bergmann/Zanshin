@@ -894,11 +894,12 @@ final class RepoHandle {
   ///
   /// Returns a [NetworkOperation]: the poll runs on a helper isolate, on a
   /// repository of its own opened at this workspace's root, so it holds only
-  /// this handle's network calls and [close] — a [gitFetch], [gitPush], [fix]
-  /// or another poll waits for it, as it waits for them, and the handle closes
-  /// once it ended — while reads and mutations go on. A call made after one
-  /// that waits queues behind it (arrival order). `cancel()` kills its git
-  /// (`jj.cancelled`). git sends no progress, so `progress` stays empty.
+  /// this handle's [gitFetch], [fix], next poll and [close] — they wait for it,
+  /// and the handle closes once it ended — while reads, mutations and
+  /// [gitPush] (a dry run too) go on. The poll itself waits for a running
+  /// fetch, push or fix. A call made after one that waits queues behind it
+  /// (arrival order). `cancel()` kills its git (`jj.cancelled`). git sends no
+  /// progress, so `progress` stays empty.
   NetworkOperation<WarnedList<RemoteRefChange>> remoteChanges(String remoteName) {
     if (_closed) {
       throw RepoHandleClosedError();

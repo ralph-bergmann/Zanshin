@@ -92,8 +92,8 @@ enum WindowLevelMode: String {
 ///   for the whole window is its height limited to it; the content then scrolls.
 ///   A window that does not grow stays where the user moved it, also beyond the edge.
 /// - **The user's frame**: once the user resized (a live resize) or zoomed a
-///   position-only dialog, it keeps the frame they gave it (Settings, Push), past
-///   the bottom too, until `follow` moves it to another display. One that `follow`
+///   position-only dialog, it keeps the frame they gave it (Settings), past the
+///   bottom too, until `follow` moves it to another display. One that `follow`
 ///   limited keeps the lower height when it is called back to a higher display, as
 ///   a `full` dialog does.
 /// - **Level `floating`**: `.floating` while `NSApp.isActive`, `.normal` once it

@@ -124,9 +124,15 @@ Bookmark remoteBookmark(String name, String remote, String target, {bool tracked
       synced: synced,
     );
 
-/// A local tag [name] on [target].
-Tag localTag(String name, String? target) =>
-    Tag(name: name, target: target, kind: const LocalTag(), conflicted: false, synced: true);
+/// A local tag [name] on [target], the change of [commit].
+Tag localTag(String name, String? target, {String? commit}) => Tag(
+  name: name,
+  target: target,
+  targetCommitId: commit,
+  kind: const LocalTag(),
+  conflicted: false,
+  synced: true,
+);
 
 /// A remote tag [name]@[remote] on [target], tracked unless [tracked] is false; [synced]: tracked and where the local
 /// one is.

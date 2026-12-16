@@ -19,6 +19,13 @@ abstract interface class RemoteSync {
   /// Every configured remote's name (`RepoHandle.remotes`).
   Future<List<String>> remoteNames();
 
+  /// The local and the remote bookmarks, in the order `jj bookmark list` prints them (`RepoHandle.bookmarks` with
+  /// `allRemotes`).
+  Future<List<Bookmark>> bookmarks();
+
+  /// The local and the remote tags, in the order `jj tag list` prints them (`RepoHandle.tags`).
+  Future<List<Tag>> tags();
+
   /// `jj git fetch` with the CLI's default remotes: no remote is passed (decision 16.44); with [remotes], `--remote`
   /// each of them, as an exact name pattern ([fetchCommand]).
   NetworkOperation<GitFetchResult> fetch({List<String>? remotes});
@@ -29,7 +36,8 @@ abstract interface class RemoteSync {
   /// `jj git push` as [request] says (a dry run while [PushRequest.dryRun]).
   NetworkOperation<GitPushResult> push(PushRequest request);
 
-  /// What the Push sheet says about the config: the effective `revsets.git-sign-on-push` and `revsets.git-push`.
+  /// What the Push sheet needs from the config: the effective `revsets.git-sign-on-push`, `revsets.git-push` and
+  /// `git.push`. The read needs no handle, so no running call holds it back.
   Future<PushConfig> pushConfig();
 
   /// `jj bookmark track` of the `NAME@REMOTE` [symbols] (`RepoHandle.bookmarkTrack`; the Push sheet's Track fix-it,
@@ -43,11 +51,11 @@ abstract interface class RemoteSync {
   Future<void> rename(String oldName, String newName);
 }
 
-/// The config the Push sheet names (Story 11.8 item 7).
+/// The config the Push sheet reads.
 @immutable
 class PushConfig {
-  /// The [signOnPushRevset] and the [gitPushRevset].
-  const PushConfig({this.signOnPushRevset, this.gitPushRevset});
+  /// The [signOnPushRevset], the [gitPushRevset] and [gitPush].
+  const PushConfig({this.signOnPushRevset, this.gitPushRevset, this.gitPush});
 
   /// `revsets.git-sign-on-push`, the commits the push signs (it rebases their descendants); null when unset (jj's
   /// default `none()`) or unread. A deprecated `git.sign-on-push` arrives here migrated, as jj migrates it.
@@ -55,6 +63,9 @@ class PushConfig {
 
   /// `revsets.git-push`, the bare push's revset; null when unread.
   final String? gitPushRevset;
+
+  /// `git.push`, the default push remotes, as its TOML text: only compared, never read; null when unset or unread.
+  final String? gitPush;
 
   /// Whether the push can sign anything: [signOnPushRevset] is read and not jj's default `none()`.
   // shortcut: a text compare, so a revset that only evaluates to nothing still counts; a dry run's sign plan says
@@ -260,6 +271,12 @@ class RepoRemoteSync implements RemoteSync {
   ];
 
   @override
+  Future<List<Bookmark>> bookmarks() async => await _handle.bookmarks(allRemotes: true);
+
+  @override
+  Future<List<Tag>> tags() async => await _handle.tags();
+
+  @override
   NetworkOperation<GitFetchResult> fetch({List<String>? remotes}) => _handle.gitFetch(
     remotes: remotes == null ? const DefaultFetchRemotes() : NamedFetchRemotes(remotes.map(exactNamePattern).toList()),
   );
@@ -298,5 +315,6 @@ class RepoRemoteSync implements RemoteSync {
   Future<PushConfig> pushConfig() async => PushConfig(
     signOnPushRevset: tomlStringValue(await _config('revsets.git-sign-on-push')), // l10n-ignore: jj config name
     gitPushRevset: tomlStringValue(await _config('revsets.git-push')), // l10n-ignore: jj config name
+    gitPush: await _config('git.push'), // l10n-ignore: jj config name
   );
 }

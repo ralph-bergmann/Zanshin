@@ -67,6 +67,10 @@ class _RemoteCheck {
   /// The failure per remote that could not be checked.
   final failures = <String, ZanshinFfiException>{};
 
+  /// The remotes a push went to before they answered or failed: what they say now is out of date, so it asks them no
+  /// more and drops an answer on its way.
+  final _pushed = <String>{};
+
   /// The remotes it last set out to ask, in jj's order.
   var remotes = const <String>[];
 
@@ -82,14 +86,15 @@ class _RemoteCheck {
   /// Whether the user stopped it.
   var stopped = false;
 
-  /// Whether something else ended it early: the project is about to close, or a fetch that waited behind it was stopped.
+  /// Whether something else ended it early: the project is about to close, a fetch that waited behind it was stopped, or
+  /// a push made it out of date.
   var cancelled = false;
 
-  /// Whether each of [remotes] answered.
+  /// Whether each of [remotes] answered; one a push went to before did not.
   bool get answered => remotes.every(changes.containsKey);
 
-  /// Whether it was [cancelled] before each of [remotes] answered or failed, without the user's stop.
-  bool get cutShort => cancelled && !stopped && !remotes.every(has);
+  /// Whether it was [cancelled] before each of [remotes] was [settled], without the user's stop.
+  bool get cutShort => cancelled && !stopped && !remotes.every(settled);
 
   /// What changed, per remote that answered with a change.
   List<LocalizedText> get changedTexts => <LocalizedText>[
@@ -120,8 +125,32 @@ class _RemoteCheck {
           ].join('\n');
   }
 
-  /// Whether [remote] answered or failed.
-  bool has(String remote) => changes.containsKey(remote) || failures.containsKey(remote);
+  /// Whether [remote] answered, failed or was pushed to: there is nothing more to learn from it.
+  bool settled(String remote) =>
+      changes.containsKey(remote) || failures.containsKey(remote) || _pushed.contains(remote);
+
+  /// [remote] answered with [found]; dropped when a push went to it meanwhile.
+  void answer(String remote, List<RemoteRefChange> found) {
+    if (!settled(remote)) {
+      changes[remote] = found;
+    }
+  }
+
+  /// [remote] could not be checked because of [error]; dropped when a push went to it meanwhile.
+  void fail(String remote, ZanshinFfiException error) {
+    if (!settled(remote)) {
+      failures[remote] = error;
+    }
+  }
+
+  /// A push went to [remotes].
+  void pushedTo(List<String> remotes) {
+    for (final remote in remotes) {
+      if (!settled(remote)) {
+        _pushed.add(remote);
+      }
+    }
+  }
 }
 
 /// One open repository's sync: Fetch, the Push sheet's open state, the check for remote changes and its badge, over
@@ -142,8 +171,8 @@ class _RemoteCheck {
 ///   and on [poll] (the app turned active), each default fetch remote's `remoteChanges`. The [badge] counts the bookmark
 ///   changes (tags excluded); a remote that fails shows no message and keeps its number; checks never overlap; none
 ///   starts while Zanshin is not in front or shows no window (one that runs goes on), while the working copy is stale
-///   (no badge shows either) or the setting is Off. Turning it Off clears the badge. The log names what started a check,
-///   and the error code of a failure.
+///   (no badge shows either) or the setting is Off. Turning it Off clears the badge. A push that is sent ends it: the
+///   push changes the remote it asks. The log names what started a check, and the error code of a failure.
 /// - **Push:** [openPush] opens the sheet ([pushSheet]); its result shows in the toast with Undo while recorded, through
 ///   [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning and Redo). While [pushNow]'s push without
 ///   the sheet runs ([pushing]), [stopPush] stops it; the neutral toast names the remotes it reached, or that nothing
@@ -154,7 +183,8 @@ class _RemoteCheck {
 ///   found, then per remote what changed there or, as a warning, why it could not be checked; "Up to date" only when
 ///   every read worked and every remote answered without a change. A graph that ends in an error shows that error
 ///   itself. While it [waitsForRemotes], [stopReload] stops the check. A fetch that runs or starts meanwhile reports the
-///   remotes instead. It fetches nothing.
+///   remotes instead. A push meanwhile leaves the check running without the remotes it goes to: one that had not
+///   answered yet is neither counted nor named. It fetches nothing.
 /// - **Leaving** (the project is about to close or switch) cancels the checks. It does nothing to the open sheet's dry
 ///   runs: their plans arrive as usual. A fetch or push runs on, and the leave sheet asks about it ([operations]: it
 ///   waits for them, stops them through [stopOperation] or runs a failed one again through [retryOperation]). After
@@ -201,9 +231,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The fetch, checks and pushes in flight, which [dispose] cancels; leaving cancels only the checks.
   final _running = <NetworkOperation<Object?>>{};
 
-  /// The check's call that each unanswered push was sent behind, the window's push included. A push sent while none ran
-  /// is not here, and the check's next remote waits behind such a push itself.
-  final _pushesBehind = <NetworkOperation<Object?>>[];
+  /// [_check] and those it replaced, cancelled but still without jj's answer.
+  final _checks = <_RemoteCheck>{};
 
   var _reloading = false;
 
@@ -249,8 +278,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// Whether the open sheet's push runs, as last seen; the enable rules change with it.
   var _sheetPushing = false;
 
-  /// How many dry runs of the Push sheet jj did not answer yet, also those of an earlier command or a closed sheet.
-  var _sheetDryRuns = 0;
   var _pushRequests = 0;
   var _disposed = false;
 
@@ -309,9 +336,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// Whether a [reload] runs.
   bool get reloading => _reloading;
 
-  /// Whether the running [reload] waits for the remotes: its own reads are done, or they wait behind the check too.
-  /// [stopReload] stops it.
-  bool get waitsForRemotes => _reloading && (_check?.reload ?? false) && (!_reloadReading || _readsWaitForCheck);
+  /// Whether the running [reload] waits for the remotes: its own reads are done. [stopReload] stops it.
+  bool get waitsForRemotes => _reloading && (_check?.reload ?? false) && !_reloadReading;
 
   /// The bookmark changes the last checks found, per remote; empty while stale.
   Map<String, List<String>> get remoteChanges => _stale ? const <String, List<String>>{} : _changes;
@@ -329,13 +355,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   List<SyncOperation> get operations => <SyncOperation>[?_sheetOperation, ?_pushOperation, ?_fetchOperation];
 
   String? get _layoutOp => _graph.layout?.operationId;
-
-  /// Whether the project's reads wait for the check that runs: a push or the sheet's dry runs wait their turn behind it,
-  /// and the worker runs no read before a call that waits.
-  bool get _readsWaitForCheck => switch (_check?.running) {
-    final NetworkOperation<Object?> running => _sheetDryRuns > 0 || _pushesBehind.contains(running),
-    null => false,
-  };
 
   List<String> get _remoteNames => _remotes?.names ?? const <String>[];
 
@@ -378,7 +397,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _notify();
     }
     if (!_disposed) {
-      // Not among the reads: the sheet's dry runs would wait behind the check and hold up every read sent after them.
+      // Not among the reads: the sheet's dry runs would hold up every read sent after them.
       unawaited(_push?.reloadRemotes());
       _reportReload(reads, check);
     }
@@ -480,7 +499,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       syncing: _syncing,
       onPushed: _pushed,
       fetch: fetch,
-      onDryRun: _sheetDryRunSent,
       onPush: _pushSent,
     )..addListener(_sheetChanged);
     _push = model;
@@ -509,7 +527,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     StreamSubscription<ProgressEvent>? progress;
     try {
       final NetworkOperation<GitPushResult> operation = _windowlessPush = _inFlight(_sync.push(request.asPush));
-      _pushSent(operation.result);
+      _pushSent(running.remotes);
       progress = operation.progress.listen((event) {
         running._progress = event.progress;
         _notify();
@@ -653,6 +671,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
     final check = _RemoteCheck(_fetches, cause);
     _check = check;
+    _checks.add(check);
     await (check.background = _askInBackground(check));
   }
 
@@ -684,6 +703,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       check = _RemoteCheck(_fetches, 'Reload');
     }
     _check = check..reload = true;
+    _checks.add(check);
     // What it found after the setting was turned Off counts again.
     _apply(check);
     return check;
@@ -706,6 +726,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   void _endCheck(_RemoteCheck check) {
+    _checks.remove(check);
     if (identical(_check, check)) {
       _check = null;
     }
@@ -725,21 +746,21 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  /// Asks each of [remotes] that [check] has no answer or failure of, one after the other; a failure does not keep the
-  /// next one from being asked.
+  /// Asks each of [remotes] that is not settled for [check], one after the other; a failure does not keep the next one
+  /// from being asked.
   Future<void> _ask(_RemoteCheck check, List<String> remotes) async {
     check.remotes = remotes;
     for (final remote in remotes) {
       if (check.stopped || check.cancelled || !_counts(check)) {
         return;
       }
-      if (check.has(remote)) {
+      if (check.settled(remote)) {
         continue;
       }
       _logStart(check);
       try {
         final NetworkOperation<List<RemoteRefChange>> call = check.running = _inFlight(_sync.remoteChanges(remote));
-        check.changes[remote] = await call.result;
+        check.answer(remote, await call.result);
       } on ZanshinFfiException catch (error) {
         if (error.code == 'jj.cancelled') {
           check.cancelled = true;
@@ -747,7 +768,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
           // Only a Reload shows it: the background tries again at its next check. The log gets the code alone, since
           // git's text can hold a URL.
           _log.warning('checking a remote failed: ${error.code}');
-          check.failures[remote] = error;
+          check.fail(remote, error);
         }
         // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
       } on RepoHandleClosedError {
@@ -880,7 +901,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _push?.cancelRunning();
   }
 
-  /// The project is about to be left: the check in flight stops; a fetch or push runs on, the leave sheet asks about it.
+  /// Stops the check in flight: the project is about to be left (a fetch or push runs on, the leave sheet asks about it),
+  /// or a push made a check in the background out of date.
   void _cancelChecks() {
     _check?.cancelled = true;
     unawaited(_check?.running?.cancel());
@@ -1220,34 +1242,14 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  /// Counts a dry run of the sheet until its [answer] comes.
-  void _sheetDryRunSent(Future<GitPushResult> answer) {
-    _addSheetDryRuns(1);
-    answer.whenComplete(() => _addSheetDryRuns(-1)).ignore();
-  }
-
-  void _addSheetDryRuns(int count) {
-    _sheetDryRuns += count;
-    _waitingChanged();
-  }
-
-  /// Notes the check's call that a push waits behind, until the push's [answer] comes: one stopped while it waits keeps
-  /// its turn.
-  void _pushSent(Future<GitPushResult> answer) {
-    if (_check?.running case final NetworkOperation<Object?> running) {
-      _pushesBehind.add(running);
-      _waitingChanged();
-      answer.whenComplete(() {
-        _pushesBehind.remove(running);
-        _waitingChanged();
-      }).ignore();
+  /// A push to [remotes] was sent: the checks that run no longer count what those remotes say, and the one in the
+  /// background ends. A Reload's goes on, as the user waits for its message.
+  void _pushSent(List<String> remotes) {
+    for (final _RemoteCheck check in _checks) {
+      check.pushedTo(remotes);
     }
-  }
-
-  /// While a Reload reads, the calls behind the check say whether it waits for the remotes.
-  void _waitingChanged() {
-    if (_reloadReading) {
-      _notify();
+    if (_check?.reload == false) {
+      _cancelChecks();
     }
   }
 
