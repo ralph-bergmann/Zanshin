@@ -12,11 +12,24 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
 warnings: [multiple-goals]
-deferred: []
+deferred:
+  - summary: >-
+      The first tick in the Push window moves every row below a bookmark the bulk mode skips, because that bookmark's
+      explanation and its chip go with the mode.
+    evidence: |-
+      A deleted bookmark that `jj git push` skips shows "tick it to push it anyway", a sentence of help and the chip
+      "Push with --deleted". `PushSheetModel.skippedOn` answers null in the custom mode, and the first tick by hand turns
+      the mode custom, so these lines go at once. Measured on 2026-12-16 with a throwaway widget test, a deleted bookmark
+      above four others, the list at its top: the rows below moved up by 80 px (230 to 150) in the frame of the tick, so
+      the next click can land on another row's checkbox. The code is older than Story 14.121: the story and this run keep
+      the room of what stands below the rows, not of lines inside a row.
+    location: >-
+      app/lib/src/features/sync/push_sheet.dart (_rowSubs), app/lib/src/features/sync/push_sheet_model.dart (skippedOn)
+    severity: medium
 ---
 
 <intent-contract>
@@ -49,6 +62,8 @@ Decisions, item 1:
 - `PushSheetModel.wentElsewhere` says that the last push sent nothing for this reason. `SyncModel` turns it into a failure with the app's own text (`pushRemotesChanged`), `recorded: false`. The leave sheet then shows what it shows for every failed push: Keep Open, Retry, Close Anyway, and "jj recorded nothing.".
 - The text is the same after a first push and after a Retry. The refusal that came before a Retry is no longer the reason why nothing was pushed.
 - Such a push counts as a failed one (`_pushHasFailed`), so Retry works after a first push that went elsewhere too. Retry pushes to the new remotes. Pressed while the Push window still reads them, it reads them again, waits until the window shows them, and then pushes there (changed after the review; before, it ended with the same failure).
+- That holds only after a failure that said the remotes changed (follow-up review). After any other failed push, a Retry during which the window's remotes become others pushes nothing and shows the earlier failure again; the window shows the new remotes, and the next Retry pushes there. When the remotes stay the same, such a Retry waits for the read and pushes.
+- The operation the leave sheet waits for takes the window's remotes when the push starts, not when Retry is pressed (follow-up review), so the sheet names the remote that gets the push.
 - The Push window itself gets no new message: its remotes change before the user's eyes, as before. The toast "The push failed: …" comes only while the leave sheet watches, as for a refused push.
 - A push pressed before the dry run answered compares `git.push` instead of the remotes (older than this run). If another program wrote the same value there, the text says "changed" too.
 
@@ -112,6 +127,61 @@ The lenses got the diff without this plan file, because only the edge-case lens 
   - `[low]` `[reject]` The kept room applies without sign-on-push too — intended; empty space at the end of the list.
   - `[false]` `[reject]` The plan has no witnesses, outcomes or result yet — the plan was not finished when the lens read it; this names no defect in the code.
 
+### 2026-12-16 — Review pass (follow-up)
+
+The lenses got the diff without the two planning files. `carried` marks a claim the pass above has already judged; the code there still reads the same.
+
+- verdicts: 41 findings — high 0, medium 8, low 28, false 5, maybe-false 0
+- findings (blind-hunter):
+  - `[medium]` `[patch]` The leave sheet names the wrong remote while a Retry pushes — real: the operation took the window's remotes when Retry was pressed, and the Retry can wait for other ones. The sheet said "Waiting for the push to origin…" while upstream got the push. It takes them when the push starts now, seen failing first.
+  - `[medium]` `[patch]` Retry can push to remotes the user never saw — real after another failure than changed remotes: with the window reading its remotes again, a Retry of a push to origin and upstream pushed `jj git push` to a new default `backup`, and nothing had said so. Such a Retry pushes nothing now, seen failing first. After the failure that names the change the user has been told, and the window shows the remotes before the push goes out.
+  - `[low]` `[reject]` Retry on the new remotes can also run a tracking nobody asked for — it runs what the Push window's footer shows then, tracking lines included, as Push there does. Asking in the leave sheet needs a new step for a rare case.
+  - `[low]` `[reject]` The Retry race is fixed in one order only — real: a read that starts while the Retry already plans drops that plan, and the Retry shows the earlier failure again. Nothing is pushed and the next Retry works; the fix is a loop for a rare overlap.
+  - `[low]` `[reject]` An early push can report a change that did not happen — carried: nothing was pushed then either, only the reason is imprecise.
+  - `[low]` `[reject]` The reason promises a result before it exists, and no test covers a refused read — carried: true until the read ends, or when jj refuses that read; the window then shows jj's reason.
+  - `[low]` `[patch]` `PushDialog.prompt.md` does not describe a push that finds other defaults — one passage added to its "Remotes" point.
+  - `[low]` `[patch]` The Retry documentation contradicts itself ("as it ran", "pushes to those") — `ConfirmDialog.prompt.md` and the doc comment of `retryOperation` say now that the window's push runs as the window shows it.
+  - `[low]` `[patch]` The doc of `_sheetFailure` leaves out an early push that found nothing to send — named now. That such a push lets the project close is carried: jj ends it as a success.
+  - `[low]` `[reject]` The kept room covers more of the footer than its command, and it only grows — real and needed: a tick that takes jj's error text out of the footer must not move the rows either. `PushDialog.prompt.md` says "together with the footer". The cost is empty space at the end of the list until the width changes.
+  - `[low]` `[reject]` The whole list builds again on every frame of a window resize — real for a change of height; before, that was only a layout. There are a few dozen rows at most in everyday use, and the fix needs a second way to hand the footer's height down.
+  - `[low]` `[patch]` The second new host test does not prove where the push went, and both repeat a helper — the fallback that could hide a missing window is gone, the real push is held and the sheet must name upstream, and the helper stands once.
+  - `[low]` `[reject]` The name `wentElsewhere` says the opposite of what happened — the getter's doc says what it means, and it matches the older `_goesElsewhere`. A matter of taste.
+- findings (edge-case-hunter):
+  - `[medium]` `[patch]` Retry of a push to remotes chosen by hand while a load reads changed remotes pushes to a remote never chosen — the same defect as the second finding, the same fix; the new test has this case.
+  - `[low]` `[reject]` A newer load during the Retry's own load ends the Retry without a push — see the fourth finding.
+  - `[medium]` `[patch]` The operation keeps the old remotes — the same defect as the first finding, the same fix.
+  - `[low]` `[reject]` Every Retry repeats "remotes changed" when the new remote needs nothing or its dry run is refused — carried: a Retry that cannot push shows the earlier failure, the Push window shows the reason.
+  - `[low]` `[reject]` An early push fails although the changed `git.push` names the same remotes — carried, see the fifth finding.
+  - `[low]` `[reject]` jj refuses the read after the push — carried, see the sixth finding.
+  - `[low]` `[reject]` The notification outlives the Push window it names — carried: true after Close Anyway, not worth a second text.
+  - `[low]` `[reject]` Without a leave sheet the press silently sends nothing — carried: the intent excludes a new message in the Push window; its chips change before the user's eyes.
+  - `[medium]` `[defer]` The first tick takes the skip lines out of a row, and the rows jump — real and measured, 80 px, but older than this change: `deferred`. The readme entry of this run claimed more than the code does ("a tick moves no row"); it speaks only of the notes and the footer now.
+  - `[low]` `[reject]` The list keeps a tall error text's height — see the tenth finding.
+  - `[low]` `[reject]` Claim "the next Retry pushes to the remotes the Push window shows now" fails once after a refused read — real: that Retry finds the remotes changed again, says so truthfully and loads, and the one after it pushes. It needs jj to refuse a read right after the push.
+- findings (verification-gap):
+  - `[low]` `[patch]` No test stops a push while it finds that the default remotes changed — added as a second case of the stop test; seen failing with the check before that branch taken out.
+  - `[medium]` `[patch]` The leave sheet can name the wrong remote while a Retry pushes — the same defect as the first finding, the same fix.
+  - `[low]` `[patch]` A fallback weakens one assertion — gone, see the twelfth finding.
+- findings (intent-alignment):
+  - `[low]` `[patch]` A Retry pressed before the window shows the new remotes pushes there in one press, and the test does not show the order — the push goes out only after the window has read and checked the new remotes, and the failure had named the change, so the intent's "never" holds. The test now holds the push and reads the window's remotes and the sheet's sentence meanwhile.
+  - `[medium]` `[patch]` The leave sheet's text does not match the state — "Waiting for the push to origin…" is the first finding; "The Push window shows the new ones." during the read is carried.
+  - `[medium]` `[patch]` The change of `replanFailed` reaches further than a push that found other remotes — real, the second finding. Where the remotes stay the same, the Retry pushes now instead of failing again; that had no test and has one now.
+  - `[low]` `[reject]` An early push judges by the config's text — carried, see the fifth finding.
+  - `[false]` `[reject]` The failure also shows in the project's notifications — every failure of a watched push does, and the model test asserts it; nothing goes wrong.
+  - `[low]` `[reject]` The footer is outside the named surfaces, and the room is kept without signing too — carried: the intent's problem is that every tick moves the rows, and the footer's command goes with the same tick.
+  - `[low]` `[reject]` "Nothing to push" is tested by a tick, not by a dry run that is out, and not together with the signing notes — one condition in one widget takes the line away in both cases; the combination is carried.
+  - `[false]` `[reject]` Keep Open and Close Anyway are only listed after this failure — the buttons do not depend on the reason, and other tests in the file press them after a failed push.
+  - `[low]` `[reject]` The push from the Push window is started on the model — the defect is in the leave sheet, which the test reads and clicks; the Push button calls that method.
+  - `[false]` `[reject]` The host tests do not render the Push window — `push_sheet_test.dart`, "outside the app: Push pushes nothing and shows upstream; the next Push pushes there", taps Push there and reads chips and command.
+  - `[low]` `[patch]` The target of the next Retry is only inferred from `chosen` — the sheet's sentence names it now while the push is held.
+  - `[low]` `[reject]` The real worker's test covers the checked path only and pushes twice instead of pressing Retry — what jj reads and sends is shown there; Retry calls the same `push`. The early path compares a config value.
+  - `[false]` `[reject]` No test runs leave sheet, Retry and real worker together — carried.
+  - `[false]` `[reject]` The diff does not show the witnesses — they are in this plan, which only the edge-case lens may see.
+- witness check (asked for by the dispatch, beside the lenses): each change was taken back and its listed tests run.
+  - Every listed test fails on the change it is listed for, with the failure recorded below.
+  - `[low]` `[patch]` The reset of `wentElsewhere` by the next push had no entry — its assertion existed; seen failing and listed now.
+  - `[medium]` `[patch]` A Retry during a reload after another failure had changed without a test or an entry — the second finding and the third intent finding.
+
 ## Verification
 
 **Commands:**
@@ -138,7 +208,25 @@ Item 2, `push_sheet_test.dart`, group "the notes below the rows", seen failing b
 - `in a list scrolled to its end no row moves when an untick makes the command a line shorter`: at location ['push-row-bookmark-b0'] is <-1072.0> instead of <-1090.0>
 - `a tick that takes the note about empty remotes away leaves the note about signing as it is`: Expected: <27>, Actual: <26> (the id of its semantics node)
 
-**Results** (after the review's patches):
+Follow-up review. All of the tests above were run again with their change taken back, and each failed as listed. New or added:
+
+- `leave_sheet_host_test.dart`, `Retry while the Push window still reads jj's new default push remotes waits for them and pushes there`, the new expectation while the push is held, on the code before the fix: Expected: exactly one matching candidate, Actual: Found 0 widgets with text "Waiting for the push to upstream…"
+- `leave_sheet_model_test.dart`, `Retry while the Push window reads its remotes again after a refused push pushes nothing when they are others now, which nobody has said`, on the code before the fix: Expected: [], Actual: ['jj git push']
+- `leave_sheet_model_test.dart`, `Retry while the Push window reads its remotes again after a refused push pushes the same again`, with the load in `replanFailed` taken back: Expected: ['jj git push --remote origin --remote upstream'], Actual: []
+- `push_sheet_model_test.dart`, `a stop while the default push remotes are read, which changed: the push never starts, nothing was sent`, with the cancel check after `_goesElsewhere` taken out: Expected: (PushSheetPhase.ready, null, []), Actual: (PushSheetPhase.ready, null, null)
+- `remote_sync_test.dart`, real worker, `a git.push written while the Push window is open: Push goes only to the remote the window shows`, with the reset of `_wentElsewhere` in `push` taken back: Expected: false, Actual: <true>
+
+**Results of the follow-up review** (after its patches):
+
+- `cargo make test-app test/features/sync test/l10n`: 609 passed
+- `cargo make test-app test/widgetbook`: 684 passed
+- `cargo make test-app` on the other tests that use these models (four files in `test/app`, `test/features/home`, `test/features/window`, `projects_window_test.dart`, `settings_remotes_group_test.dart`, `graph_toasts_test.dart`, `remote_sync_conformance_test.dart`): 936 passed
+- `cargo make --allow-private test-dart-analyze`: 0 findings
+- `dart format --set-exit-if-changed app/lib/src/features/sync app/lib/src/features/window app/lib/l10n app/test/features/sync app/widgetbook`: 66 files, 0 changed
+- Not looked at in the running app: this pass changes no layout, only which remote an existing sentence names.
+- Not run, by the gate rule: the full gate. No Rust file and no other Dart package changed.
+
+**Results of the first pass** (after the review's patches):
 
 - `cargo make test-app test/features/sync test/l10n`: 606 passed
 - `cargo make test-app test/widgetbook`: 684 passed
@@ -153,24 +241,32 @@ Item 2, `push_sheet_test.dart`, group "the notes below the rows", seen failing b
 Status: built
 
 **Items:**
-1. Fixed (`dd9a353d67f0ed8ad9a3658cc2e25d61cbee5320`): a push that finds jj's default push remotes changed ends as a failure in the leave sheet. The project stays open, the sheet says why, and Retry pushes to the new remotes.
-2. Fixed (`dd9a353d67f0ed8ad9a3658cc2e25d61cbee5320`): in a list scrolled to its end no tick moves the rows. The note about remotes that get nothing, "Nothing to push" and the footer's command keep their room.
+1. Fixed (`dd9a353d67f0ed8ad9a3658cc2e25d61cbee5320`): a push that finds jj's default push remotes changed ends as a failure in the leave sheet. The project stays open, the sheet says why, and Retry pushes to the new remotes. Corrected in the follow-up review (`55336535025dbda7052cd909060f912d94ec1356`): the sheet names the remotes such a Retry pushes to, and a Retry after any other failure does not go to remotes that changed meanwhile.
+2. Fixed (`dd9a353d67f0ed8ad9a3658cc2e25d61cbee5320`): in a list scrolled to its end the rows stand still when the note about remotes that get nothing, "Nothing to push" or the footer's command goes; they keep their room. Lines inside a row that go with the first tick still move the rows below it (deferred).
 
 **Summary:** Both faults were there as described. For the first, the sheet's model now says that a push sent nothing for this reason, and the sync model makes a failure of it with the text "jj's default push remotes changed, so nothing was pushed. The Push window shows the new ones.". For the second, everything below the rows shares the room that Story 14.121 gave the notes about signing, and the footer's height is part of it.
 
 **Files changed:**
-- `app/lib/src/features/sync/push_sheet_model.dart` -- `wentElsewhere`; such a push counts as failed; a Retry while the remotes are still read reads them again.
-- `app/lib/src/features/sync/sync_model.dart` -- how the window's push failed is worked out in `_sheetFailure`, with the new reason.
+- `app/lib/src/features/sync/push_sheet_model.dart` -- `wentElsewhere`; such a push counts as failed; a Retry while the remotes are still read reads them again, and goes to changed remotes only after a failure that said so.
+- `app/lib/src/features/sync/sync_model.dart` -- how the window's push failed is worked out in `_sheetFailure`, with the new reason; the operation takes the window's remotes when its push starts.
 - `app/lib/src/features/sync/push_sheet.dart` -- all notes below the rows in one `_KeptHeight`, which holds the footer's height too; the note about signing is keyed.
 - `app/lib/src/features/window/leave_operation.dart` -- a doc comment.
 - `app/lib/l10n/` -- the new text and the generated files.
-- `app/test/features/sync/` -- nine new tests and one new expectation in the real worker's test.
+- `app/test/features/sync/` -- twelve new tests and new expectations in two others, one of them the real worker's.
 - `_bmad-output/implementation-artifacts/design_system/` -- `ConfirmDialog.prompt.md`, `PushDialog.prompt.md` and the change log in `readme.md`. Not published.
 
-**Review:** four lenses, 37 findings, none deferred. Fifteen were patched, in eight entries: two medium (a Retry without effect while the remotes are still read; rows moved by the footer, which this change had made worse in one case) and six low (two comments, a doc, the key of the note about signing, two points in the tests). Twenty-two were rejected, each with its reason in the Review Triage Log. They concern rare cases with an imprecise reason, spare room at the end of the list, the look of the reason, a push that jj itself ends as a success, and messages outside the two items.
+**Review (follow-up pass):** four lenses, 41 findings. Fifteen were patched, in seven entries: two medium (the leave sheet named the wrong remote while a Retry pushed; a Retry could push to changed remotes nobody had named) and five low (a missing test of a stop, two weak points of a host test, three places in comments and the design system). One medium finding is deferred: the first tick takes the skip lines out of a row, and the rows below it jump. Twenty-five were rejected, each with its reason in the Review Triage Log; about half of them repeat claims the first pass had judged. The others concern a Retry that shows the earlier failure once more in a rare overlap, a tracking the Push window's footer shows, empty room at the end of the list, the cost of resizing the window, a name, and test surfaces that other tests cover.
 
-**Follow-up review:** recommended, because two medium entries were patched. No lens has read the footer's part in `_KeptHeight` and the two layout builders around the list, which came after the review. They have their own tests and were looked at in the running catalogue, but not while the window's height changes.
+**Witnesses:** every listed test was run with its change taken back, and each failed as listed. Two changes had no entry and have one now: the reset of `wentElsewhere`, and a Retry during a reload after another failure.
+
+**Review (first pass):** four lenses, 37 findings, none deferred. Fifteen were patched, in eight entries: two medium (a Retry without effect while the remotes are still read; rows moved by the footer, which this change had made worse in one case) and six low (two comments, a doc, the key of the note about signing, two points in the tests). Twenty-two were rejected, each with its reason in the Review Triage Log. They concern rare cases with an imprecise reason, spare room at the end of the list, the look of the reason, a push that jj itself ends as a success, and messages outside the two items.
+
+**Follow-up review:** not recommended. This pass patched no high entry (high 0, medium 2, low 5). The lenses have read the footer's part in `_KeptHeight` and the two layout builders now, and found no wrong layout, only the cost of a rebuild while the window's height changes.
+
+**Verification:** the sync, l10n and widgetbook tests, the other tests that use these models, the analyze step and the format check are green; the numbers are under Verification. The full gate was not run, by the gate rule.
 
 **Residual risk:**
+- Once the Push window has read other remotes, Retry pushes to what the window shows, also when the earlier push went to remotes chosen by hand. The leave sheet names them only while it waits. This rule is older than this run.
+- A reload that starts while a Retry already plans ends that Retry with the earlier failure, without a push. The next Retry works.
 - An early push that jj ends with "Nothing changed." still lets the project close, and no message says so. jj counts it as a success.
 - When another program writes the same default remotes in another form while the first dry run is out, the reason says "changed" although the remotes are the same.
