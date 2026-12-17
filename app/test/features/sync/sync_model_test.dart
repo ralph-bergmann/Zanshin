@@ -1479,6 +1479,33 @@ void main() {
         expect(await _toastText(tester, rig.toasts), 'The push failed: Could not resolve host');
       });
 
+      for (final (String what, String said) in <(String, String)>[
+        ('one line', 'Could not resolve host'),
+        (
+          'several lines',
+          'Git process failed: External git program failed:\nssh: Could not resolve host\nfatal: Could not read',
+        ),
+      ]) {
+        _rigTest("git's text of $what ends with line breaks: the toast and its tooltip end with the last line", (
+          tester,
+        ) async {
+          final rig = _Rig();
+          await tester.pump();
+          for (final ending in <String>['\n', '\n\n']) {
+            rig.sync.pushAnswer = (_) => pushResult(
+              const <String, List<PushRef>>{},
+              failure: PushFailure(kind: PushFailureKind.pushError, message: '$said$ending'),
+            );
+            expect(await rig.model.pushNow(request), isFalse);
+            expect(await _toastText(tester, rig.toasts), 'The push failed: $said');
+            expect(
+              tester.widget<ZsToast>(find.byType(ZsToast)).tooltip,
+              said.contains('\n') ? 'The push failed: $said' : isNull,
+            );
+          }
+        });
+      }
+
       _rigTest('a failed push carries a kind, so a second one replaces the first', (tester) async {
         final rig = _Rig();
         await tester.pump();

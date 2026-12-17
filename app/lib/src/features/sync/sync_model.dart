@@ -946,7 +946,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
     return failure == null || failure.kind == PushFailureKind.cancelled
         ? null
-        : (reason: _pushFailureText(failure), recorded: result.recorded);
+        : (reason: pushFailureText(failure), recorded: result.recorded);
   }
 
   /// The Retry of the window's push in [sheet] as [operation]: plans again, then pushes, unless the leave stopped it
@@ -1005,7 +1005,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       return null;
     }
     if (sheet.outcome case PushOutcome(:final PushFailure failure, :final int recorded)) {
-      return (reason: _pushFailureText(failure), recorded: recorded > 0);
+      return (reason: pushFailureText(failure), recorded: recorded > 0);
     }
     if (sheet.pushError case final ZanshinFfiException refused) {
       return _failureOf(refused);
@@ -1287,7 +1287,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     },
   );
 
-  ShellToastEntry _pushRefusedEntry(PushFailure failure) => _pushFailedEntry((_) => _pushFailureText(failure));
+  ShellToastEntry _pushRefusedEntry(PushFailure failure) => _pushFailedEntry((_) => pushFailureText(failure));
 
   /// Reports the pushes of one click that ran, with what they answered in order; none when jj refused the first one.
   void _pushed(List<GitPushResult> results) {
@@ -1516,9 +1516,6 @@ class SyncOperation extends LeaveOperation {
 SyncFailure? _failureOf(ZanshinFfiException error) => error.code == 'jj.cancelled'
     ? null
     : (reason: <String>[error.context ?? error.code, ...error.hints].join('\n'), recorded: false);
-
-/// jj's text of a push's [failure]: its message, then its hint.
-String _pushFailureText(PushFailure failure) => <String>[failure.message, ?failure.hint].join('\n');
 
 /// jj's line for a ref (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
 /// `<kind>: <symbol> <status>`, with one space where jj pads the symbols to one width: the list is too narrow for columns.

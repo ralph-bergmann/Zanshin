@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/app_fonts.dart';
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/peek_ids.dart' show restingMouse;
 import '../../helpers/push_repo.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/tab_walk.dart';
@@ -445,6 +447,202 @@ void main() {
     }
   });
 
+  testWidgets('the answer moves no remote name and no id sideways, whatever upstream has of a bookmark that is new on '
+      'origin', (tester) async {
+    await loadAppFonts(tester);
+    for (final width in <double>[560, 760]) {
+      final gate = Completer<void>();
+      final _Rig rig = await _open(
+        tester,
+        width: width,
+        refs: <RepoRef>[
+          for (final OnRemote state in OnRemote.values) RepoRef(state.name, on: <String, OnRemote>{'upstream': state}),
+        ],
+        configure: (repo) => repo.dryRunGate = gate,
+        shows: false,
+      );
+      final Map<String, double> early = _lefts(tester, 'push-early-bookmark');
+      rig.repo.dryRunGate = null;
+      gate.complete();
+      await tester.pump(const Duration(seconds: 1));
+      final Map<String, double> answered = _lefts(tester, 'push-row-bookmark');
+      expect(
+        answered.keys,
+        containsAll(<String>[
+          for (final OnRemote state in OnRemote.values) ...<String>[
+            '${state.name} origin',
+            '${state.name} upstream',
+            '${state.name} origin ${'b' * 12}',
+          ],
+        ]),
+      );
+      // The answer takes the ids from a line that the push leaves as it is, so only those that stay compare.
+      expect(early.keys, containsAll(answered.keys), reason: 'nothing appears only with the answer, $width wide');
+      expect(answered, <String, Matcher>{
+        for (final String at in answered.keys) at: moreOrLessEquals(early[at]!, epsilon: .01),
+      }, reason: '$width wide');
+      await rig.close();
+    }
+  });
+
+  for (final (OnRemote state, String reason) in <(OnRemote, String)>[
+    (OnRemote.untrackedDiverged, 'upstream already has a different fix.'),
+    (OnRemote.untrackedNewer, 'upstream’s fix is ahead of yours — there is nothing to push.'),
+  ]) {
+    group('a bookmark that is new on origin and ${state.untracked!.name} on upstream', () {
+      const row = 'push-row-bookmark-fix';
+      const onOrigin = '$row-origin-check';
+
+      Future<_Rig> blocked(WidgetTester tester) => _open(
+        tester,
+        refs: <RepoRef>[
+          RepoRef('fix', on: <String, OnRemote>{'upstream': state}),
+          RepoRef('main', on: _onBoth),
+        ],
+      );
+
+      void offAndDisabled(WidgetTester tester, {required String command}) {
+        expect(_box(tester, onOrigin), (value: false, enabled: false));
+        expect(_box(tester, '$row-check'), (value: false, enabled: false));
+        expect(_pill(tester, row, 'origin'), _off);
+        expect(_tip(tester, _checkbox(onOrigin)), (reason, null));
+        expect(_command(tester), command);
+      }
+
+      testWidgets("origin's line starts with a small checkbox, off and disabled, with the row's reason", (
+        tester,
+      ) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final _Rig rig = await blocked(tester);
+        offAndDisabled(tester, command: 'jj git push');
+        expect(tester.widget<ZsCheckbox>(_checkbox(onOrigin)).size, ZsCheckboxSize.sm);
+        expect(
+          tester.getRect(_id(onOrigin)).left,
+          tester.getRect(find.descendant(of: _id(row), matching: find.text('upstream'))).left,
+          reason: 'it fills the indent',
+        );
+        expect(
+          tester.widget<ZsTooltip>(find.descendant(of: _checkbox(onOrigin), matching: find.byType(ZsTooltip))).message,
+          reason,
+        );
+        expect(_tip(tester, find.text(_off)), (reason, null));
+        expect(
+          tester.getSemantics(_id(onOrigin)),
+          isSemantics(
+            label: 'fix on origin, $_off',
+            hint: reason,
+            hasCheckedState: true,
+            isChecked: false,
+            hasEnabledState: true,
+            isEnabled: false,
+            hasTapAction: false,
+          ),
+        );
+
+        // Two tooltips with the same text stand around the disabled box.
+        await restingMouse(tester, tester.getCenter(_id(onOrigin)));
+        await tester.pump(const Duration(seconds: 1));
+        expect(_bubbles(tester), <String>[reason]);
+        await rig.close();
+        semantics.dispose();
+      });
+
+      testWidgets('a click and Space on the small checkbox change neither the row nor the footer', (tester) async {
+        final _Rig rig = await blocked(tester);
+        await tester.tap(_id(onOrigin), warnIfMissed: false);
+        await tester.pump(const Duration(seconds: 1));
+        offAndDisabled(tester, command: 'jj git push');
+
+        // Tab skips a disabled control, but one that is disabled while it has the focus keeps it. The first Space unticks
+        // what All sends; the others must reach no other control either.
+        await _tap(tester, 'push-mode-all');
+        await tabTo(tester, onOrigin);
+        for (var i = 0; i < 3; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.pump(const Duration(seconds: 1));
+          expect(focusedIdentifier(), onOrigin, reason: 'after Space ${i + 1}');
+          offAndDisabled(tester, command: 'jj git push --bookmark main');
+          expect(_bubbles(tester).length, lessThanOrEqualTo(1), reason: 'after Space ${i + 1}');
+        }
+        await rig.close();
+      });
+
+      testWidgets('All sends it to origin: the small checkbox says so, and unticking it turns it off and disables it', (
+        tester,
+      ) async {
+        final _Rig rig = await blocked(tester);
+        await _tap(tester, 'push-mode-all');
+        expect(_box(tester, onOrigin), (value: true, enabled: true));
+        expect(_box(tester, '$row-check').value, isTrue);
+        expect(_pill(tester, row, 'origin'), _on);
+        expect(_tip(tester, find.text(_on)), (
+          'Push creates fix on origin. From then on jj git push keeps it up to date there too.',
+          null,
+        ));
+        expect(_command(tester), 'jj git push --all');
+        await _tap(tester, onOrigin);
+        offAndDisabled(tester, command: 'jj git push --bookmark main');
+        await rig.close();
+      });
+
+      testWidgets('while All sends it to a third remote too, the small checkbox can be unticked and ticked again', (
+        tester,
+      ) async {
+        final _Rig rig = await _open(
+          tester,
+          remotes: <String>['origin', 'github', 'upstream'],
+          refs: <RepoRef>[
+            RepoRef('fix', on: <String, OnRemote>{'upstream': state}),
+            RepoRef('main', on: <String, OnRemote>{..._onBoth, 'github': OnRemote.older}),
+          ],
+        );
+        await _tap(tester, 'push-mode-all');
+        expect(_box(tester, onOrigin), (value: true, enabled: true));
+        expect(_command(tester), 'jj git push --all');
+
+        await _tap(tester, onOrigin);
+        expect(_box(tester, onOrigin), (value: false, enabled: true));
+        expect(_box(tester, '$row-check').value, isTrue);
+        expect(_tip(tester, _checkbox(onOrigin)), (
+          "fix isn't on origin yet, and jj doesn't create it there by itself. Tick the box to create it.",
+          null,
+        ));
+        expect(_command(tester), 'jj git push --bookmark main\njj git push --remote github --bookmark fix');
+
+        await _tap(tester, onOrigin);
+        expect(_box(tester, onOrigin), (value: true, enabled: true));
+        expect(_box(tester, '$row-check').value, isTrue);
+        expect(
+          _command(tester),
+          'jj git push --bookmark main\njj git push --remote origin --remote github --bookmark fix',
+        );
+        await rig.close();
+      });
+
+      testWidgets('tracked on origin already, jj git push sends it there: the small checkbox is on until it is '
+          'unticked', (tester) async {
+        final _Rig rig = await _open(
+          tester,
+          refs: <RepoRef>[
+            RepoRef('docs', on: _onBoth),
+            RepoRef('fix', on: <String, OnRemote>{'origin': OnRemote.pending, 'upstream': state}),
+            RepoRef('main', on: _onBoth),
+          ],
+        );
+        expect(_box(tester, onOrigin), (value: true, enabled: true));
+        expect(_command(tester), 'jj git push');
+
+        await _tap(tester, 'push-row-bookmark-docs-check');
+        expect(_box(tester, onOrigin), (value: true, enabled: true));
+        expect(_command(tester), 'jj git push --bookmark main\njj git push --remote origin --bookmark fix');
+
+        await _tap(tester, onOrigin);
+        offAndDisabled(tester, command: 'jj git push --bookmark main');
+        await rig.close();
+      });
+    });
+  }
+
   testWidgets('a tick moves no row, at any width of the window and beside any remote name', (tester) async {
     await loadAppFonts(tester);
     for (final remote in <String>['up', 'upstream', 'github-mirror', 'a-remote-name-of-the-company']) {
@@ -584,7 +782,7 @@ void main() {
       expect(
         _note(tester),
         'Could not resolve host\n'
-        'The push stopped at upstream. origin already got their refs.\n'
+        'The push stopped at upstream. origin already got its refs.\n'
         'Nothing was recorded.',
       );
 
@@ -933,6 +1131,87 @@ void main() {
     });
   });
 
+  group('git fails at a remote', () {
+    const said =
+        'Git process failed: External git program failed:\n'
+        'ssh: Could not resolve hostname git.example.com\n'
+        'fatal: Could not read from remote repository.\n'
+        '\n'
+        'Please make sure you have the correct access rights\n'
+        'and the repository exists.';
+
+    /// The note after a push of `main` to [remotes], which git fails at [at] with [message].
+    Future<String> noteAfter(
+      WidgetTester tester, {
+      required List<String> remotes,
+      required String at,
+      required String message,
+      String? hint,
+    }) async {
+      final _Rig rig = await _open(
+        tester,
+        remotes: remotes,
+        refs: <RepoRef>[
+          RepoRef('main', on: <String, OnRemote>{for (final remote in remotes) remote: OnRemote.older}),
+        ],
+      );
+      final Set<String> finished = remotes.takeWhile((remote) => remote != at).toSet();
+      rig.repo.answerPush = (_, result) => pushResult(
+        <String, List<PushRef>>{
+          for (final PushRemote remote in result.remotes)
+            remote.name: <PushRef>[
+              for (final PushRef ref in remote.refs)
+                withStatus(ref, finished.contains(remote.name) ? PushRefStatus.pushed : PushRefStatus.notReached),
+            ],
+        },
+        finished: finished,
+        stoppedAt: at,
+        failure: PushFailure(kind: PushFailureKind.pushError, message: message, hint: hint),
+      );
+      await _tap(tester, 'push-submit');
+      await tester.pump(const Duration(seconds: 1));
+      final String note = _note(tester);
+      await rig.close();
+      return note;
+    }
+
+    for (final (String what, String ending, String? hint) in <(String, String, String?)>[
+      ('a line break', '\n', null),
+      ('two line breaks', '\n\n', null),
+      ('a line break, and jj has a hint', '\n', 'Run `jj git remote rename` to give a different name.'),
+    ]) {
+      testWidgets("git's text ends with $what: no empty line follows it, and its own lines stay", (tester) async {
+        expect(
+          await noteAfter(
+            tester,
+            remotes: <String>['origin', 'upstream'],
+            at: 'origin',
+            message: '$said$ending',
+            hint: hint,
+          ),
+          <String>[
+            said,
+            ?hint,
+            'The push stopped at origin. No remote got its refs.',
+            'Nothing was recorded.',
+          ].join('\n'),
+        );
+      });
+    }
+
+    for (final (List<String> remotes, String sentence) in <(List<String>, String)>[
+      (<String>['origin', 'upstream'], 'The push stopped at upstream. origin already got its refs.'),
+      (<String>['origin', 'github', 'mirror'], 'The push stopped at mirror. origin and github already got their refs.'),
+    ]) {
+      testWidgets('the last one of ${remotes.length}: the note names those before it', (tester) async {
+        expect(
+          await noteAfter(tester, remotes: remotes, at: remotes.last, message: said),
+          '$said\n$sentence\nNothing was recorded.',
+        );
+      });
+    }
+  });
+
   testWidgets('a mode that sends a bookmark to one of two remotes that have it: the other line reads "not sent"', (
     tester,
   ) async {
@@ -1112,6 +1391,11 @@ String? _command(WidgetTester tester) =>
   return (tooltip.message, tooltip.cmd);
 }
 
+/// The messages of the tooltip bubbles that show.
+List<String> _bubbles(WidgetTester tester) => <String>[
+  for (final ZsTooltipBubble bubble in tester.widgetList<ZsTooltipBubble>(find.byType(ZsTooltipBubble))) bubble.message,
+];
+
 /// The place of every row, by its identifier.
 Map<String, Rect> _rows(WidgetTester tester) => <String, Rect>{
   for (final Element element
@@ -1136,6 +1420,34 @@ Map<String, Offset> _ids(WidgetTester tester, String prefix) => <String, Offset>
             .indexed)
       '$row $i': tester.getTopLeft(find.byElementPredicate((e) => e == line)),
 };
+
+/// The left edge of every remote name and id in the rows below [prefix], a row per [OnRemote] state: `<state> <remote>`
+/// and `<state> <remote> <id>`.
+Map<String, double> _lefts(WidgetTester tester, String prefix) {
+  final lefts = <String, double>{};
+  for (final OnRemote state in OnRemote.values) {
+    String? remote;
+    for (final RenderParagraph paragraph in tester.renderObjectList<RenderParagraph>(
+      find.descendant(of: _id('$prefix-${state.name}'), matching: find.byType(RichText)),
+    )) {
+      final String text = paragraph.text.toPlainText();
+      if (text == 'origin' || text == 'upstream') {
+        remote = text;
+        lefts['${state.name} $remote'] = paragraph.localToGlobal(Offset.zero).dx;
+      }
+      for (final id in <String>['k' * 8, 'a' * 12, 'l' * 8, 'b' * 12]) {
+        final int at = text.indexOf(id);
+        if (at >= 0) {
+          final TextBox box = paragraph
+              .getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + id.length))
+              .first;
+          lefts['${state.name} $remote $id'] = paragraph.localToGlobal(Offset(box.left, 0)).dx;
+        }
+      }
+    }
+  }
+  return lefts;
+}
 
 /// The colour of the line of [row] that starts with [start].
 Color? _lineColor(WidgetTester tester, String row, String start) => tester

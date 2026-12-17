@@ -45,7 +45,9 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 ///   remotes, or a new plan, creates nothing the user did not choose, and a row that then goes nowhere loses its tick.
 /// - **Tracking** ([tracks]): [push] first tracks what jj would refuse by name: an untracked same-name ref
 ///   ([PushRef.untracked]) that is equal or behind the local one, and a ref that is to be created on a remote while it
-///   tracks another. One the remote is ahead of, or that diverged, cannot be ticked ([blockedOf]) and offers its actions.
+///   tracks another. One the remote is ahead of, or that diverged, cannot be ticked ([blockedOf]) and offers its actions;
+///   only a mode starts to send it to another chosen remote, and while the row is not sent, the small checkbox there is
+///   off and disabled ([hasCreatePlace], [creatable]).
 /// - **Change row:** the selection, else @: `--change <rev>`, or `--named <name>=<rev>` once the generated name is
 ///   edited; ticking it switches to the custom mode. It is checked like a named ref, by its own dry run.
 /// - **Allow chips** set a flag for every commit; it is written while a sent ref or the ticked change needs it.
@@ -574,8 +576,9 @@ class PushSheetModel extends ChangeNotifier {
   bool isSecond(PushRowKey key, String remote) =>
       (_isNew(key, remote) ?? false) && _chosen.any((other) => other != remote && _moves(key, other));
 
-  /// Whether [remote]'s line of [key] has a place for the choice to create it there: the line of a second remote, and one
-  /// the preview takes for that, as only the plans tell that the other remote is ahead or diverged.
+  /// Whether [remote]'s line of [key] has the small checkbox that creates it there: the line of a second remote, and that
+  /// of a new one in a row another remote blocks ([blockedOf]). The preview takes both for the same, as only the plans
+  /// tell that the other remote is ahead or diverged, and the line must not move with the answer.
   bool hasCreatePlace(PushRowKey key, String remote) =>
       isSecond(key, remote) || ((_isNew(key, remote) ?? false) && blockedOf(key) != null);
 

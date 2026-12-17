@@ -733,7 +733,7 @@ void main() {
           find.descendant(of: _id('push-done-note'), matching: find.byType(Text)),
         )
         .data!;
-    expect(note, contains('The push stopped at upstream. origin already got their refs.'));
+    expect(note, contains('The push stopped at upstream. origin already got its refs.'));
     expect(note, contains('Nothing was recorded.'));
     expect(note, isNot(contains('Undo')));
     expect(find.text('Done'), findsOneWidget);

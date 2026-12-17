@@ -439,6 +439,48 @@ void main() {
     expect(find.text('jj recorded nothing.'), findsNothing);
   });
 
+  for (final inWindow in <bool>[false, true]) {
+    _sheetTest(
+      "git's text of a failed push ${inWindow ? 'of the Push window' : 'without the Push window'} ends with line breaks: "
+      'the reason ends with its last line',
+      (tester, rig) async {
+        useShellWindow(tester);
+        await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+        await tester.pump();
+        const said =
+            'Git process failed: External git program failed:\nssh: Could not resolve host\nfatal: Could not read';
+        rig.sync.pushAnswer = (request) => pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('main')],
+          },
+          failure: request.dryRun ? null : const PushFailure(kind: PushFailureKind.pushError, message: '$said\n\n'),
+        );
+        if (inWindow) {
+          rig.model.openPush();
+          await _settle(tester);
+        }
+        rig.sync.pushGate = Completer<void>();
+        unawaited(
+          inWindow
+              ? rig.model.pushSheet!.push()
+              : rig.model.pushNow(
+                  const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main']),
+                ),
+        );
+        await tester.pump();
+        unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+        await _settle(tester);
+        await _click(tester, 'Wait and Close');
+        rig.sync.pushGate!.complete();
+        await _settle(tester);
+        expect(find.text('The push failed. Close anyway?'), findsOneWidget);
+        final List<String?> texts = tester.widgetList<Text>(find.byType(Text)).map((text) => text.data).toList();
+        final int reason = texts.indexWhere((text) => text?.startsWith(said) ?? false);
+        expect(texts.sublist(reason, reason + 2), <String>[said, 'jj recorded nothing.']);
+      },
+    );
+  }
+
   _sheetTest("Retry after jj's default push remotes changed pushes nothing and says so; the next Retry pushes there", (
     tester,
     rig,

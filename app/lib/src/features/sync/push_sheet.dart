@@ -25,12 +25,13 @@ import 'remote_sync.dart';
 /// [model]: the window header with the title and the remote chips, the rows with their per-remote lines, the bulk
 /// choices, the change row, the notes, and the footer's exact commands with Cancel and the gold Push (Done after a
 /// partial push, with Push again beside it when there were several). The line of a second remote
-/// ([PushSheetModel.isSecond]) starts with a small checkbox of its own. Focus starts on Push. Push (in done: Done) is
-/// the default button: ↩ runs it wherever the focus is, a row checkbox or Cancel included, except from the name field;
-/// while Push is off ↩ does nothing. Space acts on the focused control. Esc and Cancel cancel. While the push runs
-/// Cancel reads Stop, and it and Esc stop the push; above the buttons a note then says what the stopped push reached,
-/// with a Fetch from those remotes. The body fills the window and scrolls above the footer: its content never sizes the
-/// window.
+/// ([PushSheetModel.isSecond]), and that of a new remote in a row that another remote blocks, starts with a small
+/// checkbox of its own; in the blocked row it is off and disabled while the row is not sent, and only a mode starts to
+/// send it. Focus starts on Push. Push (in done: Done) is the default button: ↩ runs it wherever the focus is, a row
+/// checkbox or Cancel included, except from the name field; while Push is off ↩ does nothing. Space acts on the focused
+/// control. Esc and Cancel cancel. While the push runs Cancel reads Stop, and it and Esc stop the push; above the buttons
+/// a note then says what the stopped push reached, with a Fetch from those remotes. The body fills the window and scrolls
+/// above the footer: its content never sizes the window.
 ///
 /// The remotes and the bulk choices take a click as soon as the remotes are read. From the opening and from each change of
 /// the remotes until all dry runs have answered, the early rows ([PushSheetModel.earlyRows]) stand in: a preview of the
@@ -942,8 +943,9 @@ List<Widget> _rowSubs(
   if (model.fixErrorOf(row) case final String error) _Sub(text: error, tone: _Tone.error, identifier: '$id-fix-error'),
 ];
 
-/// [row]'s line per chosen remote, each with its pill. On a second remote the line has the small checkbox that creates the
-/// ref there, dimmed while that is off; [reason] is why a checkbox of the row is disabled while it is.
+/// [row]'s line per chosen remote, each with its pill. Where creating the ref is a choice of its own
+/// ([PushSheetModel.hasCreatePlace]) the line has the small checkbox for it, dimmed while that is off; [reason] is why a
+/// checkbox of the row is disabled while it is.
 List<Widget> _remoteLines(
   AppLocalizations strings,
   PushSheetModel model,
@@ -952,7 +954,7 @@ List<Widget> _remoteLines(
   required String? reason,
 }) => <Widget>[
   for (final String remote in model.chosen)
-    if (model.isSecond(row, remote))
+    if (model.hasCreatePlace(row, remote))
       _SecondLine(
         model: model,
         row: row,
@@ -969,7 +971,6 @@ List<Widget> _remoteLines(
           final PushRef ref => pushLineOf(ref),
         },
         pill: _pillOf(strings, model, row, remote),
-        check: model.hasCreatePlace(row, remote) ? const _OpenCheck(size: ZsCheckboxSize.sm, skeleton: false) : null,
         room: _pillRoom(strings, model, row, remote),
       ),
 ];
@@ -1003,9 +1004,9 @@ List<String> _pillRoom(AppLocalizations strings, PushSheetModel model, PushRowKe
     ? <String>[strings.pushSheetNotSent, strings.pushSheetRefused, strings.pushSheetBehind, strings.pushSheetDiverged]
     : const <String>[];
 
-/// [row]'s line for the second remote [remote]: the small checkbox that creates the ref there, and at the right what the
-/// push does, both with the tooltip that says why. While it cannot be ticked the [reason] stands there instead, as the
-/// tooltip asks for a tick.
+/// [row]'s line for a second remote [remote], or for a new one of a blocked row: the small checkbox that creates the ref
+/// there, and at the right what the push does, both with the tooltip that says why. While it cannot be ticked the
+/// [reason] stands there instead, as the tooltip asks for a tick.
 class _SecondLine extends StatelessWidget {
   const _SecondLine({
     required this.model,
@@ -1034,15 +1035,9 @@ class _SecondLine extends StatelessWidget {
         .where((track) => track.key == row && track.remote == remote)
         .firstOrNull
         ?.command;
-    final box = ZsCheckbox(
-      value: on,
-      size: ZsCheckboxSize.sm,
-      label: strings.pushSheetCreateLabel(name, remote, text),
-      tooltip: false,
-      disabledReason: reason,
-      onChanged: model.ready && reason == null ? (_) => model.toggleCreate(row, remote) : null,
-      identifier: identifier,
-    );
+    final ({String message, String? command}) says = reason == null
+        ? (message: tip, command: command)
+        : (message: reason, command: null);
     return _RemoteLine(
       remote: remote,
       several: true,
@@ -1051,9 +1046,23 @@ class _SecondLine extends StatelessWidget {
         final PushRef ref => pushLineOf(ref),
       },
       dimmed: !on,
-      check: reason == null ? ZsTooltip(message: tip, cmd: command, child: box) : box,
+      // Around the box also while that shows its reason itself: if the tooltip went, the box would be built anew and lose
+      // the focus, and the next Space would go to another control.
+      check: ZsTooltip(
+        message: says.message,
+        cmd: says.command,
+        child: ZsCheckbox(
+          value: on,
+          size: ZsCheckboxSize.sm,
+          label: strings.pushSheetCreateLabel(name, remote, text),
+          tooltip: false,
+          disabledReason: reason,
+          onChanged: model.ready && reason == null ? (_) => model.toggleCreate(row, remote) : null,
+          identifier: identifier,
+        ),
+      ),
       pill: (text, on ? _Tone.add : _Tone.none),
-      pillTip: (message: reason ?? tip, command: reason == null ? command : null),
+      pillTip: says,
       room: _pillRoom(strings, model, row, remote),
     );
   }
@@ -1541,8 +1550,7 @@ class _DoneNote extends StatelessWidget {
     final List<PushRemote> remotes = outcome.failed?.remotes ?? const <PushRemote>[];
     final PushRemote? stopped = remotes.where((remote) => remote.error != null).firstOrNull;
     final String text = <String>[
-      ?failure?.message,
-      ?failure?.hint,
+      if (failure != null) pushFailureText(failure),
       // The remote's error would repeat the failure's message: they differ only after a cancel, which is not shown here.
       if (stopped != null) _stoppedAtText(strings, stopped, remotes, later: outcome.later),
       _recordedText(strings, outcome),
@@ -1569,7 +1577,7 @@ String _stoppedAtText(
       if (remote.finished && remote != stopped) remote.name,
   ];
   if (earlier.isNotEmpty) {
-    return strings.pushSheetStoppedAt(name, earlier.join(', '));
+    return strings.pushSheetStoppedAt(name, toastListText(strings, earlier), earlier.length);
   }
   return later ? strings.pushSheetStoppedAtLater(name) : strings.pushSheetStoppedAtFirst(name);
 }
@@ -2163,7 +2171,7 @@ class _RemoteLine extends StatelessWidget {
   /// Whether the push leaves out what the line says.
   final bool dimmed;
 
-  /// The small checkbox of a second remote, or its empty place.
+  /// The small checkbox that creates the ref there, or its open place until the dry runs answer.
   final Widget? check;
   final (String, _Tone)? pill;
 

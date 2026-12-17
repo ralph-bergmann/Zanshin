@@ -368,7 +368,7 @@ void main() {
 
     for (final (String gone, String others) in <(String, String)>[
       ('origin', 'No remote got its refs.'),
-      ('upstream', 'origin already got their refs.'),
+      ('upstream', 'origin already got its refs.'),
     ]) {
       testWidgets('git fails at $gone: the note has the error text once, then where the push stopped', (tester) async {
         final rig = _Rig(tester);
@@ -390,6 +390,29 @@ void main() {
         await rig.close();
       });
     }
+
+    testWidgets("jj hands on git's own text with its last line break: no empty line follows it in the note", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.openTwoRemotes();
+      final PushSheetModel model = rig.model;
+      // git itself must refuse: for a remote whose folder is gone jj's text has no line break at its end.
+      File('${rig._dir.path}/origin.git/config').writeAsStringSync('[core]\n\trepositoryformatversion = 99\n');
+      await tester.tap(find.bySemanticsIdentifier('push-submit'));
+      await rig.until(() => model.phase == PushSheetPhase.done);
+      final String failure = model.outcome!.failure!.message;
+      expect(failure, allOf(contains('External git program failed:\n'), endsWith('the repository exists.\n')));
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: find.bySemanticsIdentifier('push-done-note'), matching: find.byType(Text)),
+            )
+            .data,
+        '${failure.trimRight()}\nThe push stopped at origin. No remote got its refs.\nNothing was recorded.',
+      );
+      await rig.close();
+    });
 
     testWidgets('Undo in the toast takes back both pushes, Redo brings both back', (tester) async {
       final rig = _Rig(tester);

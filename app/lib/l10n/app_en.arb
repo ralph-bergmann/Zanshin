@@ -3249,10 +3249,14 @@
     "description": "A push error at the first remote of a jj git push, after an earlier one of the same click went through.",
     "placeholders": {"remote": {"type": "String", "example": "origin"}}
   },
-  "pushSheetStoppedAt": "The push stopped at {remote}. {earlier} already got their refs.",
+  "pushSheetStoppedAt": "The push stopped at {remote}. {earlier} already got {count, plural, =1{its} other{their}} refs.",
   "@pushSheetStoppedAt": {
-    "description": "A push error at one remote after earlier remotes were pushed.",
-    "placeholders": {"remote": {"type": "String", "example": "upstream"}, "earlier": {"type": "String", "example": "origin"}}
+    "description": "A push error at one remote after earlier remotes were pushed; earlier are those remotes joined as a list (a, b and c), and count is how many they are.",
+    "placeholders": {
+      "remote": {"type": "String", "example": "upstream"},
+      "earlier": {"type": "String", "example": "origin and github"},
+      "count": {"type": "int", "example": "2"}
+    }
   },
   "pushSheetStoppedAtFirst": "The push stopped at {remote}. No remote got its refs.",
   "@pushSheetStoppedAtFirst": {

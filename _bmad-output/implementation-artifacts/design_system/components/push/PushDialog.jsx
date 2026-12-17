@@ -75,7 +75,7 @@ const zsBulk = (rows, k, to) => rows.filter((b) => to.some((r) => zsCovers(k, b,
 const zsSame = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 // a second remote: the ref does not exist there yet, while it has something to send to another chosen remote that has it. jj creates no ref
 // by name once it tracks a remote, so creating it there is a choice of its own, with a small checkbox. `early`: before the dry runs answer
-// nothing tells yet that the other remote's is ahead or diverged
+// nothing tells yet that the other remote's is ahead or diverged, which blocks the row by name; its line keeps the small checkbox then
 const zsSecond = (b, r, to, early) => zsAt(b, r).kind === "new" && to.some((x) => { const t = zsAt(b, x); return t.kind !== "none" && t.kind !== "new" && (early || !ZS_UNTRACKED[t.untracked]); });
 const zsMade = (b, r) => zsKey(b) + "@" + r;
 // how a selection runs. runs: the mode it is, which is one push, and jj decides what goes where; null: the refs go by name, as they must
@@ -83,7 +83,8 @@ const zsMade = (b, r) => zsKey(b) + "@" + r;
 // (null: as the mode does it)
 function zsPicked(rows, sel, created, bulk, to, allow, withChange) {
   const k = bulk || "default", picked = rows.filter((b) => sel.has(zsKey(b))), whole = zsSame(picked, zsBulk(rows, k, to));
-  const second = picked.flatMap((b) => to.filter((r) => zsSecond(b, r, to)).map((r) => [b, r]));
+  // early: the preselection can create a ref that another remote's blocks by name, and unticking it there must end the mode
+  const second = picked.flatMap((b) => to.filter((r) => zsSecond(b, r, to, true)).map((r) => [b, r]));
   const byMode = whole ? second.filter(([b, r]) => zsCovers(k, b, r)) : [];
   const made = created ? second.filter(([b, r]) => created.includes(zsMade(b, r))) : byMode;
   const isMode = whole && !withChange && zsSame(made, byMode);
@@ -126,7 +127,8 @@ const zsRemotes = (to, defs) => (zsSame(to, defs) ? [] : to.map((r) => "--remote
 //   Rename mine…).
 // · A second remote — chosen, the ref is new there, and it has something to send to another chosen remote that has it: its line starts with a
 //   small checkbox, off unless the mode or the user creates the ref there; the text at the right says which, its tooltip why. Ticking it ticks
-//   the row, unticking the row unticks it. Without a second remote the row's checkbox creates the ref wherever it is new.
+//   the row, unticking the row unticks it. In a row that can't be ticked it is off and disabled, also where that other remote's is ahead or
+//   diverged. Without a second remote the row's checkbox creates the ref wherever it is new.
 // · A tick changes only its own row. By hand, the refs that go to the same remotes are one jj git push, the one to every chosen remote first.
 // · After: all pushed → the window closes, result toast. Some failed → state "done": per row and remote pushed · remote moved (the lease) ·
 //   rejected (permissions, hooks) · not pushed (the push before it failed); jj recorded the push (Undo works); Fetch where a lease failed;
@@ -256,7 +258,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const name = (b, chip) => <span className="zs-push-l1"><span className="zs-push-name">{b.name}</span>{b.type === "tag" && <span className="zs-push-type" title="--tag">tag</span>}{chip}</span>;
   // after the push a remote that the ref was not for has no line, as a ref that was not ticked has no row
   const lines = (b, rf) => <span className="zs-push-dests">{(done ? to.filter((r) => res(b, r)) : to).map((r) => {
-    const s = rf && !done && zsSecond(b, r, to) ? second(b, r) : null, place = !done && zsSecond(b, r, to, true);
+    const place = !done && zsSecond(b, r, to, true), s = place && rf ? second(b, r) : null;
     return <span key={r} className={"zs-push-dest" + (s && !s.on ? " is-off" : "")}>{multi && <span className="zs-push-remote">{s ? s.box : place && <span className="zs-push-place is-small">{preview && filled && <Skeleton height={13} radius={3.5}/>}</span>}<span>{r}</span></span>}{move(b, r)}{s ? s.text : rf && pillOf(b, r, rf)}</span>;
   })}</span>;
   const earlyRow = (b) => (

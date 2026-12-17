@@ -51,6 +51,10 @@ PushRef unsentLine(PushRowKey key, PushLine line) {
   );
 }
 
+/// jj's text of a push's [failure]: its message, then its hint. jj keeps the line breaks at the end of git's text, which
+/// would show as an empty line before whatever follows.
+String pushFailureText(PushFailure failure) => <String>[failure.message.trimRight(), ?failure.hint].join('\n');
+
 /// How the pushes of one click ended when one of them did not succeed in full: the window shows them as one push.
 @immutable
 class PushOutcome {

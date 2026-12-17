@@ -4824,8 +4824,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String pushSheetStoppedAt(String remote, String earlier) {
-    return 'The push stopped at $remote. $earlier already got their refs.';
+  String pushSheetStoppedAt(String remote, String earlier, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'their',
+      one: 'its',
+    );
+    return 'The push stopped at $remote. $earlier already got $_temp0 refs.';
   }
 
   @override

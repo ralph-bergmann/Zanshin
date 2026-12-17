@@ -315,6 +315,22 @@ const components = async () => {
       is("Push: it keeps the place of the small checkbox free, then shows a Skeleton there", [early(false), early(true)], [[[[13, 13, 0]], 0], [[[13, 13, 1]], 0]]);
       is("Push: so no row and no line moves", places(), ready);
     });
+    for (const [pill, kind] of [["diverged", "sideways"], ["behind", "backward"]]) await step("Push, a new ref whose other remote is " + pill, async () => {
+      const refs = [ref("fix", fresh, { from: A, to: B, kind, untracked: pill }), main], shows = () => [on(small("fix")), small("fix").disabled, pills("fix"), on(row("fix")), cmd()];
+      // the note and its actions come with the answer, so only the left edges can stay: of the remotes' names and of the new ref's ids
+      const lefts = () => [...$$(".zs-push-remote > span:last-child", rowOf("fix")), ...$$(".zs-cid", $(".zs-push-dest", rowOf("fix")))].map((x) => Math.round(x.getBoundingClientRect().left));
+      open(refs, { preview: true, skeletons: true }); const early = lefts();
+      open(refs); is("Push: " + pill + ", nothing moves sideways with the answer", lefts(), early);
+      const off = [false, true, ["will not be pushed", pill], false, ["jj git push"]];
+      is("Push: " + pill + ", its small checkbox is off and disabled, and says so", [shows(), small("fix").getAttribute("aria-label")], [off, "fix on origin, will not be pushed"]);
+      await click(small("fix")); is("Push: " + pill + ", a click on it changes nothing", shows(), off);
+    });
+    await step("Push, a new ref of the preselection whose other remote is diverged", async () => {
+      const shows = () => [on(small("fix")), small("fix").disabled, pills("fix")[0], on(row("fix")), cmd()];
+      open([ref("fix", { ...fresh, tracked: true, inDefault: true }, { from: A, to: B, kind: "sideways", untracked: "diverged" }), main]);
+      is("Push: the preselection creates it, so its small checkbox is on", shows(), [true, false, "will create a new bookmark", true, ["jj git push"]]);
+      await click(small("fix")); is("Push: unticked, it is off and disabled", shows(), [false, true, "will not be pushed", false, ["jj git push --bookmark main"]]);
+    });
     await step("Push, a remote that the mode leaves out", async () => {
       open([ref("main", moved, { ...moved, inDefault: false }), docs]); is("Push: not sent there", pills("main"), ["not sent"]);
       await click(row("docs")); is("Push: by hand the row goes there too", [pills("main"), cmd()], [[], ["jj git push --bookmark main"]]);

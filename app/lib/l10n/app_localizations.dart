@@ -6736,11 +6736,11 @@ abstract class AppLocalizations {
   /// **'The push stopped at {remote}.'**
   String pushSheetStoppedAtLater(String remote);
 
-  /// A push error at one remote after earlier remotes were pushed.
+  /// A push error at one remote after earlier remotes were pushed; earlier are those remotes joined as a list (a, b and c), and count is how many they are.
   ///
   /// In en, this message translates to:
-  /// **'The push stopped at {remote}. {earlier} already got their refs.'**
-  String pushSheetStoppedAt(String remote, String earlier);
+  /// **'The push stopped at {remote}. {earlier} already got {count, plural, =1{its} other{their}} refs.'**
+  String pushSheetStoppedAt(String remote, String earlier, int count);
 
   /// A push error at the first remote.
   ///
