@@ -10,7 +10,8 @@ import 'diff_side_scrolls.dart';
 
 /// A line's text slot, in either layout: it keeps the slot's size, lays its text out as wide as the text, from the
 /// slot's left edge, and paints and hit-tests it moved left by [controller]'s offset, so every point of the slot reaches
-/// the text shown there. With [widths] (every layout of the diff view) it reports how far the text overflows the slot
+/// the text shown there. While the scroll is past its left end, the text moves right instead, and the gap left of it
+/// reaches no text. With [widths] (every layout of the diff view) it reports how far the text overflows the slot
 /// on the [left] or right side after each layout. Without [controller] nothing moves. With [widths],
 /// `Scrollable.ensureVisible` and `showOnScreen` scroll [controller] to reveal a target in the slot. With [controller]
 /// the whole text stays in the semantics tree; a text wholly out of view is hidden.
@@ -189,13 +190,16 @@ class _RenderDiffSideTextViewport extends RenderShiftedBox implements RenderAbst
     super.showOnScreen(descendant: descendant, rect: rect, duration: duration, curve: curve);
   }
 
-  /// Where [child] shows: its place in the slot, moved left by the scroll.
+  /// Where [child] shows: its place in the slot, moved left by the scroll; right of its place while the scroll is past
+  /// its left end.
   Offset _shown(RenderBox child) {
     final ScrollController? controller = _controller;
     // A scroll view built after the text attaches the controller later, at its initial offset.
     final double scroll = controller == null
         ? 0
-        : math.max(0, controller.hasClients ? controller.offset : controller.initialScrollOffset);
+        : controller.hasClients
+        ? controller.offset
+        : controller.initialScrollOffset;
     return (child.parentData! as BoxParentData).offset - Offset(scroll, 0);
   }
 

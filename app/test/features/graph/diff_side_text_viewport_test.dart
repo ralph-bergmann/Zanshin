@@ -70,6 +70,20 @@ void main() {
       expect(_textHitAt(tester, _slot.topLeft + const Offset(95, 10)), const Offset(125, 10));
     });
 
+    testWidgets('a scroll past its left end moves the text right of its place; the gap beside it hits no text', (
+      tester,
+    ) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(_slotted(controller: scroll, scroll: scroll));
+      scroll.jumpTo(-30);
+      await tester.pump();
+      expect(scroll.offset, -30, reason: 'still past the end');
+      expect(tester.getTopLeft(find.byKey(_textKey)), _slot.topLeft + const Offset(30, 0));
+      expect(_textHitAt(tester, _slot.topLeft + const Offset(95, 10)), const Offset(65, 10));
+      expect(_textHitAt(tester, _slot.topLeft + const Offset(29, 10)), isNull, reason: 'in the gap');
+    });
+
     testWidgets('a new controller moves the text from then on', (tester) async {
       final first = ScrollController();
       addTearDown(first.dispose);

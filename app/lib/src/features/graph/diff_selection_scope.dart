@@ -360,9 +360,9 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     return (at: local.translate(right ? _rightOffset : _textOffset, 0), right: right);
   }
 
-  /// How far the text on [scroll] has moved left inside the content.
+  /// How far the text on [scroll] has moved left inside the content; negative while the scroll is past its left end.
   double _offsetOf(ScrollController? scroll) => switch (scroll) {
-    final ScrollController scroll when scroll.hasClients => math.max(0, scroll.offset),
+    final ScrollController scroll when scroll.hasClients => scroll.offset,
     _ => 0,
   };
 
@@ -398,7 +398,8 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 
   /// Dispatches [event]; an edge or a word click on a [DiffTextLead] outside the span where its line's text shows lands
-  /// on the span's nearest edge, at the first or last character shown: the text outside the span is hidden.
+  /// on the span's nearest edge, at the first or last character shown: outside the span the text is hidden, or there is
+  /// none (the gap while the scroll is past its left end).
   SelectionResult _dispatchShown(SelectionEvent event) {
     final Offset? at = switch (event) {
       SelectionEdgeUpdateEvent(:final Offset globalPosition) ||
@@ -432,7 +433,10 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
       return null;
     }
     final (:RenderMetaData target, :DiffTextLead lead) = found;
-    final double from = target.localToGlobal(Offset(lead.inset, 0)).dx;
+    // While its scroll is past its left end, the text starts right of the slot's left edge by the overscroll, rounded
+    // up: rounding errors must not put the edge left of the text, where a word click may miss it.
+    final double overscroll = math.max(0, -((_onLeftSide(global) ?? true) ? _textOffset : _rightOffset));
+    final double from = target.localToGlobal(Offset(lead.inset + overscroll.ceilToDouble(), 0)).dx;
     // A slot narrower than its lead's inset and trailing shows nothing: the span is its left edge alone.
     final double to = math.max(from, target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx);
     final double x = clampDouble(global.dx, from, to);
