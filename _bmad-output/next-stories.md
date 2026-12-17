@@ -254,6 +254,10 @@ Stories und in den Notes des Epics.
   bei nur einem Remote, eine eingerückte Zeile bei einem gesperrten Bookmark. Nur optisch, nicht eilig.
 - [x] **14.129** Im Diff federt der Text beim waagerechten Scrollen auch am linken Ende, bisher nur am rechten. Nur
   optisch, nicht eilig.
+- [ ] **14.130** Nach einem fehlgeschlagenen Fetch oder Push nennt die Meldung gits Grund statt nur jjs Vorspann. Dazu
+  keine Leerzeile mehr vor einem Hinweis von jj im Push-Fenster und beim Undo. Nicht eilig.
+- [ ] **14.131** Zwei Klicks im Diff markieren das Falsche: rechts neben einem kurzen Text der rechten Seite, und auf der
+  Nummer einer Zeile, deren Text weggescrollt ist. Nicht eilig.
 
 ### Block 4: Tests nachziehen
 

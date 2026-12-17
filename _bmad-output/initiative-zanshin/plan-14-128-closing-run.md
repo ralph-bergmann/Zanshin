@@ -30,6 +30,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart: `_fetchFailedEntry`, `_pushFailedEntry`
     severity: medium
+    resolved: >-
+      2026-12-18 — handed on (Ralph): Bug 14.130, item 1.
   - summary: >-
       The Push window's notes and the toast of a refused Undo join jj's text and its hints without cutting the line
       break at the end of the text, so an empty line can stand before the hint.
@@ -43,6 +45,8 @@ deferred:
       app/lib/src/features/sync/push_sheet.dart:460, app/lib/src/features/sync/push_sheet_model.dart:276, 1457, 1511,
       app/lib/src/features/sync/sync_model.dart:1408
     severity: low
+    resolved: >-
+      2026-12-18 — handed on (Ralph): Bug 14.130, item 2.
 ---
 
 <intent-contract>

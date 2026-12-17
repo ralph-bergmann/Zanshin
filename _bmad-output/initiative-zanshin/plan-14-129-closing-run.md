@@ -29,6 +29,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart: `dispatchSelectionEventToChild`, `_shownAt`
     severity: low
+    resolved: >-
+      2026-12-18 — handed on (Ralph): Bug 14.131, item 1.
   - summary: >-
       A triple click on the line number of a short line whose text is scrolled wholly out of view selects a
       neighbouring line.
@@ -41,6 +43,8 @@ deferred:
       app/lib/src/features/graph/diff_selection_scope.dart: `_dispatchShown` (Flutter's
       `MultiSelectableSelectionContainerDelegate` picks the nearest text)
     severity: low
+    resolved: >-
+      2026-12-18 — handed on (Ralph): Bug 14.131, item 2.
 ---
 
 <intent-contract>
