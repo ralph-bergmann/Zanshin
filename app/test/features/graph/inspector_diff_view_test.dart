@@ -3963,6 +3963,67 @@ void main() {
       );
 
       testWidgets(
+        'side by side with the sides apart, a selection from left text right of the middle keeps its characters after '
+        'the right side scrolled: in the left cell beside the part gutter, and in a conflict header',
+        (tester) async {
+          for (final header in const [false, true]) {
+            // A changed line, long on both sides: the hunk has a part, so picks show the part gutter. Or a long conflict
+            // header, whose one cell spans both sides and follows the left side's scroll.
+            FileDiff changed({bool more = false}) => _file(
+              hunks: <Hunk>[
+                Hunk(
+                  before: (start: 0, end: 1),
+                  after: (start: 0, end: 1),
+                  symbol: null,
+                  sections: const [HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1)],
+                  removed: 1,
+                  added: 1,
+                  lines: <HunkLine>[
+                    if (header) _line('#         |$text'),
+                    _line('-   1     |${header ? 'a' : text}'),
+                    _line('+        1|$text'),
+                    if (more) _line('    2    2|more'),
+                  ],
+                ),
+              ],
+            );
+            Widget shown(FileDiff diff) => _ZoomedDiff(
+              diff: diff,
+              layout: DiffLayoutSetting.sideBySide,
+              scrollTogether: false,
+              partPicked: header ? null : (_) => false,
+            );
+            await tester.pumpWidget(shown(changed()));
+            final Finder line = find.text(text).first;
+            final RenderParagraph paragraph = tester.renderObject(
+              find.descendant(of: line, matching: find.byType(RichText)),
+            );
+            final double clip = tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).right;
+            final double middle = tester.getRect(find.byType(DiffSelectionContent)).center.dx;
+            expect(clip, greaterThan(middle + 2), reason: 'header: $header: the left text shows past the middle');
+            final double y = glyphOf(tester, line, 0).center.dy;
+            final at = Offset(middle + 1, y);
+            await drag(tester, at, Offset(glyphOf(tester, line, 10).left + 1, y));
+            final int end = paragraph.getPositionForOffset(paragraph.globalToLocal(at)).offset;
+            expect(await copy(tester), text.substring(10, end), reason: 'header: $header');
+            final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+            area.trailingHorizontalController!.jumpTo(40);
+            await tester.pump();
+            // A reload that adds a line sends the selection's edges again.
+            await tester.pumpWidget(shown(changed(more: true)));
+            await tester.pumpAndSettle();
+            expect(
+              await copy(tester),
+              text.substring(10, end),
+              reason: 'header: $header: after the right side scrolled',
+            );
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
         'scrolled sideways, the pointer is the text pointer from the blank after the number to the cell\'s right edge, '
         'right of a short line\'s end too, and the arrow over the number, both layouts, the sides together or apart',
         (tester) async {
@@ -5905,13 +5966,14 @@ void main() {
       Offset areaOf(WidgetTester tester, Finder line) =>
           tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).center;
 
-      /// Pulls right at [over] with two fingers, which stay on the trackpad; [inFrame] runs in each frame.
-      Future<TestGesture> pull(WidgetTester tester, Offset over, {VoidCallback? inFrame}) async {
+      /// Pulls right at [over] with two fingers, [by] more in each frame (left while negative), which stay on the
+      /// trackpad; [inFrame] runs in each frame.
+      Future<TestGesture> pull(WidgetTester tester, Offset over, {VoidCallback? inFrame, double by = 30}) async {
         // The tester's own pointer ids: a mouse press must not reuse the held fingers' id.
         final TestGesture fingers = await tester.createGesture(kind: PointerDeviceKind.trackpad);
         await fingers.panZoomStart(over);
         for (var i = 1; i <= 8; i++) {
-          await fingers.panZoomUpdate(over, pan: Offset(30.0 * i, 0));
+          await fingers.panZoomUpdate(over, pan: Offset(by * i, 0));
           await tester.pump(const Duration(milliseconds: 16));
           inFrame?.call();
         }
@@ -6172,6 +6234,217 @@ void main() {
             }
           }
           expect(failures, isEmpty);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a triple click in the blank before the text or on the line number selects the whole line, at rest and in the '
+        'gap, at every width, zoomed to 110 % (every layout, on either side)',
+        (tester) async {
+          // Every case runs, so the failure names all of them.
+          final failures = <String>[];
+          for (final (DiffLayoutSetting layout, bool together) in layouts) {
+            for (final onRight in const [false, true]) {
+              // A width that does not divide evenly gives the places other rounding errors.
+              for (final (int i, bool pulled) in [
+                for (var i = 0; i < 20; i++) ...[(i, false), (i, true)],
+              ]) {
+                final double width = 420 + i * .31;
+                await tester.pumpWidget(
+                  _ZoomedDiff(
+                    diff: diffOf(lines),
+                    layout: layout,
+                    scrollTogether: together,
+                    zoom: 1.1,
+                    width: width,
+                  ),
+                );
+                final Finder line = textsOf(tester)[onRight ? 1 : 0].text;
+                final Offset over = areaOf(tester, line);
+                final double start = tester.getRect(line).left;
+                final double number = tester.getCenter(find.text(onRight ? '3' : '1')).dx;
+                final TestGesture? fingers = pulled ? await pull(tester, over) : null;
+                for (final (String where, double x) in [
+                  if (pulled) ('in the gap', start + 4),
+                  ('before it', start - 4),
+                  ('on the number', number),
+                ]) {
+                  for (var click = 0; click < 3; click++) {
+                    final TestGesture mouse = await tester.startGesture(
+                      Offset(x, over.dy),
+                      kind: PointerDeviceKind.mouse,
+                    );
+                    await mouse.up();
+                    await mouse.removePointer();
+                    await tester.pump(const Duration(milliseconds: 50));
+                  }
+                  final String? copied = await copy(tester);
+                  if (copied != (onRight ? added : removed)) {
+                    failures.add(
+                      '$layout, together: $together, right: $onRight, $width wide, pulled: $pulled, $where: "$copied"',
+                    );
+                  }
+                  await tester.pump(const Duration(seconds: 1));
+                }
+                await fingers?.panZoomEnd();
+                await tester.pumpWidget(const SizedBox.shrink());
+              }
+            }
+          }
+          expect(failures, isEmpty);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a press held still while the text moves under it, then dragged, selects from the character pressed, at either '
+        'end, also when the drag started before (every layout, on either side)',
+        (tester) async {
+          // At the right end the lines' ends show, so they end with letters.
+          String endingOf(String name) => '${'.' * 80} $name$letters';
+          final ending = <HunkLine>[_line('-   1     |${endingOf('old')}'), _line('+        3|${endingOf('new')}')];
+          // Every case runs, so the failure names all of them; that the text moved is a precondition, which stops it.
+          final failures = <String>[];
+          for (final (atRight, onBy) in const [(false, 1.0), (true, 1.0), (false, 8.0), (true, 8.0)]) {
+            for (final (DiffLayoutSetting layout, bool together) in layouts) {
+              for (final onRight in const [false, true]) {
+                final what =
+                    'right end: $atRight, moved on by $onBy, $layout, together: $together, on the added line: $onRight';
+                await tester.pumpWidget(
+                  _ZoomedDiff(diff: diffOf(atRight ? ending : lines), layout: layout, scrollTogether: together),
+                );
+                final String content = atRight ? endingOf(onRight ? 'new' : 'old') : (onRight ? added : removed);
+                final Finder line = find.text(content);
+                if (atRight) {
+                  final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+                  for (final scroll in <ScrollController>[
+                    area.horizontalController!,
+                    ?area.trailingHorizontalController,
+                  ]) {
+                    scroll.jumpTo(scroll.position.maxScrollExtent);
+                  }
+                }
+                // The lines register with the selection after the first frame.
+                await tester.pump();
+                final Offset over = areaOf(tester, line);
+                final double rest = tester.getRect(line).left;
+                final RenderParagraph paragraph = tester.renderObject(
+                  find.descendant(of: line, matching: find.byType(RichText)),
+                );
+                double edgeOf(int offset) =>
+                    paragraph.localToGlobal(paragraph.getOffsetForCaret(TextPosition(offset: offset), Rect.zero)).dx;
+                // Five characters shown at rest: the press on the first, the drag to the last.
+                final int first = atRight ? content.length - 8 : 3;
+                final from = Offset(edgeOf(first) + 1, over.dy);
+                final double end = edgeOf(first + 5) - 1;
+                final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+                await tester.pump();
+                // 1 px on stays within the drag slop; 8 px on starts the drag before the text moves.
+                await mouse.moveBy(Offset(onBy, 0));
+                await tester.pump();
+                final TestGesture fingers = await pull(tester, over, by: atRight ? -30 : 30);
+                final double moved = tester.getRect(line).left - rest;
+                expect(moved.abs(), greaterThan(30), reason: '$what: the text moved');
+                final to = Offset(end + moved, over.dy);
+                for (var i = 1; i <= 4; i++) {
+                  await mouse.moveTo(Offset.lerp(from, to, i / 4)!);
+                  await tester.pump();
+                }
+                await mouse.up();
+                await mouse.removePointer();
+                await tester.pump();
+                final String? copied = await copy(tester);
+                if (copied != content.substring(first, first + 5)) {
+                  failures.add('$what: "$copied"');
+                }
+                await fingers.panZoomEnd();
+                await tester.pumpWidget(const SizedBox.shrink());
+              }
+            }
+          }
+          expect(failures, isEmpty);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a shift-drag from where the last click was, after the text scrolled, starts at the character there now',
+        (tester) async {
+          await tester.pumpWidget(_ZoomedDiff(diff: diffOf(lines), layout: DiffLayoutSetting.unified));
+          await tester.pump();
+          final Finder line = find.text(removed);
+          final Offset over = areaOf(tester, line);
+          final RenderParagraph paragraph = tester.renderObject(
+            find.descendant(of: line, matching: find.byType(RichText)),
+          );
+          double edgeOf(int offset) =>
+              paragraph.localToGlobal(paragraph.getOffsetForCaret(TextPosition(offset: offset), Rect.zero)).dx;
+          final at = Offset(edgeOf(10) + 1, over.dy);
+          final TestGesture click = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+          await click.up();
+          await click.removePointer();
+          await tester.pump(const Duration(seconds: 1));
+          // Three characters on: the fourteenth stands where the click was.
+          tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).horizontalController!.jumpTo(edgeOf(13) - edgeOf(10));
+          await tester.pump();
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await drag(tester, at, Offset(edgeOf(18) - 1, over.dy));
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          expect(await copy(tester), removed.substring(13, 18));
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'side by side, a press held still on the left cell\'s last character shown while the text moves it out of view, '
+        'then dragged, selects on the left side (the sides together or apart)',
+        (tester) async {
+          // The right line differs from every part of the left one.
+          final String other = '#' * removed.length;
+          for (final together in const [true, false]) {
+            await tester.pumpWidget(
+              _ZoomedDiff(
+                diff: diffOf(<HunkLine>[_line('-   1     |$removed'), _line('+        3|$other')]),
+                layout: DiffLayoutSetting.sideBySide,
+                scrollTogether: together,
+              ),
+            );
+            await tester.pump();
+            final Finder line = find.text(removed);
+            final Offset over = areaOf(tester, line);
+            final double clip = tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).right;
+            final RenderParagraph paragraph = tester.renderObject(
+              find.descendant(of: line, matching: find.byType(RichText)),
+            );
+            double edgeOf(int offset) =>
+                paragraph.localToGlobal(paragraph.getOffsetForCaret(TextPosition(offset: offset), Rect.zero)).dx;
+            // The last character wholly shown.
+            var last = 0;
+            while (edgeOf(last + 2) < clip - 1) {
+              last++;
+            }
+            final from = Offset(edgeOf(last) + 1, over.dy);
+            final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+            await tester.pump();
+            await mouse.moveBy(const Offset(1, 0));
+            await tester.pump();
+            final TestGesture fingers = await pull(tester, over);
+            expect(edgeOf(last), greaterThan(clip + 30), reason: 'together: $together: the character is out of view');
+            final to = Offset(clip - 40, over.dy);
+            for (var i = 1; i <= 4; i++) {
+              await mouse.moveTo(Offset.lerp(from, to, i / 4)!);
+              await tester.pump();
+            }
+            await mouse.up();
+            await mouse.removePointer();
+            await tester.pump();
+            final String? copied = await copy(tester);
+            expect(copied, isNotEmpty, reason: 'together: $together');
+            expect(removed.contains(copied!), isTrue, reason: 'together: $together: "$copied"');
+            await fingers.panZoomEnd();
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
         },
         variant: TargetPlatformVariant.only(TargetPlatform.macOS),
       );

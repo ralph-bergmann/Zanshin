@@ -174,10 +174,14 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   var _controllers = const <ScrollController>[];
 
-  /// The last start and end edge in the content's coordinates, and whether it lay on the right half, x shifted by
+  /// The last start and end edge in the content's coordinates, and whether it lay on the right side, x shifted by
   /// that side's text offset then, so they name the same characters at any later offset.
   ({Offset at, bool right})? _start;
   ({Offset at, bool right})? _end;
+
+  /// Where Flutter last sent the start edge, until an event other than an edge comes or the pointer goes up: a press,
+  /// which its drag sends again once it starts (`DragStartBehavior.down`).
+  Offset? _pressAt;
 
   var _layoutScheduled = false;
 
@@ -210,14 +214,14 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   void updateLastSelectionEdgeLocation({required Offset globalSelectionEdgeLocation, required bool forEnd}) {
     final ({Offset at, bool right})? local = switch (_box) {
-      final RenderBox box => _onSide(box.globalToLocal(globalSelectionEdgeLocation), box),
+      final RenderBox box => _onSide(globalSelectionEdgeLocation, box),
       null => null,
     };
     if (forEnd) {
       _end = local;
     } else {
       _start = local;
-      startsLeft.value = _onLeftSide(globalSelectionEdgeLocation);
+      startsLeft.value = local == null ? null : !local.right;
     }
     super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: globalSelectionEdgeLocation, forEnd: forEnd);
   }
@@ -244,7 +248,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
-    final SelectionResult result = _dispatchShown(event);
+    final SelectionResult result = _dispatchShown(_atPressed(event));
     // Flutter moves the start edge to the selected word or line's first character, which may be scrolled out of view
     // on the other side: the text the click selected decides the side.
     final RenderBox? box = _box;
@@ -311,8 +315,12 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     );
   }
 
-  /// The pointer that drove a drag went up or was cancelled: no auto-scroll goes on.
-  void pointerEnded(PointerEvent event) => _stopScrolling();
+  /// The pointer that drove a drag went up or was cancelled: no auto-scroll goes on, and the next start edge at the
+  /// same place comes from another press.
+  void pointerEnded(PointerEvent event) {
+    _pressAt = null;
+    _stopScrolling();
+  }
 
   @override
   void dispose() {
@@ -354,10 +362,40 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
       box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx +
       (_rights.contains(selectable) ? _rightOffset : _textOffset);
 
-  /// [local], a point in [box], on its half, shifted by that side's text offset.
-  ({Offset at, bool right}) _onSide(Offset local, RenderBox box) {
-    final bool right = local.dx >= box.size.width / 2;
-    return (at: local.translate(right ? _rightOffset : _textOffset, 0), right: right);
+  /// [global] in [box], on its side ([_onLeftSide]), shifted by that side's text offset.
+  ({Offset at, bool right}) _onSide(Offset global, RenderBox box) {
+    final right = _onLeftSide(global) == false;
+    return (at: box.globalToLocal(global).translate(right ? _rightOffset : _textOffset, 0), right: right);
+  }
+
+  /// Where [box] shows [edge] now.
+  Offset _shown(RenderBox box, ({Offset at, bool right}) edge) =>
+      box.localToGlobal(edge.at.translate(-(edge.right ? _rightOffset : _textOffset), 0));
+
+  /// [event]; a start edge at the press's place again, sent when the drag starts, moves to where the character pressed
+  /// shows now: the text may have scrolled under the pointer held still.
+  SelectionEvent _atPressed(SelectionEvent event) {
+    if (event is! SelectionEdgeUpdateEvent) {
+      _pressAt = null;
+      return event;
+    }
+    if (event.type != SelectionEventType.startEdgeUpdate) {
+      return event;
+    }
+    final again = event.globalPosition == _pressAt;
+    _pressAt = event.globalPosition;
+    final RenderBox? box = _box;
+    final ({Offset at, bool right})? start = _start;
+    if (!again || box == null || start == null) {
+      return event;
+    }
+    final Offset shown = _shown(box, start);
+    // Moved out of view, the character pressed gives way to the nearest one its cell shows: the start keeps its side.
+    final ({double from, double to})? span = _spanAt(Offset(event.globalPosition.dx, shown.dy));
+    return SelectionEdgeUpdateEvent.forStart(
+      globalPosition: span == null ? shown : Offset(clampDouble(shown.dx, span.from, span.to), shown.dy),
+      granularity: event.granularity,
+    );
   }
 
   /// How far the text on [scroll] has moved left inside the content; negative while the scroll is past its left end.
@@ -397,17 +435,23 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     return Offset(text.right + 1, at.dy);
   }
 
-  /// Dispatches [event]; an edge or a word click on a [DiffTextLead] outside the span where its line's text shows lands
-  /// on the span's nearest edge, at the first or last character shown: outside the span the text is hidden, or there is
-  /// none (the gap while the scroll is past its left end).
+  /// Dispatches [event]; an edge, a word click or a line click on a [DiffTextLead] outside the span where its line's text
+  /// shows lands on the span's nearest edge, at the first or last character shown: outside the span the text is hidden,
+  /// or there is none (the gap while the scroll is past its left end).
   SelectionResult _dispatchShown(SelectionEvent event) {
     final Offset? at = switch (event) {
       SelectionEdgeUpdateEvent(:final Offset globalPosition) ||
-      SelectWordSelectionEvent(:final Offset globalPosition) => _shownAt(globalPosition),
+      SelectWordSelectionEvent(:final Offset globalPosition) ||
+      SelectParagraphSelectionEvent(:final Offset globalPosition) => _shownAt(globalPosition),
       _ => null,
     };
     if (at == null) {
       return super.dispatchSelectionEvent(event);
+    }
+    // On the first or last character shown, the line's own text takes a line click. Side by side, a long left line's
+    // text covers the right cell's blank and would pass a click there on to no text.
+    if (event is SelectParagraphSelectionEvent) {
+      return super.dispatchSelectionEvent(SelectParagraphSelectionEvent(globalPosition: at, absorb: event.absorb));
     }
     // A moved edge goes by character: a word around the shown edge may run on into the hidden text.
     SelectionEvent edge({required bool start}) => start
@@ -424,6 +468,13 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
 
   /// [global] moved into the span where the text of the [DiffTextLead] under it shows; null on no lead or in the span.
   Offset? _shownAt(Offset global) {
+    final ({double from, double to})? span = _spanAt(global);
+    final double x = span == null ? global.dx : clampDouble(global.dx, span.from, span.to);
+    return x == global.dx ? null : Offset(x, global.dy);
+  }
+
+  /// The span where the text of the [DiffTextLead] under [global] shows, in global x; null on no lead.
+  ({double from, double to})? _spanAt(Offset global) {
     final RenderBox? box = _box;
     if (box == null) {
       return null;
@@ -438,9 +489,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     final double overscroll = math.max(0, -((_onLeftSide(global) ?? true) ? _textOffset : _rightOffset));
     final double from = target.localToGlobal(Offset(lead.inset + overscroll.ceilToDouble(), 0)).dx;
     // A slot narrower than its lead's inset and trailing shows nothing: the span is its left edge alone.
-    final double to = math.max(from, target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx);
-    final double x = clampDouble(global.dx, from, to);
-    return x == global.dx ? null : Offset(x, global.dy);
+    return (from: from, to: math.max(from, target.localToGlobal(Offset(target.size.width - lead.trailing, 0)).dx));
   }
 
   /// The [DiffTextLead] under [global] and the box that carries it; null on none.
@@ -463,13 +512,11 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     if (box == null) {
       return;
     }
-    Offset shown(({Offset at, bool right}) edge) =>
-        box.localToGlobal(edge.at.translate(-(edge.right ? _rightOffset : _textOffset), 0));
     if (_start case final ({Offset at, bool right}) start) {
-      super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: shown(start), forEnd: false);
+      super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: _shown(box, start), forEnd: false);
     }
     if (_end case final ({Offset at, bool right}) end) {
-      super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: shown(end), forEnd: true);
+      super.updateLastSelectionEdgeLocation(globalSelectionEdgeLocation: _shown(box, end), forEnd: true);
     }
   }
 

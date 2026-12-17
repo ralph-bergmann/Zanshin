@@ -4,9 +4,9 @@ import 'package:flutter/widgets.dart';
 
 /// A line's region whose text shows from [inset] to [trailing] before its right edge in [child], the span of its text
 /// slot: unified the whole row, side by side the whole cell. Scrolled sideways, the text outside that span is clipped by
-/// the slot: a selection edge or a word click on [child] outside the span moves to the span's nearest edge, at the
-/// first or last character shown (`DiffSelectionScope`), so the selection holds no hidden character. While the scroll is
-/// past its left end, the text and the span start right of [inset] by the overscroll.
+/// the slot: a selection edge, a word click or a line click on [child] outside the span moves to the span's nearest
+/// edge, at the first or last character shown (`DiffSelectionScope`), so the selection holds no hidden character. While
+/// the scroll is past its left end, the text and the span start right of [inset] by the overscroll.
 class DiffTextLead extends StatelessWidget {
   /// [child], its line's text shown from [inset] to [trailing] before its right edge.
   const DiffTextLead({required this.inset, required this.child, this.trailing = 0, super.key});
@@ -17,7 +17,7 @@ class DiffTextLead extends StatelessWidget {
   /// Where in [child] the line's text stops showing, from its right edge.
   final double trailing;
 
-  /// The region a selection edge or word click outside the shown span is moved out of.
+  /// The region a selection edge, a word click or a line click outside the shown span is moved out of.
   final Widget child;
 
   // Translucent: the region stays in the hit path whichever of its parts is hit, its blanks included.
