@@ -3,7 +3,7 @@ title: "In a low window the Config file page's editor springs back smoothly from
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '127' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-17'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: '5514a3262d8876d6229e3a27b6b532260273ff13' # the commit the work starts from, set before any code change
 route: oneshot # oneshot | full — set by step-02
 route_source: auto # pinned | auto — set with route by step-02

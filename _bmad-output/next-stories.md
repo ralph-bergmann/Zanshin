@@ -246,9 +246,9 @@ Stories und in den Notes des Epics.
   bricht um, statt abgeschnitten zu werden. Vor 14.125, weil ein Klick sonst das falsche Bookmark treffen kann.
 - [x] **14.125** In den Settings bleiben auf der Seite „Config file“ der Editor und die Knöpfe auch im niedrigen Fenster
   erreichbar, wenn jj das Speichern ablehnt. Nicht eilig.
-- [ ] **14.126** Im Push-Fenster ändert ein Häkchen nur noch die eigene Zeile, und eine kleine Checkbox legt ein Bookmark
+- [x] **14.126** Im Push-Fenster ändert ein Häkchen nur noch die eigene Zeile, und eine kleine Checkbox legt ein Bookmark
   auf einem zweiten Remote an. Dazu zwei genauere Tooltips und „Fetch“ statt „Track“. Nicht eilig.
-- [ ] **14.127** In den Settings federt auf der Seite „Config file“ der Editor auch im niedrigen Fenster weich zurück, wenn
+- [x] **14.127** In den Settings federt auf der Seite „Config file“ der Editor auch im niedrigen Fenster weich zurück, wenn
   man über das Ende des Textes hinaus wischt. Bisher springt er. Nur optisch, nicht eilig.
 
 ### Block 4: Tests nachziehen

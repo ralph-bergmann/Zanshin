@@ -3,7 +3,7 @@ title: 'A tick in the Push window changes only its own row, and a small checkbox
 type: bugfix
 ticket: '126'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '25b91e7cc1370b076c50cddb139559bc9f2d8e7c'
 route: full
 route_source: auto
