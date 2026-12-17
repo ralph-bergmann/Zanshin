@@ -3,7 +3,7 @@ title: 'Three small flaws in the Push window: an empty line and "their refs" in 
 type: bugfix
 ticket: '128'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '9b28e5a0ddd1616ef26867d4ab5a1ac46750d1c9'
 route: full
 route_source: auto

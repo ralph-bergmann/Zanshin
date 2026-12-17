@@ -250,9 +250,9 @@ Stories und in den Notes des Epics.
   auf einem zweiten Remote an. Dazu zwei genauere Tooltips und „Fetch“ statt „Track“. Nicht eilig.
 - [x] **14.127** In den Settings federt auf der Seite „Config file“ der Editor auch im niedrigen Fenster weich zurück, wenn
   man über das Ende des Textes hinaus wischt. Bisher springt er. Nur optisch, nicht eilig.
-- [ ] **14.128** Drei kleine Schönheitsfehler im Push-Fenster: eine Leerzeile zu viel nach gits Fehlertext, „their refs“
+- [x] **14.128** Drei kleine Schönheitsfehler im Push-Fenster: eine Leerzeile zu viel nach gits Fehlertext, „their refs“
   bei nur einem Remote, eine eingerückte Zeile bei einem gesperrten Bookmark. Nur optisch, nicht eilig.
-- [ ] **14.129** Im Diff federt der Text beim waagerechten Scrollen auch am linken Ende, bisher nur am rechten. Nur
+- [x] **14.129** Im Diff federt der Text beim waagerechten Scrollen auch am linken Ende, bisher nur am rechten. Nur
   optisch, nicht eilig.
 
 ### Block 4: Tests nachziehen

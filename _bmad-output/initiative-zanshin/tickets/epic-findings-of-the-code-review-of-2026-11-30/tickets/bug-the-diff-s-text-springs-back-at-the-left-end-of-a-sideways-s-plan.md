@@ -3,7 +3,7 @@ title: "The diff's text springs back at the left end of a sideways scroll too [f
 type: bugfix
 ticket: '129'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '38ed0bf1120f982fd4c84c5c36fddb5dceb579e8'
 route: oneshot
 route_source: auto
