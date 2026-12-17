@@ -246,6 +246,8 @@ Stories und in den Notes des Epics.
   bricht um, statt abgeschnitten zu werden. Vor 14.125, weil ein Klick sonst das falsche Bookmark treffen kann.
 - [x] **14.125** In den Settings bleiben auf der Seite „Config file“ der Editor und die Knöpfe auch im niedrigen Fenster
   erreichbar, wenn jj das Speichern ablehnt. Nicht eilig.
+- [ ] **14.126** Bei zwei Remotes sagt das Push-Fenster vorher, welches Bookmark ein Häkchen von Hand aus dem Push nimmt.
+  Dazu zwei ungenaue Tooltips und der „Track“-Knopf, den es laut Design-System nicht mehr gibt. Nicht eilig.
 
 ### Block 4: Tests nachziehen
 

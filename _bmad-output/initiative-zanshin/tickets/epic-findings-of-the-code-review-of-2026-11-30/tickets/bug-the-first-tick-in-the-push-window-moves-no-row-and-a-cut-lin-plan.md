@@ -32,6 +32,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart, _Row (`refused`); push_sheet_model.dart, _toCustom
     severity: medium
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.126, item 1.
   - summary: >-
       The tooltips of Tracked and All say "Every bookmark … that has something to send", but both modes leave out a
       bookmark deleted here.
@@ -41,6 +43,8 @@ deferred:
     location: >-
       app/lib/l10n/app_en.arb, pushSheetTrackedTooltip and pushSheetAllTooltip; design system PushDialog.jsx, `bulks`
     severity: low
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.126, item 2.
   - summary: >-
       The design system's readme says the Track fix-it is gone, but the app still shows it in two rare cases.
     evidence: |-
@@ -50,6 +54,8 @@ deferred:
     location: >-
       design system readme.md, "Help for Git switchers"; app/lib/src/features/sync/push_sheet.dart, _fixFor
     severity: low
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.126, item 3.
 ---
 
 <intent-contract>
