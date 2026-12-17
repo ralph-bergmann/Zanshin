@@ -142,12 +142,13 @@ Tag remoteTag(
   String target, {
   bool tracked = true,
   bool synced = false,
+  bool conflicted = false,
   String? commit,
 }) => Tag(
   name: name,
   target: target,
   targetCommitId: commit,
   kind: RemoteTag(remote, tracked: tracked),
-  conflicted: false,
+  conflicted: conflicted,
   synced: synced,
 );

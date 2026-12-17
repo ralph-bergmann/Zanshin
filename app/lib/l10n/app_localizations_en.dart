@@ -2238,6 +2238,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastNothingRedone => 'Nothing redone — another operation came after it';
 
   @override
+  String toastStepsStopped(int done, int steps) {
+    return 'Stopped after step $done of $steps: another operation came in between.';
+  }
+
+  @override
   String toastStaleUpdateFailed(String reason) {
     return 'Updating the working copy failed — $reason';
   }
@@ -4206,6 +4211,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String toastPushedMore(String names, String remotes) {
+    return '; $names to $remotes';
+  }
+
+  @override
   String toastPushSkippedNew(int count, String kind, String remote) {
     String _temp0 = intl.Intl.selectLogic(
       kind,
@@ -4340,7 +4350,7 @@ class AppLocalizationsEn extends AppLocalizations {
         'other': 'bookmark',
       },
     );
-    return 'Every $_temp0 you track that has something to send — on any branch, not only up to @.';
+    return 'Every $_temp0 you track that has something to send, except the ones you deleted here — on any branch, not only up to @.';
   }
 
   @override
@@ -4355,7 +4365,7 @@ class AppLocalizationsEn extends AppLocalizations {
         'other': 'bookmark',
       },
     );
-    return 'Every $_temp0 that has something to send, new ones too — jj tracks them.';
+    return 'Every $_temp0 that has something to send, except the ones you deleted here — new ones too, jj tracks them.';
   }
 
   @override
@@ -4568,6 +4578,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushStoppedNothing => 'Push stopped. Nothing was sent.';
 
   @override
+  String pushStoppedLater(String remotes, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'have',
+      one: 'has',
+    );
+    return 'Push stopped. $remotes may already have taken more refs; jj recorded none of those. A Fetch shows what $remotes $_temp0.';
+  }
+
+  @override
+  String get pushStoppedLaterNothing => 'Push stopped. Nothing more was sent.';
+
+  @override
   String get pushRemotesChanged =>
       'jj\'s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.';
 
@@ -4736,8 +4760,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushSheetPush => 'Push';
 
   @override
-  String pushSheetSplitNote(String name, String fresh, String symbol) {
-    return '$name is new on $fresh: once it tracks $symbol, jj won\'t create it on $fresh. Push to one remote at a time.';
+  String get pushSheetAgain => 'Push again';
+
+  @override
+  String get pushSheetNotCreated => 'will not be pushed';
+
+  @override
+  String pushSheetCreated(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'tag': 'tag',
+        'other': 'bookmark',
+      },
+    );
+    return 'will create a new $_temp0';
+  }
+
+  @override
+  String pushSheetCreateLabel(String name, String remote, String text) {
+    return '$name on $remote, $text';
   }
 
   @override
@@ -4759,6 +4801,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushSheetNotRecorded => 'Nothing was recorded.';
+
+  @override
+  String pushSheetOnlyFirstRecorded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Only the first $count pushes are recorded.',
+      one: 'Only the first push is recorded.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pushSheetStoppedAtLater(String remote) {
+    return 'The push stopped at $remote.';
+  }
 
   @override
   String pushSheetStoppedAt(String remote, String earlier) {
@@ -4795,26 +4853,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String pushHelpRemoteUntracked(String name, String remote, String symbol) {
-    return 'In Git, $name would follow $remote/$name. jj links them only once you track $symbol — then pushes and fetches keep them together.';
-  }
-
-  @override
-  String pushHelpRemoteUntrackedTag(String name, String remote) {
-    return '$remote has a tag $name that jj doesn\'t track, so jj won\'t overwrite it.';
-  }
-
-  @override
-  String pushHelpNewRemote(String symbol) {
-    return 'Like a Git branch without an upstream: jj git push only moves bookmarks that track the remote. Tracking $symbol sets that up, as git push -u does.';
-  }
-
-  @override
-  String pushHelpNewRemoteTag(String remote) {
-    return 'jj git push only moves tags that track $remote; naming the tag creates it there.';
-  }
-
-  @override
   String get pushHelpNoDescription => 'jj won\'t push a commit without a message. Describe it first, or allow it.';
 
   @override
@@ -4835,11 +4873,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushHelpPrivate => 'Your git.private-commits setting keeps this commit off remotes.';
-
-  @override
-  String pushFixTrack(String symbol) {
-    return 'Track $symbol';
-  }
 
   @override
   String get pushFixFetch => 'Fetch';
@@ -4966,8 +4999,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tipDeleteTag => 'Deletes the tag; its commit stays.';
 
   @override
-  String tipPushFixTrack(String symbol) {
-    return 'Keeps your bookmark in step with $symbol, so the push can move it (Git: upstream tracking).';
+  String tipPushNotCreated(String name, String remote) {
+    return '$name isn\'t on $remote yet, and jj doesn\'t create it there by itself. Tick the box to create it.';
+  }
+
+  @override
+  String tipPushCreated(String name, String remote) {
+    return 'Push creates $name on $remote. From then on jj git push keeps it up to date there too.';
   }
 
   @override

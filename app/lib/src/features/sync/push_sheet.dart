@@ -14,21 +14,23 @@ import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart'
     show GraphBookmarkRename, exactNamePattern, jjCommand, remoteBookmarkSymbol, shellQuote;
 import '../graph/graph_card_menu.dart' show GraphNameRequest;
-import '../graph/graph_layout.dart' show shownRefName;
 import '../graph/graph_name_sheet.dart';
 import '../shell/shell_toasts.dart' show toastListText;
 import 'push_early_rows.dart';
+import 'push_outcome.dart';
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
 /// The Push window's content (DS components/push/PushDialog.{jsx,prompt.md}; push.css; Feedback Study 4c), over
 /// [model]: the window header with the title and the remote chips, the rows with their per-remote lines, the bulk
-/// choices, the change row, the notes, and the footer's exact command with Cancel and the gold Push (Done after a
-/// partial push). Focus starts on Push. Push (in done: Done) is the default button: ↩ runs it wherever the focus is, a
-/// row checkbox or Cancel included, except from the name field; while Push is off ↩ does nothing. Space acts on the
-/// focused control. Esc and Cancel cancel. While the push runs Cancel reads Stop, and it and Esc stop the push; above
-/// the buttons a note then says what the stopped push reached, with a Fetch from those remotes. The body fills the
-/// window and scrolls above the footer: its content never sizes the window.
+/// choices, the change row, the notes, and the footer's exact commands with Cancel and the gold Push (Done after a
+/// partial push, with Push again beside it when there were several). The line of a second remote
+/// ([PushSheetModel.isSecond]) starts with a small checkbox of its own. Focus starts on Push. Push (in done: Done) is
+/// the default button: ↩ runs it wherever the focus is, a row checkbox or Cancel included, except from the name field;
+/// while Push is off ↩ does nothing. Space acts on the focused control. Esc and Cancel cancel. While the push runs
+/// Cancel reads Stop, and it and Esc stop the push; above the buttons a note then says what the stopped push reached,
+/// with a Fetch from those remotes. The body fills the window and scrolls above the footer: its content never sizes the
+/// window.
 ///
 /// The remotes and the bulk choices take a click as soon as the remotes are read. From the opening and from each change of
 /// the remotes until all dry runs have answered, the early rows ([PushSheetModel.earlyRows]) stand in: a preview of the
@@ -444,9 +446,14 @@ class _Body extends StatelessWidget {
 }
 
 /// What a push the user stopped says: the remotes it [reached] may have taken refs jj did not record, or nothing was
-/// sent.
-String pushStoppedText(AppLocalizations strings, List<String> reached) =>
-    reached.isEmpty ? strings.pushStoppedNothing : strings.pushStopped(toastListText(strings, reached), reached.length);
+/// sent. [later] says that an earlier push of the same click went through.
+String pushStoppedText(AppLocalizations strings, List<String> reached, {bool later = false}) {
+  if (reached.isEmpty) {
+    return later ? strings.pushStoppedLaterNothing : strings.pushStoppedNothing;
+  }
+  final String remotes = toastListText(strings, reached);
+  return later ? strings.pushStoppedLater(remotes, reached.length) : strings.pushStopped(remotes, reached.length);
+}
 
 /// jj's text of [error]: its context (else its code), then its hints, one per line.
 String _errorText(ZanshinFfiException error) => <String>[error.context ?? error.code, ...error.hints].join('\n');
@@ -713,7 +720,7 @@ class _BulkChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ZsTooltip(
     message: tooltip,
-    cmd: PushRequest(remotes: model.request.remotes, mode: mode).command,
+    cmd: PushRequest(remotes: model.remotesArg, mode: mode).command,
     child: ZsChip(
       label: label,
       size: ZsChipSize.sm,
@@ -784,26 +791,45 @@ class _EarlyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final PushRowKey key = row.key;
+    final AppLocalizations strings = context.l10n;
     final List<String> remotes = model.chosen;
+    final bool several = remotes.length > 1;
     final id = 'push-early-${key.kind.name}-${key.name}';
-    const ZsCheckboxSize box = ZsCheckboxSize.md;
     return _RowShell(
       identifier: id,
       checkbox: switch (model.tickOf(key)) {
-        null => SizedBox.square(
-          dimension: box.side,
-          child: skeletons ? ZsSkeleton(height: box.side, radius: box.radius, waits: false) : null,
-        ),
-        final bool sent => ZsCheckbox(value: sent, label: _checkLabel(context.l10n, key), identifier: '$id-check'),
+        null => _OpenCheck(size: ZsCheckboxSize.md, skeleton: skeletons),
+        final bool sent => ZsCheckbox(value: sent, label: _checkLabel(strings, key), identifier: '$id-check'),
       },
       name: _Name(name: key.name, tag: key.kind == PushRefKind.tag),
       subs: const <Widget>[],
       lines: <Widget>[
         for (final String remote in remotes)
-          _RemoteLine(remote: remote, several: remotes.length > 1, line: row.lines[remote], skeleton: skeletons),
+          _RemoteLine(
+            remote: remote,
+            several: several,
+            line: row.lines[remote],
+            skeleton: skeletons,
+            check: model.hasCreatePlace(key, remote) ? _OpenCheck(size: ZsCheckboxSize.sm, skeleton: skeletons) : null,
+            room: _pillRoom(strings, model, key, remote),
+          ),
       ],
     );
   }
+}
+
+/// The place of a checkbox of [size] that only a dry run can fill, with a [skeleton] or empty.
+class _OpenCheck extends StatelessWidget {
+  const _OpenCheck({required this.size, required this.skeleton});
+
+  final ZsCheckboxSize size;
+  final bool skeleton;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size.side,
+    child: skeleton ? ZsSkeleton(height: size.side, radius: size.radius, waits: false) : null,
+  );
 }
 
 /// The name of [row]'s checkbox.
@@ -827,14 +853,9 @@ class _Row extends StatelessWidget {
     final PushRemoteRefusal? explicit = model.explicitRefusalOf(row);
     final PushCommitRejection? rejection = model.rejectionOf(row);
     final PushBlock? blocked = model.blockedOf(row);
-    final PushSplit? split = model.splitOf(row);
-    final String? splitNote = split == null
-        ? null
-        : strings.pushSheetSplitNote(row.name, split.fresh, shownRefName(row.name, split.tracked));
     final bool multi = model.chosen.length > 1;
-    // Shows in every mode. What the mode alone leaves out has no reason: ticking it pushes it.
-    final bool refused = !sent && explicit != null;
     final id = 'push-row-${row.kind.name}-${row.name}';
+    final String? reason = _disabledReason(strings, row, explicit, blocked, rejection);
     final PushAllow? inlineAllow = !multi && rejection != null ? _inlineAllow(rejection) : null;
     return _RowShell(
       identifier: id,
@@ -843,7 +864,7 @@ class _Row extends StatelessWidget {
         label: _checkLabel(strings, row),
         onChanged: model.ready && open ? (_) => model.toggle(row) : null,
         // A reason disables the control, so it stands only while the row cannot be ticked.
-        disabledReason: open ? null : _disabledReason(strings, row, explicit, blocked, splitNote, rejection),
+        disabledReason: open ? null : reason,
         identifier: '$id-check',
       ),
       name: _Name(name: row.name, tag: row.kind == PushRefKind.tag),
@@ -851,14 +872,14 @@ class _Row extends StatelessWidget {
         model,
         row,
         id: id,
-        refusedBy: refused ? explicit : null,
+        // Also while a mode sends the row to another remote: the rows below must not move with a tick.
+        refusedBy: explicit,
         rejection: rejection,
         blocked: blocked,
-        splitNote: splitNote,
         multi: multi,
         onRename: () => _renameBeside(context, row, onRename),
       ),
-      lines: _remoteLines(strings, model, row, refused: refused, multi: multi),
+      lines: _remoteLines(strings, model, row, id: id, reason: reason),
       trailing: inlineAllow == null ? null : _AllowChip(model: model, flag: inlineAllow, short: true),
     );
   }
@@ -873,23 +894,23 @@ void _renameBeside(BuildContext context, PushRowKey row, _RenameAt onRename) {
   }
 }
 
-/// Why [row]'s checkbox is disabled: the refusal of naming it, the untracked ref that blocks it, the split note, or
-/// the commit check's rejection, the first there is.
+/// Why a checkbox of [row] is disabled while it is: the refusal of naming it, the untracked ref that blocks it, or the
+/// commit check's rejection, the first there is.
 String? _disabledReason(
   AppLocalizations strings,
   PushRowKey row,
   PushRemoteRefusal? explicit,
   PushBlock? blocked,
-  String? splitNote,
   PushCommitRejection? rejection,
-) =>
-    explicit?.refusal.message ??
-    (blocked == null ? null : _blockNote(strings, row, blocked)) ??
-    splitNote ??
-    rejection?.message;
+) => switch (explicit) {
+  (:final PushRefusal refusal, :final String remote) when _conflictedUntracked(refusal) =>
+    strings.pushHelpRemoteConflicted(row.name, remote),
+  (:final PushRefusal refusal, remote: _) => refusal.message,
+  null => blocked == null ? rejection?.message : _blockNote(strings, row, blocked),
+};
 
-/// The lines under [row]'s name: the refusal of naming it ([refusedBy]), the untracked ref that blocks it, the split
-/// note, the commit check, and the failed fix-it.
+/// The lines under [row]'s name: the refusal of naming it ([refusedBy]), the untracked ref that blocks it, the commit
+/// check, and the failed fix-it.
 List<Widget> _rowSubs(
   PushSheetModel model,
   PushRowKey row, {
@@ -897,7 +918,6 @@ List<Widget> _rowSubs(
   required PushRemoteRefusal? refusedBy,
   required PushCommitRejection? rejection,
   required PushBlock? blocked,
-  required String? splitNote,
   required bool multi,
   required VoidCallback onRename,
 }) => <Widget>[
@@ -905,7 +925,6 @@ List<Widget> _rowSubs(
     _Refused(model: model, row: row, refusal: refusedBy.refusal, remote: refusedBy.remote, identifier: '$id-refused'),
   if (blocked != null)
     _Blocked(model: model, row: row, block: blocked, onRename: onRename, identifier: '$id-untracked'),
-  if (splitNote != null) _Sub(text: splitNote, tone: _Tone.warn, identifier: '$id-split'),
   if (rejection != null)
     _Rejection(
       model: model,
@@ -918,37 +937,130 @@ List<Widget> _rowSubs(
   if (model.fixErrorOf(row) case final String error) _Sub(text: error, tone: _Tone.error, identifier: '$id-fix-error'),
 ];
 
-/// [row]'s line per chosen remote, each with its pill: not sent, refused, behind or diverged.
+/// [row]'s line per chosen remote, each with its pill. On a second remote the line has the small checkbox that creates the
+/// ref there, dimmed while that is off; [reason] is why a checkbox of the row is disabled while it is.
 List<Widget> _remoteLines(
   AppLocalizations strings,
   PushSheetModel model,
   PushRowKey row, {
-  required bool refused,
-  required bool multi,
-}) {
-  final Map<String, PushUntracked> untracked = model.untrackedOf(row);
-  return <Widget>[
-    for (final String remote in model.chosen)
+  required String id,
+  required String? reason,
+}) => <Widget>[
+  for (final String remote in model.chosen)
+    if (model.isSecond(row, remote))
+      _SecondLine(
+        model: model,
+        row: row,
+        remote: remote,
+        reason: model.creatable(row, remote) ? null : reason,
+        identifier: '$id-$remote-check',
+      )
+    else
       _RemoteLine(
         remote: remote,
-        several: multi,
+        several: model.chosen.length > 1,
         line: switch (model.refOn(row, remote)) {
           null => null,
           final PushRef ref => pushLineOf(ref),
         },
-        pill: switch (model.refOn(row, remote)) {
-          null => (strings.pushSheetNotSent, _Tone.none),
-          _ when refused => (strings.pushSheetRefused, _Tone.warn),
-          _ when untracked[remote] == PushUntracked.remoteAhead => (strings.pushSheetBehind, _Tone.none),
-          _ when untracked[remote] == PushUntracked.diverged => (strings.pushSheetDiverged, _Tone.warn),
-          _ => null,
-        },
+        pill: _pillOf(strings, model, row, remote),
+        check: model.hasCreatePlace(row, remote) ? const _OpenCheck(size: ZsCheckboxSize.sm, skeleton: false) : null,
+        room: _pillRoom(strings, model, row, remote),
       ),
-  ];
+];
+
+/// The pill of [row]'s line for [remote]: refused, behind, diverged, or not sent, where the push leaves a ticked row out
+/// or has nothing to send; null when the line says it all.
+(String, _Tone)? _pillOf(AppLocalizations strings, PushSheetModel model, PushRowKey row, String remote) {
+  final PushRef? ref = model.refOn(row, remote);
+  if (ref == null) {
+    return (strings.pushSheetNotSent, _Tone.none);
+  }
+  if (model.refusalOn(row, remote) != null) {
+    return (strings.pushSheetRefused, _Tone.warn);
+  }
+  return switch (ref.untracked) {
+    PushUntracked.remoteAhead => (strings.pushSheetBehind, _Tone.none),
+    PushUntracked.diverged => (strings.pushSheetDiverged, _Tone.warn),
+    PushUntracked.equal ||
+    PushUntracked.localAhead ||
+    null => model.sent(row) && !model.goesTo(row, remote) ? (strings.pushSheetNotSent, _Tone.none) : null,
+  };
 }
 
-/// A refusal's lines: jj's text and hint verbatim, then the plain explanation of its kind and, where jj's hint names a
-/// command, the fix-it chip.
+/// Every text that can stand at the right of [row]'s line for [remote], for whose widest it keeps room: neither a tick
+/// nor the dry runs' answer then break the line anew and move the rows below. None with one remote, whose line has no
+/// such text to come or go.
+List<String> _pillRoom(AppLocalizations strings, PushSheetModel model, PushRowKey row, String remote) =>
+    model.hasCreatePlace(row, remote)
+    ? <String>[strings.pushSheetNotCreated, strings.pushSheetCreated(row.kind.name)]
+    : model.chosen.length > 1
+    ? <String>[strings.pushSheetNotSent, strings.pushSheetRefused, strings.pushSheetBehind, strings.pushSheetDiverged]
+    : const <String>[];
+
+/// [row]'s line for the second remote [remote]: the small checkbox that creates the ref there, and at the right what the
+/// push does, both with the tooltip that says why. While it cannot be ticked the [reason] stands there instead, as the
+/// tooltip asks for a tick.
+class _SecondLine extends StatelessWidget {
+  const _SecondLine({
+    required this.model,
+    required this.row,
+    required this.remote,
+    required this.reason,
+    required this.identifier,
+  });
+
+  final PushSheetModel model;
+  final PushRowKey row;
+  final String remote;
+  final String? reason;
+  final String identifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final String name = row.name;
+    final String? reason = this.reason;
+    final bool on = model.goesTo(row, remote);
+    final String text = on ? strings.pushSheetCreated(row.kind.name) : strings.pushSheetNotCreated;
+    final String tip = on ? strings.tipPushCreated(name, remote) : strings.tipPushNotCreated(name, remote);
+    // Only a command the footer shows: a mode creates the ref without one.
+    final String? command = model.tracks
+        .where((track) => track.key == row && track.remote == remote)
+        .firstOrNull
+        ?.command;
+    final box = ZsCheckbox(
+      value: on,
+      size: ZsCheckboxSize.sm,
+      label: strings.pushSheetCreateLabel(name, remote, text),
+      tooltip: false,
+      disabledReason: reason,
+      onChanged: model.ready && reason == null ? (_) => model.toggleCreate(row, remote) : null,
+      identifier: identifier,
+    );
+    return _RemoteLine(
+      remote: remote,
+      several: true,
+      line: switch (model.refOn(row, remote)) {
+        null => null,
+        final PushRef ref => pushLineOf(ref),
+      },
+      dimmed: !on,
+      check: reason == null ? ZsTooltip(message: tip, cmd: command, child: box) : box,
+      pill: (text, on ? _Tone.add : _Tone.none),
+      pillTip: (message: reason ?? tip, command: reason == null ? command : null),
+      room: _pillRoom(strings, model, row, remote),
+    );
+  }
+}
+
+/// Whether [refusal] is that of an untracked ref whose target on the remote is a conflict: of the untracked ones, the
+/// bridge compares every other with the local ref.
+bool _conflictedUntracked(PushRefusal refusal) => refusal.kind == PushRefusalKind.remoteUntracked;
+
+/// A refusal's lines: jj's text and hint verbatim, then the plain explanation of its kind and, where a fetch ends it, the
+/// Fetch chip. An untracked ref that is conflicted on the remote has the explanation alone and fetches from that remote:
+/// jj's hint to track it would make the local ref conflicted too.
 ///
 /// The lines sit in a column with the row's spacing, so they lay out as if they were the row's own lines.
 class _Refused extends StatelessWidget {
@@ -969,27 +1081,33 @@ class _Refused extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final _Fix? fix = _fixFor(strings, model, row, refusal.kind, remote);
+    final bool untracked = _conflictedUntracked(refusal);
+    final List<String>? from = untracked ? <String>[remote] : null;
+    final String? help = _refusalHelp(strings, refusal.kind, row, remote);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 3,
       children: <Widget>[
-        _Sub.refusal(refusal, identifier: identifier),
-        if (_refusalHelp(strings, refusal.kind, row, remote) case final String help)
-          _Sub(text: help, tone: _Tone.quiet, identifier: '$identifier-help'),
-        if (fix != null)
+        if (!untracked) _Sub.refusal(refusal, identifier: identifier),
+        if (help != null)
+          _Sub(
+            text: help,
+            tone: untracked ? _Tone.warn : _Tone.quiet,
+            identifier: untracked ? identifier : '$identifier-help',
+          ),
+        if (untracked || refusal.kind == PushRefusalKind.remoteConflicted)
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Align(
               alignment: AlignmentDirectional.topStart,
               child: ZsTooltip(
-                message: fix.tip,
-                cmd: fix.command,
+                message: strings.tipPushFixFetch,
+                cmd: fetchCommand(from),
                 child: ZsChip(
-                  label: fix.label,
+                  label: strings.pushFixFetch,
                   size: ZsChipSize.sm,
-                  onChanged: model.ready ? (_) => fix.run() : null,
+                  onChanged: model.ready ? (_) => unawaited(model.fetchAndReplan(row, remotes: from)) : null,
                   identifier: 'push-fix-${row.kind.name}-${row.name}',
                 ),
               ),
@@ -998,33 +1116,6 @@ class _Refused extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A fix-it chip's label, its tooltip's sentence and command, and what it runs.
-typedef _Fix = ({String label, String tip, String command, VoidCallback run});
-
-/// The fix-it for a refusal of [kind] on [remote] (DS PushDialog.prompt.md "Help for Git switchers"): Track for a
-/// non-tracking or new remote bookmark, Fetch for a conflicted remote ref; none otherwise. Its tooltip says what it does
-/// over the command it runs.
-_Fix? _fixFor(AppLocalizations strings, PushSheetModel model, PushRowKey row, PushRefusalKind kind, String remote) {
-  final String symbol = remoteBookmarkSymbol(row.name, remote);
-  final String shown = shownRefName(row.name, remote);
-  final bookmark = row.kind == PushRefKind.bookmark;
-  return switch (kind) {
-    PushRefusalKind.remoteUntracked || PushRefusalKind.newRemote when bookmark => (
-      label: strings.pushFixTrack(shown),
-      tip: strings.tipPushFixTrack(shown),
-      command: jjCommand(<String>['bookmark', 'track', symbol]), // l10n-ignore: jj command
-      run: () => unawaited(model.track(row, symbol)),
-    ),
-    PushRefusalKind.remoteConflicted => (
-      label: strings.pushFixFetch,
-      tip: strings.tipPushFixFetch,
-      command: jjCommand(<String>['git', 'fetch']), // l10n-ignore: jj command
-      run: () => unawaited(model.fetchAndReplan(row)),
-    ),
-    _ => null,
-  };
 }
 
 /// The note of an untracked same-name ref that blocks [row] (DS PushDialog "Push without thinking about tracking").
@@ -1368,7 +1459,7 @@ class _ChangeDetails extends StatelessWidget {
             mono: true,
             label: strings.pushSheetChangeName,
             enabled: ready && model.changeOn,
-            error: _nameHasError(model) ? model.checkError : null,
+            error: _nameHasError(model) ? model.changeCheckError : null,
             identifier: 'push-change-name',
             onChanged: model.setName,
           ),
@@ -1379,10 +1470,10 @@ class _ChangeDetails extends StatelessWidget {
   }
 }
 
-/// Whether the check's error shows under the typed bookmark name instead of in the footer. A diagram always shows in the
-/// footer, because the field cannot scroll it.
+/// Whether the error of the push with the change shows under the typed bookmark name instead of in the footer. A diagram
+/// always shows in the footer, because the field cannot scroll it.
 bool _nameHasError(PushSheetModel model) =>
-    model.changeOn && model.named && !JjMessage(model.checkError ?? '').hasDiagram;
+    model.changeOn && model.named && !JjMessage(model.changeCheckError ?? '').hasDiagram;
 
 /// One row of a finished push: what each remote did with the ref, and why it refused.
 class _ResultRow extends StatelessWidget {
@@ -1394,7 +1485,7 @@ class _ResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final List<PushRemote> remotes = model.result?.remotes ?? const <PushRemote>[];
+    final List<PushRemote> remotes = model.outcome?.remotes ?? const <PushRemote>[];
     final bool multi = remotes.length > 1;
     final lines = <Widget>[];
     final subs = <Widget>[];
@@ -1425,7 +1516,7 @@ class _ResultRow extends StatelessWidget {
   }
 }
 
-/// The note after a push: jj's failure, where it stopped, and whether the operation was recorded.
+/// The note after a push: the user's stop, or jj's failure, where the push stopped, and what jj recorded.
 class _DoneNote extends StatelessWidget {
   const _DoneNote({required this.model});
 
@@ -1434,28 +1525,56 @@ class _DoneNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final GitPushResult result = model.result!;
-    final PushFailure? failure = result.failure;
-    final PushRemote? stopped = result.remotes.where((remote) => remote.error != null).firstOrNull;
-    final earlier = <String>[
-      for (final PushRemote remote in result.remotes)
-        if (remote.finished && remote != stopped) remote.name,
-    ];
+    final PushOutcome outcome = model.outcome!;
+    if (model.stopped case final List<String> reached) {
+      return _Note(
+        text: pushStoppedText(strings, reached, later: outcome.later),
+        identifier: 'push-done-note',
+      );
+    }
+    final PushFailure? failure = outcome.failure;
+    final List<PushRemote> remotes = outcome.failed?.remotes ?? const <PushRemote>[];
+    final PushRemote? stopped = remotes.where((remote) => remote.error != null).firstOrNull;
     final String text = <String>[
       ?failure?.message,
       ?failure?.hint,
-      if (stopped != null && earlier.isEmpty) strings.pushSheetStoppedAtFirst(stopped.name),
-      if (stopped != null && earlier.isNotEmpty) strings.pushSheetStoppedAt(stopped.name, earlier.join(', ')),
+      if (stopped != null) _stoppedAtText(strings, stopped, remotes, later: outcome.later),
       if (stopped?.error case final String error) error,
-      if (result.recorded) strings.pushSheetRecorded else strings.pushSheetNotRecorded,
+      _recordedText(strings, outcome),
     ].join('\n');
     return _Note(
       text: text,
-      tone: stopped != null ? _NoteTone.error : _NoteTone.warn,
+      tone: stopped != null || outcome.failed == null ? _NoteTone.error : _NoteTone.warn,
       identifier: 'push-done-note',
     );
   }
 }
+
+/// Where the push to [remotes] stopped, and which of them already had their refs; [later] says that an earlier push of the
+/// same click went through.
+String _stoppedAtText(
+  AppLocalizations strings,
+  PushRemote stopped,
+  List<PushRemote> remotes, {
+  required bool later,
+}) {
+  final String name = stopped.name;
+  final earlier = <String>[
+    for (final PushRemote remote in remotes)
+      if (remote.finished && remote != stopped) remote.name,
+  ];
+  if (earlier.isNotEmpty) {
+    return strings.pushSheetStoppedAt(name, earlier.join(', '));
+  }
+  return later ? strings.pushSheetStoppedAtLater(name) : strings.pushSheetStoppedAtFirst(name);
+}
+
+/// What jj recorded of [outcome]: every push, none, or only the first ones.
+String _recordedText(AppLocalizations strings, PushOutcome outcome) => switch (outcome.recorded) {
+  0 => strings.pushSheetNotRecorded,
+  final int recorded when recorded == outcome.pushes => strings.pushSheetRecorded,
+  final int recorded => strings.pushSheetOnlyFirstRecorded(recorded),
+};
 
 /// The exact command or the progress, the check line, the note of a stopped push, and Cancel with Push (or Done after
 /// the push).
@@ -1473,7 +1592,7 @@ class _Footer extends StatelessWidget {
     final PushSheetPhase phase = model.phase;
     final done = phase == PushSheetPhase.done;
     final pushing = phase == PushSheetPhase.pushing;
-    final String? checkError = _nameHasError(model) ? null : model.checkError;
+    final String? checkError = _nameHasError(model) ? model.refsCheckError : model.checkError;
     final bool showCommand = !model.empty || done;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1487,7 +1606,7 @@ class _Footer extends StatelessWidget {
           children: <Widget>[
             if (pushing) _Progress(model: model) else if (showCommand) _Command(model: model),
             if (checkError != null && !done) _Sub(text: checkError, tone: _Tone.error),
-            if (model.stopped case final List<String> reached) _StoppedNote(model: model, reached: reached),
+            if (model.stopped case final List<String> reached when !done) _StoppedNote(model: model, reached: reached),
             _FooterActions(model: model, push: push),
           ],
         ),
@@ -1550,7 +1669,7 @@ class _Progress extends StatelessWidget {
           ),
         ),
         Text(
-          strings.pushSheetPushing(model.chosen.join(', ')),
+          strings.pushSheetPushing(model.destinations.join(', ')),
           style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: ZsColors.of(context).textMuted),
         ),
       ],
@@ -1590,7 +1709,8 @@ class _Command extends StatelessWidget {
   }
 }
 
-/// The check line, then Cancel (Stop while the push runs) with Push, or Done after the push.
+/// The check line, then Cancel (Stop while the push runs) with Push, or Done after the push, and Push again beside it when
+/// it was one of several.
 class _FooterActions extends StatelessWidget {
   const _FooterActions({required this.model, required this.push});
 
@@ -1603,7 +1723,6 @@ class _FooterActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final PushSheetPhase phase = model.phase;
-    final done = phase == PushSheetPhase.done;
     final pushing = phase == PushSheetPhase.pushing;
     return Row(
       spacing: 8,
@@ -1614,15 +1733,8 @@ class _FooterActions extends StatelessWidget {
             style: ZsType.body.copyWith(fontSize: ZsType.fsSm, color: ZsColors.of(context).textDim),
           ),
         ),
-        if (done)
-          ZsButton(
-            label: strings.pushSheetDone,
-            variant: ZsButtonVariant.primary,
-            size: ZsButtonSize.md,
-            focusNode: push,
-            identifier: 'push-done',
-            onPressed: model.done,
-          )
+        if (phase == PushSheetPhase.done)
+          _DoneActions(model: model, push: push)
         else ...<Widget>[
           ZsButton(
             label: pushing ? strings.pushSheetStop : strings.pushSheetCancel,
@@ -1642,6 +1754,40 @@ class _FooterActions extends StatelessWidget {
             onPressed: model.canPush || pushing ? () => unawaited(model.push()) : null,
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Done, and Push again beside it when the push was one of several.
+class _DoneActions extends StatelessWidget {
+  const _DoneActions({required this.model, required this.push});
+
+  final PushSheetModel model;
+  final FocusNode push;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: <Widget>[
+        if (model.outcome case PushOutcome(pushes: > 1))
+          ZsButton(
+            label: strings.pushSheetAgain,
+            size: ZsButtonSize.md,
+            identifier: 'push-again',
+            onPressed: () => unawaited(model.pushAgain()),
+          ),
+        ZsButton(
+          label: strings.pushSheetDone,
+          variant: ZsButtonVariant.primary,
+          size: ZsButtonSize.md,
+          focusNode: push,
+          identifier: 'push-done',
+          onPressed: model.done,
+        ),
       ],
     );
   }
@@ -1669,23 +1815,13 @@ Color _toneColor(ZsColors colors, _Tone tone) => switch (tone) {
 };
 
 /// The plain explanation of a refusal of [kind] for [key] on [remote]: chosen by the bridge's kind, never by jj's text.
-/// A deleted ref has none, as jj refuses none that is named by hand.
-String? _refusalHelp(AppLocalizations strings, PushRefusalKind kind, PushRowKey key, String remote) {
-  final tag = key.kind == PushRefKind.tag;
-  return switch (kind) {
-    PushRefusalKind.localConflicted => strings.pushHelpLocalConflicted(key.name),
-    PushRefusalKind.remoteConflicted => strings.pushHelpRemoteConflicted(key.name, remote),
-    PushRefusalKind.remoteUntracked when tag => strings.pushHelpRemoteUntrackedTag(key.name, remote),
-    PushRefusalKind.remoteUntracked => strings.pushHelpRemoteUntracked(
-      key.name,
-      remote,
-      shownRefName(key.name, remote),
-    ),
-    PushRefusalKind.newRemote when tag => strings.pushHelpNewRemoteTag(remote),
-    PushRefusalKind.newRemote => strings.pushHelpNewRemote(shownRefName(key.name, remote)),
-    PushRefusalKind.deleted => null,
-  };
-}
+/// A new or a deleted ref has none, as the window creates the one and jj refuses no deleted one that is named by hand.
+String? _refusalHelp(AppLocalizations strings, PushRefusalKind kind, PushRowKey key, String remote) => switch (kind) {
+  PushRefusalKind.localConflicted => strings.pushHelpLocalConflicted(key.name),
+  PushRefusalKind.remoteConflicted ||
+  PushRefusalKind.remoteUntracked => strings.pushHelpRemoteConflicted(key.name, remote),
+  PushRefusalKind.newRemote || PushRefusalKind.deleted => null,
+};
 
 /// The plain explanation of [rejection]'s reasons, one sentence group per reason (Story 11.22).
 String _rejectionHelp(AppLocalizations strings, PushCommitRejection rejection) => <String>[
@@ -1874,7 +2010,8 @@ class _List extends StatelessWidget {
   );
 }
 
-/// One row: the checkbox, the name with its notes, one line per remote, and an inline chip at the end.
+/// One row: the checkbox, the name with its notes, one line per remote, and an inline chip at the end. Tab goes from the
+/// checkbox to the small ones in the lines, which belong to it, and then to the chips, also those above the lines.
 class _RowShell extends StatelessWidget {
   const _RowShell({
     required this.identifier,
@@ -1899,32 +2036,49 @@ class _RowShell extends StatelessWidget {
     child: Padding(
       // `.zs-push-row` at the density: half the step above and below (DS density.css .zs-push-row).
       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7 + ZsMetrics.of(context).rowStep / 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
-        children: <Widget>[
-          Padding(padding: const EdgeInsets.only(top: 2), child: checkbox),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 3,
-              children: <Widget>[
-                Row(
-                  spacing: 10,
-                  children: <Widget>[
-                    Expanded(child: name),
-                    ?trailing,
-                  ],
-                ),
-                ...subs,
-                ...lines,
-              ],
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: <Widget>[
+            _TabOrder(
+              1,
+              child: Padding(padding: const EdgeInsets.only(top: 2), child: checkbox),
             ),
-          ),
-        ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 3,
+                children: <Widget>[
+                  Row(
+                    spacing: 10,
+                    children: <Widget>[
+                      Expanded(child: name),
+                      if (trailing case final Widget trailing) _TabOrder(3, child: trailing),
+                    ],
+                  ),
+                  for (final Widget sub in subs) _TabOrder(3, child: sub),
+                  for (final Widget line in lines) _TabOrder(2, child: line),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
+}
+
+/// Places what takes the focus in [child] at [place] in a row's Tab order.
+class _TabOrder extends StatelessWidget {
+  const _TabOrder(this.place, {required this.child});
+
+  final double place;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FocusTraversalOrder(order: NumericFocusOrder(place), child: child);
 }
 
 class _Name extends StatelessWidget {
@@ -1978,7 +2132,7 @@ class _Name extends StatelessWidget {
 
 /// One remote's line under a row, before the dry runs answer, after them and after the push: what the push does to the
 /// ref there, as far as [line] tells it, and a pill. The remote stands in the sentence of a ref that is new or deleted
-/// there; with [several] it stands before every line instead.
+/// there; with [several] it stands before every line instead, after the [check] of a second remote.
 ///
 /// A line that does not fit in one row breaks at its spaces, except at a [_glue].
 class _RemoteLine extends StatelessWidget {
@@ -1987,7 +2141,11 @@ class _RemoteLine extends StatelessWidget {
     required this.several,
     required this.line,
     this.skeleton = false,
+    this.dimmed = false,
+    this.check,
     this.pill,
+    this.pillTip,
+    this.room = const <String>[],
   });
 
   final String remote;
@@ -1996,15 +2154,35 @@ class _RemoteLine extends StatelessWidget {
 
   /// Whether an open direction shows a Skeleton.
   final bool skeleton;
+
+  /// Whether the push leaves out what the line says.
+  final bool dimmed;
+
+  /// The small checkbox of a second remote, or its empty place.
+  final Widget? check;
   final (String, _Tone)? pill;
+
+  /// The pill's tooltip and its command. The [check] says both to VoiceOver, with the pill.
+  final ({String message, String? command})? pillTip;
+
+  /// The texts that can take the pill's place; the line keeps room for the widest of them.
+  final List<String> room;
 
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm);
     final PushLine? line = this.line;
-    final TextStyle style = mono.copyWith(color: _toneColor(colors, _actionTone(line?.kind)));
+    final TextStyle style = mono.copyWith(
+      color: dimmed ? colors.textDim : _toneColor(colors, _actionTone(line?.kind)),
+    );
+    // As high a line as the ids': a pill that comes with the dry runs must not make the row taller.
+    final TextStyle meta = ZsType.meta.copyWith(
+      fontWeight: FontWeight.w500,
+      fontVariations: const <FontVariation>[FontVariation.weight(500)],
+    );
     return _Beside(
+      check: check,
       before: several ? Text(remote, style: mono.copyWith(color: colors.textDim)) : null,
       line: Text.rich(
         TextSpan(
@@ -2025,62 +2203,168 @@ class _RemoteLine extends StatelessWidget {
         null => null,
         (final String label, final _Tone tone) => Text(
           label,
-          // As high a line as the ids': a pill that comes with the dry runs must not make the row taller.
-          style: ZsType.meta.copyWith(
-            fontWeight: FontWeight.w500,
-            fontVariations: const <FontVariation>[FontVariation.weight(500)],
-            color: _toneColor(colors, tone),
-          ),
+          style: meta.copyWith(color: _toneColor(colors, tone)),
         ),
       },
+      afterTip: pillTip,
+      room: <Text>[for (final String text in room) Text(text, style: meta)],
     );
   }
 }
 
-/// [line] between [before] and [after], which stand on its first row. Where they leave less room than the line's widest
-/// part needs, as beside a long remote name, [after] goes below the line, and [before] above it if it alone takes too
-/// much.
+/// [line] between [before], after its [check], and [after], which stand on its first row. Where they leave less room than
+/// the line's widest part needs, as beside a long remote name, [after] goes below the line, and [before] above it if it
+/// alone takes too much. The place of [after] is as wide as the widest text of [room], and stays without it.
 class _Beside extends StatelessWidget {
-  const _Beside({required this.before, required this.line, required this.after});
+  const _Beside({
+    required this.check,
+    required this.before,
+    required this.line,
+    required this.after,
+    required this.afterTip,
+    required this.room,
+  });
 
-  static const double _gap = 10;
-
+  final Widget? check;
   final Text? before;
   final Text line;
   final Text? after;
+  final ({String message, String? command})? afterTip;
+  final List<Text> room;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final Text? before = this.before;
-      final Text? after = this.after;
-      final double part = _widthsOf(context, line).part;
-      final double left = before == null ? 0 : _widthsOf(context, before).row + _gap;
-      final double right = after == null ? 0 : _gap + _widthsOf(context, after).row;
-      final bool above = left + part > box.maxWidth;
-      final bool below = (above ? 0 : left) + part + right > box.maxWidth;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (above) ?before,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: _gap,
-            children: <Widget>[
-              if (!above) ?before,
-              Expanded(child: line),
-              if (!below) ?after,
-            ],
-          ),
-          if (below && after != null) Align(alignment: AlignmentDirectional.centerEnd, child: after),
-        ],
-      );
+      final Text? name = before;
+      final Widget? start = name == null ? null : _RemoteName(check: check, name: name);
+      final double place = _placeOf(context, <Text>[...room, ?after]);
+      final Text? like = room.firstOrNull ?? after;
+      final Widget? end = like == null ? null : _LineEnd(text: after, tip: afterTip, width: place, like: like);
+      final double left = name == null ? 0 : _sizeOf(context, name).row + (check == null ? 0 : _checkPlace);
+      final (:bool above, :bool below) = _breaksOf(box.maxWidth, _sizeOf(context, line).part, left, place);
+      return _BrokenLine(above: above, below: below, start: start, line: line, end: end);
     },
   );
 }
 
-/// How wide [text] is in one row, and its widest part that no row breaks.
-({double row, double part}) _widthsOf(BuildContext context, Text text) {
+/// [line] in a row between [start] and [end]; the one that is [above] or [below] has a row of its own.
+class _BrokenLine extends StatelessWidget {
+  const _BrokenLine({
+    required this.above,
+    required this.below,
+    required this.start,
+    required this.line,
+    required this.end,
+  });
+
+  final bool above;
+  final bool below;
+  final Widget? start;
+  final Text line;
+  final Widget? end;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? end = this.end;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (above) ?start,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: _lineGap,
+          children: <Widget>[
+            if (!above) ?start,
+            Expanded(child: line),
+            if (!below) ?end,
+          ],
+        ),
+        if (below && end != null) Align(alignment: AlignmentDirectional.centerEnd, child: end),
+      ],
+    );
+  }
+}
+
+/// Between a line and what stands beside it.
+const double _lineGap = 10;
+
+/// What gets a row of its own in [width], above or below a line whose widest part is [part] wide: the [left] side, zero
+/// for none, or the [right] one.
+({bool above, bool below}) _breaksOf(double width, double part, double left, double right) {
+  final double start = left == 0 ? 0 : left + _lineGap;
+  final bool above = start + part > width;
+  return (above: above, below: (above ? 0 : start) + part + _lineGap + right > width);
+}
+
+/// How wide the place of the widest of [texts] is. Rounded up: in a place a fraction of a pixel too narrow the text itself
+/// would break.
+double _placeOf(BuildContext context, List<Text> texts) =>
+    texts.map((text) => _sizeOf(context, text).row).fold<double>(0, math.max).ceilToDouble();
+
+/// The place of a second remote's check with its distance to the remote's name.
+final double _checkPlace = ZsCheckboxSize.sm.side + 6;
+
+/// The [name] of a remote before its line, after the [check] of a second remote.
+class _RemoteName extends StatelessWidget {
+  const _RemoteName({required this.check, required this.name});
+
+  final Widget? check;
+  final Text name;
+
+  @override
+  Widget build(BuildContext context) => check == null
+      ? name
+      : Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              width: _checkPlace,
+              child: Padding(
+                // Centres it on the name's row, which it must not make higher.
+                padding: const EdgeInsets.only(top: 1),
+                child: Align(alignment: AlignmentDirectional.topStart, heightFactor: 1, child: check),
+              ),
+            ),
+            Flexible(child: name),
+          ],
+        );
+}
+
+/// The place of [width] at the right end of a line with its [text], whose [tip] a checkbox says to VoiceOver. Without a
+/// text it is as high as one [like] it, as it can have a row of its own.
+class _LineEnd extends StatelessWidget {
+  const _LineEnd({required this.text, required this.tip, required this.width, required this.like});
+
+  final Text? text;
+  final ({String message, String? command})? tip;
+  final double width;
+  final Text like;
+
+  @override
+  Widget build(BuildContext context) {
+    final Text? text = this.text;
+    if (text == null) {
+      return SizedBox(width: width, height: _sizeOf(context, like).height);
+    }
+    return SizedBox(
+      width: width,
+      child: Align(
+        alignment: AlignmentDirectional.topEnd,
+        heightFactor: 1,
+        child: switch (tip) {
+          null => text,
+          (:final String message, :final String? command) => ExcludeSemantics(
+            child: ZsTooltip(message: message, cmd: command, child: text),
+          ),
+        },
+      ),
+    );
+  }
+}
+
+/// How wide and high [text] is in one row, and how wide its widest part is that no row breaks.
+({double row, double part, double height}) _sizeOf(BuildContext context, Text text) {
   final painter = TextPainter(
     text: TextSpan(
       // The text engine takes an open direction for a word of its own; its place is as wide as "forward".
@@ -2093,9 +2377,13 @@ class _Beside extends StatelessWidget {
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
   )..layout();
-  final ({double part, double row}) widths = (row: painter.width, part: painter.minIntrinsicWidth);
+  final ({double height, double part, double row}) size = (
+    row: painter.width,
+    part: painter.minIntrinsicWidth,
+    height: painter.height,
+  );
   painter.dispose();
-  return widths;
+  return size;
 }
 
 /// A note line under a row's name.

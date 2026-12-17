@@ -59,6 +59,12 @@ class FakeRemoteSync implements RemoteSync {
   /// The tags in jj's order.
   var tagRows = const <Tag>[];
 
+  /// The op log, the newest operation first.
+  var operationRows = <Operation>[];
+
+  /// While set, reading the op log is refused with it.
+  ZanshinFfiException? operationsError;
+
   /// While set, reading the bookmarks waits for it once its turn came.
   Completer<void>? bookmarksGate;
 
@@ -210,6 +216,15 @@ class FakeRemoteSync implements RemoteSync {
     return tagRows;
   }
 
+  @override
+  Future<List<Operation>> operations({required int limit}) async {
+    await handleFree;
+    if (operationsError case final error?) {
+      throw error;
+    }
+    return operationRows.take(limit).toList();
+  }
+
   /// Waits for no call: the config is read without the handle.
   @override
   Future<PushConfig> pushConfig() async {
@@ -305,7 +320,7 @@ class FakeRemoteSync implements RemoteSync {
   /// through [pushRemotesDone] of the remotes it sends something to, and the next one's git was killed; one cancelled
   /// while it waited for its turn starts with the cancel and stops before its first remote.
   GitPushResult _cancelledPush(PushRequest request, {required bool ran}) {
-    final GitPushResult plan = pushAnswer(request);
+    final GitPushResult plan = pushAnswer(request.asDryRun);
     // As the bridge: a remote with nothing to push is not contacted.
     final sent = <String>[
       for (final PushRemote remote in plan.remotes)
@@ -319,7 +334,15 @@ class FakeRemoteSync implements RemoteSync {
         for (final PushRemote remote in plan.remotes)
           PushRemote(
             name: remote.name,
-            refs: remote.refs,
+            refs: <PushRef>[
+              for (final PushRef ref in remote.refs)
+                withStatus(
+                  ref,
+                  done.contains(remote.name) && ref.path == PushPath.push
+                      ? PushRefStatus.pushed
+                      : PushRefStatus.notReached,
+                ),
+            ],
             alreadyMatches: remote.alreadyMatches,
             finished: done.contains(remote.name),
             error: remote.name == killed ? 'External git program failed' : null, // l10n-ignore: jj's text
@@ -488,6 +511,7 @@ GitPushResult pushResult(
   Set<String> finished = const <String>{},
   PushSignPlan? signPlan,
   List<ZanshinWarning> warnings = const <ZanshinWarning>[],
+  String opId = 'pushop',
 }) => GitPushResult(
   signPlan: signPlan,
   warnings: warnings,
@@ -506,7 +530,7 @@ GitPushResult pushResult(
   nothingChanged: nothingChanged,
   dryRun: false,
   recorded: recorded,
-  newOpId: 'pushop',
+  newOpId: opId,
   description: 'push bookmark main to git remote origin',
   failure: failure,
 );
@@ -560,6 +584,28 @@ PushRef pushRef(
     statusReason: statusReason,
   );
 }
+
+/// [ref] once a push ended it as [status].
+PushRef withStatus(PushRef ref, PushRefStatus status) => PushRef(
+  kind: ref.kind,
+  name: ref.name,
+  path: ref.path,
+  status: status,
+  before: ref.before,
+  after: ref.after,
+  beforeChangeId: ref.beforeChangeId,
+  beforeChangePrefixLen: ref.beforeChangePrefixLen,
+  beforeChangeOffset: ref.beforeChangeOffset,
+  afterChangeId: ref.afterChangeId,
+  afterChangePrefixLen: ref.afterChangePrefixLen,
+  afterChangeOffset: ref.afterChangeOffset,
+  action: ref.action,
+  actionKind: ref.actionKind,
+  refusal: ref.refusal,
+  explicitRefusal: ref.explicitRefusal,
+  rejection: ref.rejection,
+  untracked: ref.untracked,
+);
 
 /// jj's words for each [PushRejectReason].
 const _reasonTexts = <PushRejectReason, String>{

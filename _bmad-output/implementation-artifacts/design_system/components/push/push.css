@@ -1,8 +1,9 @@
 /* PushDialog — the 18px modal sheet (one of the two sheets, with ConfirmDialog) for exactly the parameters of jj git push.
    Rows are a well: checkbox · bookmark or tag (mono, tags marked TAG) + its notes, then one line per chosen remote: with several the remote,
-   what the push does there with its commits (mono), and a pill for what is no kind.
+   what the push does there with its commits (mono), and a pill for what is no kind. A second remote's line starts with a small checkbox
+   (13px) and ends with what the push does there; off, it is dimmed (.is-off).
    The line's colour: new (add green) · forward (quiet) · backward, sideways, delete (warn). Pills: refused, diverged, moved on <remote>
-   (warn) · rejected (rem) · pushed (add) · not sent, up to date, behind (quiet).
+   (warn) · rejected (rem) · pushed (add) · not sent, not pushed, up to date, behind (quiet).
    The scrim takes no clicks: a sheet closes with Esc, Cancel or Done only.
    Since sync #35 Push is a dialog window of its own (.is-window inside a Window): the window draws frame, title and shadow, the
    content fills it and never sizes it: 560 × 640 at first, its last size afterwards, resizable to 560 × 360; the body scrolls.
@@ -44,7 +45,9 @@
 .zs-push-dests{display:flex;flex-direction:column;gap:3px;min-width:0}
 .zs-push-dest{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 10px;min-height:20px}
 .zs-push-remote,.zs-push-move{padding:calc((20px - 1.35*var(--fs-sm))/2) 0;font:var(--fs-sm)/1.35 var(--font-mono)}
-.zs-push-remote{min-width:0;overflow-wrap:anywhere;color:var(--text-dim)}
+.zs-push-remote{display:flex;gap:6px;min-width:0;overflow-wrap:anywhere;color:var(--text-dim)}
+/* the small checkbox of a second remote, or its place, in the middle of the name's first row */
+.zs-push-remote :is(.zs-check,.zs-push-place){margin-top:calc((1.35*var(--fs-sm) - 13px)/2)}
 .zs-push-row>.zs-check,.zs-push-row>.zs-push-place{margin-top:2px}
 .zs-push-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 var(--fs-control) var(--font-mono);color:var(--text)}
 .zs-push-sub{font-size:var(--fs-sm);line-height:1.4;color:var(--text-dim);text-wrap:pretty;overflow-wrap:anywhere}
@@ -60,6 +63,7 @@
 .zs-push-part{white-space:nowrap}
 .zs-push-move.is-new{color:var(--add)}
 .zs-push-move.is-warn{color:var(--warn)}
+.zs-push-dest.is-off .zs-push-move{color:var(--text-dim)}
 .zs-push-move .zs-cid{display:inline;font:inherit;color:inherit;letter-spacing:0}
 .zs-push-move .zs-cid b{color:inherit}
 .zs-push-commit{color:var(--text-dim)}
@@ -68,7 +72,12 @@
 .zs-push-kind.is-warn{color:var(--warn);background:var(--warn-bg)}
 .zs-push-kind.is-none{color:var(--text-dim);background:none}
 .zs-push-kind.is-error{color:var(--rem);background:var(--rem-bg)}
+/* the text of a second remote's line keeps the room of the longer one, so that a tick breaks no line anew */
+.zs-push-end{margin-left:auto}
+.zs-push-kind[data-room]{flex-direction:column;justify-content:center;align-items:flex-end;gap:0}
+.zs-push-kind[data-room]::after{content:attr(data-room);height:0;overflow:hidden;visibility:hidden}
 .zs-push-place.is-check{width:15px;height:15px}
+.zs-push-place.is-small{flex-shrink:0;width:13px;height:13px}
 .zs-push-place.is-direction{display:inline-block;width:7ch;height:10px;vertical-align:middle}
 .zs-push-change{display:grid;grid-template-columns:15px minmax(0,1fr);gap:12px;align-items:start;padding:12px 14px;border-radius:var(--radius-well);background:var(--fl-hover)}
 .zs-push-change>.zs-check{margin-top:2px}

@@ -17,6 +17,7 @@ import '../graph/graph_view_model.dart';
 import '../shell/shell_ref.dart';
 import '../shell/shell_toasts.dart';
 import '../window/leave_operation.dart';
+import 'push_outcome.dart';
 import 'push_sheet.dart' show pushStoppedText;
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
@@ -173,10 +174,11 @@ class _RemoteCheck {
 ///   starts while Zanshin is not in front or shows no window (one that runs goes on), while the working copy is stale
 ///   (no badge shows either) or the setting is Off. Turning it Off clears the badge. A push that is sent ends it: the
 ///   push changes the remote it asks. The log names what started a check, and the error code of a failure.
-/// - **Push:** [openPush] opens the sheet ([pushSheet]); its result shows in the toast with Undo while recorded, through
-///   [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning and Redo). While [pushNow]'s push without
-///   the sheet runs ([pushing]), [stopPush] stops it; the neutral toast names the remotes it reached, or that nothing
-///   was sent. A stop that comes too late changes nothing.
+/// - **Push:** [openPush] opens the sheet ([pushSheet]); its result shows in the toast, each ref with the remotes it went
+///   to, and with Undo while recorded, through [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning
+///   and Redo). Undo takes back every push of the click, or nothing when another operation lies among them. While
+///   [pushNow]'s push without the sheet runs ([pushing]), [stopPush] stops it; the neutral toast names the remotes it
+///   reached, or that nothing was sent. A stop that comes too late changes nothing.
 /// - **Reload:** [reload] reads the project (`refresh`), the graph and the remotes' settings again and asks the remotes
 ///   what changed there, also while the poll is Off; one run at a time ([reloading]). It joins a check that already
 ///   runs, so no remote is asked twice; the log says whether it joined or started one. Its toast names what its reads
@@ -612,7 +614,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     if (sheet == null || _sheetOperation != null) {
       return null;
     }
-    final SyncOperation again = _sheetOperation = SyncOperation(kind: SyncOperationKind.push, remotes: sheet.chosen);
+    final SyncOperation again = _sheetOperation = SyncOperation(
+      kind: SyncOperationKind.push,
+      remotes: sheet.destinations,
+    );
     unawaited(_pushAgain(sheet, again, operation.failure));
     return again;
   }
@@ -931,7 +936,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   SyncFailure? _pushNowEnded(GitPushResult result) {
     final PushFailure? failure = result.failure;
     if (failure == null || result.recorded) {
-      _pushed(result);
+      _pushed(<GitPushResult>[result]);
     } else if (failure.kind == PushFailureKind.cancelled && _pushStopped) {
       _show(_pushStoppedEntry(reachedRemotes(result)));
     } else if (failure.kind == PushFailureKind.cancelled) {
@@ -967,9 +972,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       return false;
     }
     if (sheet.phase == PushSheetPhase.pushing && !sheet.closing) {
-      (_sheetOperation ??= SyncOperation(kind: SyncOperationKind.push, remotes: sheet.chosen))
-        // A Retry can have waited until the sheet had read other remotes.
-        .._remotes = sheet.chosen
+      final List<String> remotes = sheet.destinations;
+      (_sheetOperation ??= SyncOperation(kind: SyncOperationKind.push, remotes: remotes))
+        // A Retry can have waited until the sheet had read other remotes, or send only what is left.
+        .._remotes = remotes
         .._started = true
         .._progress = sheet.progress;
       return true;
@@ -986,7 +992,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _show(_pushFailedEntry((_) => failed.reason));
     }
     if (sheet.stopped case final List<String> reached when operation._stopping) {
-      _show(_pushStoppedEntry(reached));
+      _show(_pushStoppedEntry(reached, later: sheet.outcome?.later ?? false));
     }
     return true;
   }
@@ -995,11 +1001,11 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// other remotes than shown. Null for a full success, which closes the sheet, for an early push that found nothing to
   /// send, and for a stop or a cancel.
   SyncFailure? _sheetFailure(PushSheetModel sheet) {
-    if (sheet.closing) {
+    if (sheet.closing || sheet.stopped != null) {
       return null;
     }
-    if (sheet.result case GitPushResult(:final PushFailure failure, :final bool recorded)) {
-      return (reason: _pushFailureText(failure), recorded: recorded);
+    if (sheet.outcome case PushOutcome(:final PushFailure failure, :final int recorded)) {
+      return (reason: _pushFailureText(failure), recorded: recorded > 0);
     }
     if (sheet.pushError case final ZanshinFfiException refused) {
       return _failureOf(refused);
@@ -1181,11 +1187,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     ),
   );
 
-  /// The neutral message of a push the user stopped, naming the remotes it [reached].
-  ShellToastEntry _pushStoppedEntry(List<String> reached) => ShellToastEntry(
+  /// The neutral message of a push the user stopped, naming the remotes it [reached]; [later] after an earlier push of the
+  /// same click.
+  ShellToastEntry _pushStoppedEntry(List<String> reached, {bool later = false}) => ShellToastEntry(
     tone: ZsToastTone.success,
     build: (context, dismiss) => ZsToast(
-      message: TextSpan(text: pushStoppedText(context.l10n, reached)),
+      message: TextSpan(text: pushStoppedText(context.l10n, reached, later: later)),
       maxLines: toastMostLines,
       onDismiss: dismiss,
       identifier: 'sync-toast',
@@ -1282,19 +1289,24 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   ShellToastEntry _pushRefusedEntry(PushFailure failure) => _pushFailedEntry((_) => _pushFailureText(failure));
 
-  void _pushed(GitPushResult result) {
-    final PushFailure? failure = result.failure;
-    if (failure == null || result.recorded) {
-      _show(_pushedEntry(result));
+  /// Reports the pushes of one click that ran, with what they answered in order; none when jj refused the first one.
+  void _pushed(List<GitPushResult> results) {
+    final List<GitPushResult> told = results.where((result) => result.failure == null || result.recorded).toList();
+    if (told.isNotEmpty) {
+      _show(_pushedEntry(told, head: results.last.newOpId));
     }
     // The sheet that shows its push's failure went with the project; a cancel is no failure then.
+    final PushFailure? failure = results.lastOrNull?.failure;
     if (_disposed && failure != null && failure.kind != PushFailureKind.cancelled) {
       _show(_pushRefusedEntry(failure));
     }
   }
 
-  ShellToastEntry _pushedEntry(GitPushResult result) {
-    final bool warned = result.warnings.isNotEmpty;
+  /// The message of [results], which left the op-log head at [head].
+  ShellToastEntry _pushedEntry(List<GitPushResult> results, {required String head}) {
+    final List<GitPushResult> recorded = results.where((result) => result.recorded).toList();
+    final List<ZanshinWarning> all = results.expand((result) => result.warnings).toList();
+    final bool warned = all.isNotEmpty;
     // Before the graph reloads, its layout still shows the operation it saw when the push came back.
     final String? seen = _layoutOp;
     return ShellToastEntry(
@@ -1303,7 +1315,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       listenable: _graph,
       listText: warned
           ? (context) => (
-              message: toastWithWarnings(ZsColors.of(context), _pushedText(context, result), result.warnings),
+              message: toastWithWarnings(ZsColors.of(context), _pushedText(context, results), all),
               names: const <InlineSpan>[],
               after: null,
             )
@@ -1312,9 +1324,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
         final AppLocalizations strings = context.l10n;
         final String? op = _layoutOp;
         // Undo only while the push is still the current operation (DS components/overlays/Toast.prompt.md:23).
-        final bool undo = result.recorded && (op == result.newOpId || op == seen);
-        final InlineSpan text = _pushedText(context, result);
-        final List<ZanshinWarning> warnings = _summedUpWarnings(strings, result);
+        final bool undo = recorded.isNotEmpty && (op == head || op == seen);
+        final InlineSpan text = _pushedText(context, results);
+        final List<ZanshinWarning> warnings = _summedUpWarnings(strings, results, all);
         final (:int maxLines, :InlineSpan? lead) = toastLines(text, warnings);
         return ZsToast(
           tone: warned ? ZsToastTone.warn : ZsToastTone.success,
@@ -1330,7 +1342,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
                 identifier: 'sync-toast-undo',
                 onPressed: () {
                   dismiss();
-                  unawaited(_undo(result));
+                  unawaited(_undo(recorded, head: head));
                 },
               ),
           ],
@@ -1341,15 +1353,31 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     );
   }
 
-  /// `jj undo` of the push while it is still the op-log head; else the warn toast says nothing happened.
-  Future<void> _undo(GitPushResult result) async {
+  /// `jj undo` of each of the recorded [pushes] of one click, which left the op-log head at [head], while that is still
+  /// the head and nothing but them and their signing came since the first one; else the warn toast says nothing happened.
+  Future<void> _undo(List<GitPushResult> pushes, {required String head}) async {
     if (_disposed) {
       return;
     }
-    final GraphActionResult undone = await _graph.undoOperation(
-      result.newOpId,
-      GraphLoggedOperation(result.newOpId, result.description ?? ''),
-    );
+    final ids = <String>[for (final push in pushes) push.newOpId];
+    int? steps = 1;
+    // Of a single push that is still the head, the graph's own comparison says enough.
+    if (ids.length > 1 || ids.single != head) {
+      // Each push can have signed before it, and the one that failed after them too.
+      final List<Operation>? log = await _newestOperations(ids.length * 2);
+      if (log == null) {
+        return;
+      }
+      // The signing of another program's push looks like this click's own: only the head tells them apart.
+      steps = log.first.id == head ? undoSteps(log, ids) : null;
+    }
+    final GraphActionResult undone = steps == null
+        ? const GraphActionDisabled(GraphDisabledReason.foreignOperation)
+        : await _graph.undoOperation(
+            head,
+            GraphLoggedOperation(head, pushes.map((push) => push.description).nonNulls.join('; ')),
+            steps: steps,
+          );
     if (undone is GraphActionDisabled && undone.reason == GraphDisabledReason.foreignOperation && !_disposed) {
       _show(
         ShellToastEntry(
@@ -1362,6 +1390,34 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
           ),
         ),
       );
+    }
+  }
+
+  /// The newest [limit] operations; null when jj refused to read them, which a toast says (a stale working copy has its
+  /// own notice), or when the project closed.
+  Future<List<Operation>?> _newestOperations(int limit) async {
+    try {
+      return await _sync.operations(limit: limit);
+    } on ZanshinFfiException catch (error) {
+      _log.warning('reading the operations to undo failed: ${error.code}');
+      if (error.code != 'jj.stale_working_copy' && !_disposed) {
+        _show(
+          ShellToastEntry(
+            tone: ZsToastTone.error,
+            build: (context, dismiss) => ZsToast(
+              tone: ZsToastTone.error,
+              message: TextSpan(text: <String>[error.context ?? error.code, ...error.hints].join('\n')),
+              maxLines: toastMostLines,
+              onDismiss: dismiss,
+              identifier: 'sync-toast',
+            ),
+          ),
+        );
+      }
+      return null;
+      // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
+    } on RepoHandleClosedError {
+      return null;
     }
   }
 
@@ -1514,43 +1570,49 @@ String _remoteChangedText(AppLocalizations strings, String remote, List<RemoteRe
   };
 }
 
-/// The names of the refs [result] pushed, with their kind, and the remotes it pushed them to, each once, in the order of
-/// the result. A bookmark and a tag of one name are named once, as the first of them.
-({Map<String, RefKind> names, List<String> remotes}) _pushedNamesAndRemotes(GitPushResult result) {
-  final names = <String, RefKind>{};
-  final remotes = <String>[];
-  for (final PushRemote remote in result.remotes) {
-    for (final PushRef ref in remote.refs) {
-      if (ref.status == PushRefStatus.pushed) {
-        names.putIfAbsent(
-          ref.name,
-          () => switch (ref.kind) {
-            PushRefKind.bookmark => RefKind.bookmark,
-            PushRefKind.tag => RefKind.tag,
-          },
-        );
-        if (!remotes.contains(remote.name)) {
-          remotes.add(remote.name);
-        }
-      }
+/// The names of the refs [results] pushed, with their kind, by the remotes they went to ("origin, upstream"), in the
+/// order of the results. A bookmark and a tag of one name that went to the same remotes are named once, as the first of
+/// them.
+Map<String, Map<String, RefKind>> _pushedNamesByRemotes(List<GitPushResult> results) {
+  final went = <({PushRefKind kind, String name}), List<String>>{};
+  for (final PushRemote remote in results.expand((result) => result.remotes)) {
+    for (final PushRef ref in remote.refs.where((ref) => ref.status == PushRefStatus.pushed)) {
+      (went[(kind: ref.kind, name: ref.name)] ??= <String>[]).add(remote.name);
     }
   }
-  return (names: names, remotes: remotes);
+  final names = <String, Map<String, RefKind>>{};
+  for (final MapEntry<({PushRefKind kind, String name}), List<String>>(key: (:kind, :name), value: remotes)
+      in went.entries) {
+    (names[remotes.join(', ')] ??= <String, RefKind>{}).putIfAbsent(
+      name,
+      () => switch (kind) {
+        PushRefKind.bookmark => RefKind.bookmark,
+        PushRefKind.tag => RefKind.tag,
+      },
+    );
+  }
+  return names;
 }
 
-/// What the toast and the list's row say of [result] before jj's warnings.
-InlineSpan _pushedText(BuildContext context, GitPushResult result) {
-  final (:Map<String, RefKind> names, :List<String> remotes) = _pushedNamesAndRemotes(result);
-  if (result.nothingChanged || names.isEmpty) {
+/// What the toast and the list's row say of [results] before jj's warnings: each ref with the remotes it went to.
+InlineSpan _pushedText(BuildContext context, List<GitPushResult> results) {
+  final Map<String, Map<String, RefKind>> pushed = _pushedNamesByRemotes(results);
+  if (pushed.isEmpty) {
     return const TextSpan(text: 'Nothing changed.'); // l10n-ignore: jj's text
   }
   final AppLocalizations strings = context.l10n;
   final ZsColors colors = ZsColors.of(context);
-  return toastSpan(strings.toastPushed(toastSlot(0), remotes.join(', ')), <InlineSpan>[
-    toastList(strings, <InlineSpan>[
-      for (final MapEntry<String, RefKind>(key: name, value: kind) in names.entries)
-        toastMono(colors, name, ref: ShellRef(kind, name)),
-    ]),
+  final List<String> remotes = pushed.keys.toList();
+  final String message = <String>[
+    strings.toastPushed(toastSlot(0), remotes.first),
+    for (var i = 1; i < remotes.length; i++) strings.toastPushedMore(toastSlot(i), remotes[i]),
+  ].join();
+  return toastSpan(message, <InlineSpan>[
+    for (final Map<String, RefKind> names in pushed.values)
+      toastList(strings, <InlineSpan>[
+        for (final MapEntry<String, RefKind>(key: name, value: kind) in names.entries)
+          toastMono(colors, name, ref: ShellRef(kind, name)),
+      ]),
   ]);
 }
 
@@ -1562,12 +1624,16 @@ const _summedUpFrom = 3;
 /// the refusal names or the reasons why the commits are not ready.
 typedef _SkippedGroup = (PushRefKind kind, PushRefusalKind? refusal, String detail);
 
-/// [result]'s warnings as the push toast says them: the warnings about [_summedUpFrom] or more skipped refs of one
-/// group all become the same clause, which [toastWithWarnings] shows once; the others keep jj's text.
-List<ZanshinWarning> _summedUpWarnings(AppLocalizations strings, GitPushResult result) {
+/// The [warnings] of [results] as the push toast says them: the warnings about [_summedUpFrom] or more skipped refs of
+/// one group all become the same clause, which [toastWithWarnings] shows once; the others keep jj's text.
+List<ZanshinWarning> _summedUpWarnings(
+  AppLocalizations strings,
+  List<GitPushResult> results,
+  List<ZanshinWarning> warnings,
+) {
   // The names are counted, not the messages: for one ref jj can name another commit on another remote.
   final groups = <_SkippedGroup, ({Set<String> names, Set<String> messages})>{};
-  for (final PushRemote remote in result.remotes) {
+  for (final PushRemote remote in results.expand((result) => result.remotes)) {
     for (final PushRef ref in remote.refs) {
       if (_skipOf(strings, ref, remote.name) case (final _SkippedGroup group, final String message)) {
         groups.putIfAbsent(group, () => (names: <String>{}, messages: <String>{}))
@@ -1582,7 +1648,7 @@ List<ZanshinWarning> _summedUpWarnings(AppLocalizations strings, GitPushResult r
         for (final String message in messages) message: _skippedText(strings, group, names.length),
   };
   return <ZanshinWarning>[
-    for (final ZanshinWarning warning in result.warnings)
+    for (final warning in warnings)
       ZanshinWarning(code: warning.code, message: clauses[warning.message] ?? warning.message),
   ];
 }

@@ -32,7 +32,8 @@ import '../graph/fake_graph_source.dart';
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused and of a
 /// push that skipped 42 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
 /// preselection with a deleted bookmark, a bookmark whose commit jj refuses and a tag, the window before its dry runs
-/// answer and once the first one did, two remotes, the change row with its inline Allow, a push that failed in part, a
+/// answer and once the first one did, two remotes with the small checkbox that creates a bookmark on the second one, off
+/// and on, the change row with its inline Allow, a push that failed in part, two pushes of which the second failed, a
 /// plan refused with jj's hints or with a diagram of jj's, a push that runs (Stop), and one the user stopped with its
 /// note; and the leave sheet asking about a push, about a push and a fetch, waiting, and after a failed push, and closing
 /// Projects or quitting during a clone or a creation, with a push too, waiting for them and after they failed.
@@ -191,8 +192,10 @@ enum _Sheet {
   early('Before the dry runs answer'),
   ticks('The first dry run answered'),
   remotes('Two remotes'),
+  created('Two remotes, created on the second'),
   change('Change allowed'),
   done('Done in part'),
+  doneSecond('Two pushes, the second failed'),
   gitSwitcher('Git switcher'),
   refused('Refused with hints'),
   diagram('Refused with a diagram'),
@@ -525,6 +528,7 @@ class _DemoSync implements RemoteSync {
     this.unreadable = false,
     this.waits = false,
     this.done = false,
+    this.failsSecond = false,
     this.gitSwitcher = false,
     this.refusal,
     this.signSkips = false,
@@ -558,6 +562,9 @@ class _DemoSync implements RemoteSync {
   /// jj refuses to read the remotes.
   final bool unreadable;
   final bool done;
+
+  /// A real push without `main` fails at its first remote.
+  final bool failsSecond;
   final bool gitSwitcher;
 
   /// The remote has untracked refs of the rows' names ([_untrackedPlan]).
@@ -587,6 +594,9 @@ class _DemoSync implements RemoteSync {
 
   @override
   Future<List<String>> remoteNames() async => _read(names);
+
+  @override
+  Future<List<Operation>> operations({required int limit}) async => const <Operation>[];
 
   /// The bookmarks [_plan] pushes or skips, in the order jj lists them.
   @override
@@ -671,19 +681,28 @@ class _DemoSync implements RemoteSync {
     if (untracked) {
       return _now(_untrackedPlan(request));
     }
-    if (done && !request.dryRun) {
-      return _now(_pushedWithRejection());
-    }
     if (skips) {
       return _now(_pushedSkipping());
     }
-    if (stops && !request.dryRun) {
-      return _untilStoppedPush(_plan(request, remotes));
+    if (!request.dryRun) {
+      return _run(request, remotes);
     }
-    if (request.changes.isNotEmpty || request.named.isNotEmpty) {
-      return _now(_namedPlan(request, remotes));
+    return _now(
+      request.changes.isNotEmpty || request.named.isNotEmpty ? _namedPlan(request, remotes) : _plan(request, remotes),
+    );
+  }
+
+  /// The push of [request] to [remotes] after its dry runs.
+  NetworkOperation<GitPushResult> _run(PushRequest request, List<String> remotes) {
+    if (done) {
+      return _now(_pushedWithRejection());
     }
-    return _now(_plan(request, remotes));
+    final GitPushResult plan = _plan(request, remotes);
+    if (stops) {
+      return _untilStoppedPush(plan);
+    }
+    final bool fails = failsSecond && !request.bookmarks.contains('main');
+    return _now(_ran(plan, error: fails ? _unreachable : null));
   }
 
   /// As jj without `git.fetch` / `git.push`: the only remote, else `origin`.
@@ -782,30 +801,103 @@ class _DemoSync implements RemoteSync {
     for (final String remote in remotes)
       remote: switch (request.mode) {
         PushMode.deleted => <PushRef>[?_deleted(request)],
-        PushMode.tracked => <PushRef>[?_deleted(request), _main()],
-        _ => <PushRef>[
+        PushMode.tracked => <PushRef>[
           ?_deleted(request),
           _main(),
-          _ref(
-            'wip',
-            path: PushPath.skip,
-            after: _undescribedCommit,
-            rejection: _noDescription(_undescribedCommit.commit),
-          ),
-          _ref(
-            'feature/ZAN-412',
-            actionKind: remote == 'upstream' ? PushActionKind.add : PushActionKind.sideways,
-            before: _asideCommit,
-          ),
-          _ref(
-            'nightly',
-            kind: PushRefKind.tag,
-            actionKind: remote == 'upstream' ? PushActionKind.add : PushActionKind.forward,
-          ),
-          _ref('v1.5.0', kind: PushRefKind.tag, actionKind: PushActionKind.add),
+          if (remote == 'origin') ..._onOrigin(request, remote),
         ],
+        PushMode.bare || PushMode.all => _refs(request, remote),
+        PushMode.custom => _refs(request, remote).where((ref) {
+          final List<String> named = ref.kind == PushRefKind.tag ? request.tags : request.bookmarks;
+          return named.contains(ref.name);
+        }).toList(),
       },
   }, signPlan: signSkips ? _signPlan : null);
+
+  /// Every ref that differs from [remote].
+  List<PushRef> _refs(PushRequest request, String remote) => <PushRef>[
+    ?_deleted(request),
+    _main(),
+    _ref(
+      'wip',
+      path: PushPath.skip,
+      after: _undescribedCommit,
+      rejection: _noDescription(_undescribedCommit.commit),
+    ),
+    ..._onOrigin(request, remote),
+    _ref('v1.5.0', kind: PushRefKind.tag, actionKind: PushActionKind.add),
+  ];
+
+  /// The refs that track origin and are new on upstream, as [request] pushes them to [remote]: jj creates them on
+  /// upstream only with `--all`, or once they track it too.
+  List<PushRef> _onOrigin(PushRequest request, String remote) => <PushRef>[
+    if (remote == 'origin') ...<PushRef>[
+      _ref('feature/ZAN-412', actionKind: PushActionKind.sideways, before: _asideCommit),
+      _ref('nightly', kind: PushRefKind.tag),
+    ] else
+      for (final (PushRefKind kind, String name) in const <(PushRefKind, String)>[
+        (PushRefKind.bookmark, 'feature/ZAN-412'),
+        (PushRefKind.tag, 'nightly'),
+      ])
+        _newOn(
+          remote,
+          name,
+          kind: kind,
+          creates: request.mode == PushMode.all,
+          tracked: <String>[...request.trackBookmarks, ...request.trackTags].contains('$name@$remote'),
+        ),
+  ];
+
+  /// [name], new on [remote]: the push creates it there if it [creates] it without a name, or if it is [tracked].
+  PushRef _newOn(
+    String remote,
+    String name, {
+    required PushRefKind kind,
+    required bool creates,
+    required bool tracked,
+  }) {
+    final refusal = PushRefusal(
+      kind: PushRefusalKind.newRemote,
+      message: 'Refusing to create new remote ${kind.name} $name@$remote', // l10n-ignore: jj's text
+    );
+    return _ref(
+      name,
+      kind: kind,
+      actionKind: PushActionKind.add,
+      path: creates || tracked ? PushPath.push : PushPath.skip,
+      refusal: creates || tracked ? null : refusal,
+      explicitRefusal: tracked ? null : refusal,
+    );
+  }
+
+  /// [plan] after it ran: every ref pushed, or none, as git failed at the first remote with [error].
+  GitPushResult _ran(GitPushResult plan, {String? error}) => GitPushResult(
+    remotes: <PushRemote>[
+      for (final (int i, PushRemote remote) in plan.remotes.indexed)
+        PushRemote(
+          name: remote.name,
+          refs: <PushRef>[
+            for (final PushRef ref in remote.refs)
+              _ref(
+                ref.name,
+                kind: ref.kind,
+                actionKind: ref.actionKind,
+                status: error == null ? PushRefStatus.pushed : PushRefStatus.notReached,
+              ),
+          ],
+          alreadyMatches: const <PushRefName>[],
+          finished: error == null,
+          error: i == 0 ? error : null,
+        ),
+    ],
+    createdBookmarks: const <PushCreatedBookmark>[],
+    hints: const <String>[],
+    nothingChanged: false,
+    dryRun: false,
+    recorded: error == null,
+    newOpId: 'op', // l10n-ignore: demo data
+    failure: error == null ? null : PushFailure(kind: PushFailureKind.pushError, message: error),
+  );
 
   /// A push that ran: `main` pushed, `feature/ZAN-412` rejected by its lease.
   GitPushResult _pushedWithRejection() => GitPushResult(
@@ -841,6 +933,11 @@ class _DemoSync implements RemoteSync {
     ),
   );
 }
+
+/// git's text for a remote that does not answer.
+const _unreachable =
+    'External git program failed:\n' // l10n-ignore: jj's text
+    'ssh: Could not resolve hostname example.com'; // l10n-ignore: git's text
 
 /// A refusal with a context and two hints.
 const _hintsRefusal = ZanshinFfiException.withReport(
@@ -1109,11 +1206,17 @@ class _SheetModel extends ChangeNotifier {
         sheet,
         _DemoSync(
           names: switch (sheet) {
-            _Sheet.ticks || _Sheet.remotes || _Sheet.pushing || _Sheet.stopped => const <String>['origin', 'upstream'],
+            _Sheet.ticks ||
+            _Sheet.remotes ||
+            _Sheet.created ||
+            _Sheet.doneSecond ||
+            _Sheet.pushing ||
+            _Sheet.stopped => const <String>['origin', 'upstream'],
             _ => const <String>['origin'],
           },
           stops: sheet == _Sheet.pushing || sheet == _Sheet.stopped,
           done: sheet == _Sheet.done,
+          failsSecond: sheet == _Sheet.doneSecond,
           gitSwitcher: sheet == _Sheet.gitSwitcher,
           refusal: switch (sheet) {
             _Sheet.refused => _hintsRefusal,
@@ -1134,6 +1237,8 @@ class _SheetModel extends ChangeNotifier {
         onPushed: (_) {},
         fetch: ({remotes}) async {},
       );
+
+  static const PushRowKey _feature = (kind: PushRefKind.bookmark, name: 'feature/ZAN-412');
 
   final _Sheet sheet;
   final _DemoSync _sync;
@@ -1163,6 +1268,17 @@ class _SheetModel extends ChangeNotifier {
         pushSheet.toggle((kind: PushRefKind.bookmark, name: 'side'));
       case _Sheet.remotes:
         pushSheet.toggleRemote('upstream');
+      case _Sheet.created:
+        pushSheet.toggleRemote('upstream');
+        await _checked();
+        pushSheet.toggleCreate(_feature, 'upstream');
+      case _Sheet.doneSecond:
+        pushSheet.toggleRemote('upstream');
+        await _checked();
+        // One choice by hand: `main` goes to both remotes, what is new on upstream only to origin.
+        pushSheet.toggle((kind: PushRefKind.tag, name: 'v1.5.0'));
+        await _checked();
+        await pushSheet.push();
       case _Sheet.change:
         pushSheet
           ..setAllow(PushAllow.emptyDescription, true)

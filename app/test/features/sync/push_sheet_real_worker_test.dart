@@ -9,11 +9,19 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show AsyncValueSetter;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
+import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/projects/project_repos.dart';
+import 'package:zanshin/src/features/projects/worker_project_repos.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_windows.dart' show pushWindowSpec;
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
@@ -216,7 +224,7 @@ void main() {
       await tester.pump();
     }
     await rig.until(() => !model.checking);
-    expect(model.request.command, 'jj git push --bookmark topic --tag v0');
+    expect(model.command, 'jj git push --bookmark topic --tag v0');
     expect(
       await planOf(
         const PushRequest(
@@ -230,6 +238,142 @@ void main() {
     );
     await rig.close();
   });
+
+  group('two remotes, beta and the tag v2 on origin alone, fresh on none; all others have moved', () {
+    for (final (String small, List<String> commands, Set<String> created) in <(String, List<String>, Set<String>)>[
+      (
+        'bookmark-beta',
+        <String>[
+          'jj bookmark track beta@upstream',
+          'jj git push --bookmark beta --bookmark main',
+          'jj git push --remote origin --tag v2',
+        ],
+        <String>{'heads/beta'},
+      ),
+      (
+        'tag-v2',
+        <String>[
+          'jj tag track v2@upstream',
+          'jj git push --bookmark fresh --bookmark main --tag v2',
+          'jj git push --remote origin --bookmark beta',
+        ],
+        <String>{'heads/fresh', 'tags/v2'},
+      ),
+    ]) {
+      final bool fresh = created.contains('heads/fresh');
+      testWidgets(
+        'jj refuses the plain push of $small by name; with its small checkbox the window tracks it first, and '
+        'the remotes get exactly what is ticked${fresh ? ', fresh without a track' : ''}',
+        (tester) async {
+          final rig = _Rig(tester);
+          await rig.openTwoRemotes();
+          final PushSheetModel model = rig.model;
+          await tester.tap(find.bySemanticsIdentifier('push-row-bookmark-docs-check'));
+          await rig.until(() => !model.checking);
+          expect(model.command, 'jj git push --bookmark main\njj git push --remote origin --bookmark beta --tag v2');
+          if (fresh) {
+            await tester.tap(find.bySemanticsIdentifier('push-row-bookmark-fresh-check'));
+            await rig.until(() => !model.checking);
+          }
+
+          final (PushRefKind kind, String name) = small == 'tag-v2'
+              ? (PushRefKind.tag, 'v2')
+              : (PushRefKind.bookmark, 'beta');
+          final GitPushResult plain = (await tester.runAsync(
+            () => rig.push(
+              PushRequest(
+                mode: PushMode.custom,
+                bookmarks: <String>[if (kind == PushRefKind.bookmark) name],
+                tags: <String>[if (kind == PushRefKind.tag) name],
+                dryRun: true,
+              ),
+            ),
+          ))!;
+          expect(plain.failure?.message, 'Refusing to create new remote ${kind.name} $name@upstream');
+
+          await tester.tap(find.bySemanticsIdentifier('push-row-$small-upstream-check'));
+          await rig.until(() => !model.checking);
+          expect(
+            <String>[...model.tracks.map((track) => track.command), ...model.command.split('\n')],
+            commands,
+          );
+          expect((model.checkError, model.canPush), (null, true));
+
+          expect(await tester.runAsync(() => rig.refs('upstream')), <String>{'heads/docs', 'heads/main'});
+          await tester.tap(find.bySemanticsIdentifier('push-submit'));
+          await rig.until(() => model.phase != PushSheetPhase.pushing || model.closing);
+          expect((model.pushError, model.closing), (null, true));
+          expect(rig.pushed, hasLength(2));
+          await tester.runAsync(() async {
+            final String pushed = rig.commits.last;
+            final onOrigin = <String>{'heads/beta', 'heads/main', 'tags/v2', ...created};
+            final onUpstream = <String>{'heads/main', ...created};
+            expect(await rig.refs('origin', commit: pushed), onOrigin);
+            expect(await rig.refs('upstream', commit: pushed), onUpstream);
+            expect(await rig.refs('origin'), <String>{...onOrigin, 'heads/docs'});
+            expect(await rig.refs('upstream'), <String>{...onUpstream, 'heads/docs'});
+          });
+          await rig.close();
+        },
+      );
+    }
+
+    testWidgets('Undo in the toast takes back both pushes, Redo brings both back', (tester) async {
+      final rig = _Rig(tester);
+      await rig.openTwoRemotes();
+      final ProjectRepo project = (await tester.runAsync(rig.openProject))!;
+      final graph = GraphViewModel()..init(RepoGraphSource(project), actions: RepoGraphActions(project));
+      final toasts = ShellToasts();
+      final sync = SyncModel(
+        sync: RepoRemoteSync(() => project.handle, config: (_) async => null),
+        graph: graph,
+        toasts: toasts,
+        pollSetting: () => RemotePollSetting.off,
+      );
+      await rig.until(() => graph.layout != null && sync.canPush);
+      sync.openPush();
+      final PushSheetModel sheet = sync.pushSheet!;
+      await rig.until(() => sheet.ready && !sheet.checking);
+      sheet.toggle((kind: PushRefKind.bookmark, name: 'docs'));
+      await rig.until(() => !sheet.checking);
+      expect(sheet.requests, hasLength(2));
+
+      /// Where the two pushes moved something: what jj knows of the remotes.
+      Future<Map<String, bool>> moved() async => (await tester.runAsync(
+        () async => <String, bool>{
+          for (final Bookmark bookmark in await project.handle.bookmarks(allRemotes: true))
+            if (bookmark.kind
+                case RemoteBookmark(
+                  :final String remoteName,
+                )
+                when remoteName != 'git' && bookmark.name != 'docs')
+              '${bookmark.name}@$remoteName': bookmark.targetCommitId == rig.commits.last,
+        },
+      ))!;
+      const before = <String, bool>{'beta@origin': false, 'main@origin': false, 'main@upstream': false};
+      const after = <String, bool>{'beta@origin': true, 'main@origin': true, 'main@upstream': true};
+      expect(await moved(), before);
+      unawaited(sheet.push());
+      await rig.until(() => sheet.closing);
+      expect(await moved(), after);
+
+      await tester.pumpWidget(shellHost(Builder(builder: (context) => toasts.current!.build(context, () {}))));
+      await tester.tap(find.bySemanticsIdentifier('sync-toast-undo'));
+      await rig.until(() => graph.redoable != null);
+      expect(await moved(), before);
+
+      final Future<GraphActionResult> redone = graph.redoLast();
+      await rig.until(() => graph.redoable == null);
+      expect(await redone, isA<GraphActionDone>());
+      expect(await moved(), after);
+
+      sync.dispose();
+      graph.dispose();
+      toasts.dispose();
+      await tester.runAsync(project.close);
+      await rig.close();
+    });
+  });
 }
 
 /// The sheet of a new repository with one described commit on `main` and the remote `origin`.
@@ -237,6 +381,9 @@ class _Rig {
   _Rig(this.tester);
 
   final WidgetTester tester;
+
+  /// The repository's described commits, the oldest first.
+  final commits = <String>[];
 
   /// What the sheet reported.
   final pushed = <GitPushResult>[];
@@ -247,20 +394,21 @@ class _Rig {
 
   /// Opens the sheet once the repository's own config sets [config]. Without [waitsForPlans] jj tracks `main` on
   /// origin, where it is new, [prepare] changes the repository, and the sheet has just sent its first dry runs: none of
-  /// them can have answered.
+  /// them can have answered. With [second] the repository is the one of [openTwoRemotes], before its preparation.
   Future<void> open(
     Map<String, String> config, {
     bool waitsForPlans = true,
+    bool second = false,
     AsyncValueSetter<RepoHandle>? prepare,
   }) async {
     useShellWindow(tester);
     // In the test font every glyph is as wide as in mono.
     await loadAppFonts(tester);
-    await tester.runAsync(() => _create(config));
+    await tester.runAsync(() => _create(config, second: second));
     model = PushSheetModel(
       sync: RepoRemoteSync(() => _repo, config: (_) async => null),
       change: const (shown: ZsChangeId('@-'), rev: '@-'),
-      onPushed: pushed.add,
+      onPushed: pushed.addAll,
       fetch: ({remotes}) async {},
     );
     await tester.pumpWidget(
@@ -298,6 +446,35 @@ class _Rig {
     expect(done(), isTrue);
   }
 
+  /// Opens the sheet with its plans read, over the remotes `origin` and `upstream`, both jj's default: on both are the
+  /// bookmarks `docs` and `main`, on origin alone `beta` and the tag `v2`, each on the first of two [commits] there and
+  /// on the second here; on none is the bookmark `fresh`, on the second commit.
+  Future<void> openTwoRemotes() async {
+    await open(
+      const <String, String>{'git.push': '["origin", "upstream"]'},
+      waitsForPlans: false,
+      second: true,
+      prepare: (repo) async {
+        await repo.bookmarkTrack(<String>['beta@origin', 'docs@origin', 'docs@upstream', 'main@upstream']);
+        await repo.tagSet(<String>['v2'], revision: commits.first);
+        await push(const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, tags: <String>['v2']));
+        await repo.tagSet(<String>['v2'], revision: commits.last, allowMove: true);
+        await repo.bookmarkCreate(<String>['fresh'], revision: commits.last);
+      },
+    );
+    await until(() => model.ready && !model.checking);
+  }
+
+  /// The repository once more, as the project window has it.
+  Future<ProjectRepo> openProject() => WorkerProjectRepos(_worker).open('${_dir.resolveSymbolicLinksSync()}/repo');
+
+  /// The branches and tags [remote] has, as `heads/<name>` and `tags/<name>`; with [commit] those on it alone.
+  Future<Set<String>> refs(String remote, {String? commit}) async => (await _git('${_dir.path}/$remote.git', <String>[
+    'for-each-ref',
+    '--format=%(refname:lstrip=1)',
+    if (commit != null) '--points-at=$commit',
+  ])).trim().split('\n').toSet();
+
   /// What jj answers to [request], past the sheet.
   Future<GitPushResult> push(PushRequest request) =>
       RepoRemoteSync(() => _repo, config: (_) async => null).push(request).result;
@@ -325,7 +502,7 @@ class _Rig {
     });
   }
 
-  Future<void> _create(Map<String, String> config) async {
+  Future<void> _create(Map<String, String> config, {required bool second}) async {
     _worker = await startTestWorker();
     _dir = Directory.systemTemp.createTempSync('zanshin_push_sheet_');
     final String root = _dir.resolveSymbolicLinksSync();
@@ -335,8 +512,22 @@ class _Rig {
     await _git(path, <String>['init', '-b', 'main']);
     await _git(path, <String>['config', 'user.email', 'test@test.invalid']);
     await _git(path, <String>['config', 'user.name', 'Test']);
-    await _git(path, <String>['commit', '--allow-empty', '-m', 'init', '--no-gpg-sign']);
+    Future<void> commit(String message) async {
+      await _git(path, <String>['commit', '--allow-empty', '-m', message, '--no-gpg-sign']);
+      commits.add((await _git(path, <String>['rev-parse', 'HEAD'])).trim());
+    }
+
+    await commit('init');
     await _git(path, <String>['remote', 'add', 'origin', 'file://$root/origin.git']);
+    if (second) {
+      await _git(root, <String>['init', '--bare', '-b', 'main', 'upstream.git']);
+      await _git(path, <String>['remote', 'add', 'upstream', 'file://$root/upstream.git']);
+      await _git(path, <String>['push', 'origin', 'main', 'main:beta', 'main:docs']);
+      await _git(path, <String>['push', 'upstream', 'main', 'main:docs']);
+      await commit('more');
+      await _git(path, <String>['branch', 'beta']);
+      await _git(path, <String>['branch', 'docs']);
+    }
     _repo = await _worker.convert(path);
     for (final MapEntry<String, String>(:key, :value) in config.entries) {
       await _worker.configSet(const ConfigScopeTarget(ConfigScope.repo), key, value, workspaceRoot: path);

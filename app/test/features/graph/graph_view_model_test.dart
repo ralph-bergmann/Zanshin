@@ -1464,6 +1464,33 @@ void main() {
       });
     });
 
+    test('an undo of several steps: its redo and the undo after that carry as many', () {
+      fakeAsync((async) {
+        final GraphViewModel model = start(async, actions: actions);
+        unawaited(model.undoOperation('op0', const GraphLoggedOperation('op0', 'push'), steps: 2));
+        async.flushMicrotasks();
+        unawaited(model.redoLast());
+        async.flushMicrotasks();
+        unawaited(model.undoLast());
+        async.flushMicrotasks();
+        expect(
+          <int>[
+            for (final GraphAction ran in actions.ran)
+              switch (ran) {
+                GraphUndo(:final int steps) || GraphRedo(:final int steps) => steps,
+                _ => 0,
+              },
+          ],
+          <int>[2, 2, 2],
+        );
+        run(async, model, const GraphEdit('b'));
+        unawaited(model.undoLast());
+        async.flushMicrotasks();
+        expect(actions.ran.last, isA<GraphUndo>().having((a) => a.steps, 'steps', 1));
+        model.dispose();
+      });
+    });
+
     test('a foreign operation drops the undo: on the op-heads event, and on demand', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions);

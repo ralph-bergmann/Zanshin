@@ -248,6 +248,106 @@ const components = async () => {
     draw(Z.PushDialog, { ...props, change: { ...props.change, refused: undefined, on: true }, onChange: (c) => { at = c.on; } });
     await pick("All"); is("Push: a mode unticks @", at, false);
   });
+  // a chosen remote where a ref is new while it has something to send to another chosen one that has it: a small checkbox creates it there
+  {
+    const A = { id: "xyzrmwpo", commit: "3b4c5d6e7f80" }, B = { id: "plkmnvxo", commit: "3c4d5e6f7081" }, two = ["origin", "upstream"];
+    const moved = { tracked: true, from: A, to: B, kind: "forward", inDefault: true }, fresh = { from: null, to: B, kind: "new" }, same = { tracked: true, from: B, to: B, kind: "none" };
+    const ref = (name, origin, upstream, more) => ({ name, remotes: { origin, upstream }, ...more });
+    const beta = ref("beta", moved, fresh), docs = ref("docs", moved, moved), main = ref("main", moved, moved), v2 = ref("v2", moved, fresh, { type: "tag" });
+    const rowOf = (name) => $$(".zs-push-row").find((r) => $(".zs-push-name", r).textContent === name);
+    const row = (name) => $(".zs-check", rowOf(name)), small = (name) => $(".zs-push-dests .zs-check", rowOf(name));
+    const on = (box) => box && box.getAttribute("aria-checked") === "true", pills = (name) => $$(".zs-push-kind", rowOf(name)).map((k) => k.textContent);
+    const cmd = () => $(".zs-push-cmd").textContent.split("\n"), track = "jj bookmark track beta@upstream";
+    const places = () => $$(".zs-push-row, .zs-push-move, .zs-push-remote").map((x) => { const b = x.getBoundingClientRect(); return [b.left, b.top, b.height].map(Math.round); });
+    const click = async (el) => { el.click(); await wait(20); };
+    const pick = (text) => click($$(".zs-push button").find((b) => b.textContent === text));
+    const tip = async (el) => {
+      el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); await wait(900);
+      const text = ["l", "cmd"].map((part) => ($(".zs-tip-" + part) || {}).textContent);
+      el.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })); await wait(300);
+      return text;
+    };
+    // the window with its choices kept, as an app keeps them
+    const open = (bookmarks, p) => draw(() => {
+      const [s, set] = React.useState({ remote: two, selected: null, created: null, bulk: null, allow: {} }), up = (k) => (v) => set((x) => ({ ...x, [k]: v }));
+      return h(Z.PushDialog, { width: 560, remotes: two, defaultRemotes: two, bookmarks, ...s, onRemote: up("remote"), onSelect: up("selected"), onCreated: up("created"), onBulk: up("bulk"), onAllow: up("allow"), ...p });
+    });
+    await step("Push, the small checkbox of a second remote", async () => {
+      const off = "beta isn't on upstream yet, and jj doesn't create it there by itself. Tick the box to create it.", made = "Push creates beta on upstream. From then on jj git push keeps it up to date there too.";
+      open([beta, docs, main]);
+      is("Push: one line has it, off, and says so", [$$(".zs-push-dests .zs-check").length, on(small("beta")), pills("beta"), small("beta").getAttribute("aria-label")], [1, false, ["will not be pushed"], "beta on upstream, will not be pushed"]);
+      is("Push: it stands before the remote's name, 13 wide, and the line is dimmed", [small("beta").offsetWidth, !!small("beta").closest(".zs-push-remote"), getComputedStyle($$(".zs-push-move", rowOf("beta"))[1]).color === getComputedStyle($(".zs-push-remote")).color], [13, true, true]);
+      is("Push: the tooltip of it and of its text", [await tip(small("beta")), await tip($(".zs-push-kind", rowOf("beta")))], [[off, undefined], [off, undefined]]);
+      const before = places(); await click(small("beta"));
+      is("Push: ticked, it creates the bookmark there and tracks it first", [on(small("beta")), pills("beta"), small("beta").getAttribute("aria-label"), cmd()], [true, ["will create a new bookmark"], "beta on upstream, will create a new bookmark", [track, "jj git push --bookmark beta --bookmark docs --bookmark main"]]);
+      is("Push: that moves no row", places(), before);
+      is("Push: the tooltip then names the command of the footer", await tip(small("beta")), [made, track]);
+      await click(row("beta")); is("Push: unticking the row turns it off", [on(row("beta")), on(small("beta"))], [false, false]);
+      await click(small("beta")); is("Push: ticking it ticks the row", [on(row("beta")), on(small("beta"))], [true, true]);
+      await click(small("beta")); is("Push: unticking it leaves the row ticked", [on(row("beta")), on(small("beta"))], [true, false]);
+      await pick("All"); is("Push: All creates the bookmark by itself", [on(small("beta")), cmd(), await tip(small("beta"))], [true, ["jj git push --all"], [made, undefined]]);
+      await click(row("docs")); is("Push: a tick in another row leaves it on", [on(small("beta")), cmd()], [true, [track, "jj git push --bookmark beta --bookmark main"]]);
+      await pick("All"); await click(small("beta")); is("Push: off again, the rows of All are the preselection, which jj git push sends alone", [on(row("beta")), on(small("beta")), cmd()], [true, false, ["jj git push"]]);
+      open([v2]); await click(small("v2")); is("Push: a tag", [pills("v2"), cmd()], [["will create a new tag"], ["jj tag track v2@upstream", "jj git push --tag v2"]]);
+    });
+    await step("Push, the first tick by hand", async () => {
+      open([beta, docs, main]); const before = places(); await click(row("docs"));
+      is("Push: it changes only its own row, and each set of remotes gets a push", [["beta", "docs", "main"].map((n) => on(row(n))), cmd()], [[true, false, true], ["jj git push --bookmark main", "jj git push --remote origin --bookmark beta"]]);
+      is("Push: it moves no row", places(), before);
+    });
+    await step("Push, another choice of remotes", async () => {
+      open([beta, docs, main]); await click(row("docs")); await pick("origin");
+      is("Push: a row that goes to no remote still chosen loses its tick", [on(row("beta")), cmd()], [false, ["jj git push --remote upstream --bookmark main"]]);
+      await pick("origin"); is("Push: choosing the remote again creates nothing on the other", [on(row("beta")), on(small("beta")), cmd()], [false, false, ["jj git push --bookmark main"]]);
+      open([beta, ref("done", same, fresh), ref("new", fresh, fresh)]); await pick("origin");
+      for (const name of ["beta", "done", "new"]) await click(row(name));
+      is("Push: without a second remote the row's checkbox is enough, and only a ref that another remote tracks is tracked first", [$$(".zs-push-dests .zs-check").length, cmd()], [0, [track, "jj bookmark track done@upstream", "jj git push --remote upstream --bookmark beta --bookmark done --bookmark new"]]);
+    });
+    await step("Push, a refused row with a second remote", async () => {
+      const shows = () => [on(small("beta")), small("beta").disabled], allow = () => pick("Allow empty descriptions");
+      open([{ ...beta, refused: "empty-description" }]); is("Push: its small checkbox is off and disabled", shows(), [false, true]);
+      await allow(); await click(small("beta")); is("Push: Allow enables it", [shows(), cmd()], [[true, false], [track, "jj git push --bookmark beta --allow-empty-description"]]);
+      await allow(); is("Push: taking Allow back turns it off", shows(), [false, true]);
+    });
+    await step("Push, an early row with a second remote", () => {
+      open([beta, docs, main]); const ready = places();
+      const early = (skeletons) => { open([beta, docs, main], { preview: true, skeletons }); return [$$(".zs-push-dests .zs-push-place").map((p) => [p.offsetWidth, p.offsetHeight, $$(".zs-skel", p).length]), $$(".zs-push-dests .zs-check, .zs-push-kind").length]; };
+      is("Push: it keeps the place of the small checkbox free, then shows a Skeleton there", [early(false), early(true)], [[[[13, 13, 0]], 0], [[[13, 13, 1]], 0]]);
+      is("Push: so no row and no line moves", places(), ready);
+    });
+    await step("Push, a remote that the mode leaves out", async () => {
+      open([ref("main", moved, { ...moved, inDefault: false }), docs]); is("Push: not sent there", pills("main"), ["not sent"]);
+      await click(row("docs")); is("Push: by hand the row goes there too", [pills("main"), cmd()], [[], ["jj git push --bookmark main"]]);
+      open([ref("main", moved, { from: A, to: B, kind: "forward", untracked: "ahead" })]); await pick("Tracked");
+      is("Push: Tracked leaves out a remote where the ref is not tracked", [pills("main"), cmd()], [["not sent"], ["jj git push --tracked"]]);
+    });
+    await step("Push, a ref that is conflicted on the remote", async () => {
+      let ran; const split = { from: null, to: B, kind: "forward", refused: "conflicted" }, said = (n) => "upstream's " + n + " moved two ways since your last fetch. Fetching brings it up to date.";
+      const says = () => $$(".zs-push-what").map((w) => $$(".zs-push-sub, .zs-push-help, .zs-chip", w).map((x) => x.textContent));
+      open([ref("fix", same, split), ref("v3", same, split, { type: "tag" })], { onFix: (c) => { ran = c; } });
+      is("Push: untracked, one sentence and Fetch", says(), [[said("fix"), "Fetch"], [said("v3"), "Fetch"]]);
+      await pick("Fetch"); is("Push: Fetch asks that remote, the row is not ticked", [ran, on(row("fix")), row("fix").disabled], ["jj git fetch --remote upstream", false, true]);
+      open([ref("fix", same, { ...split, tracked: true })]); is("Push: tracked, jj's words above it", says(), [["Refused on upstream — fix@upstream is conflicted · jj git fetch", said("fix"), "Fetch"]]);
+    });
+    await step("Push, the tooltips of the modes", async () => {
+      const mode = async (text) => (await tip($$(".zs-push-bk").find((b) => b.textContent === text)))[0];
+      for (const [rows, word] of [[[main], "bookmark"], [[main, v2], "bookmark or tag"]]) {
+        open(rows);
+        is("Push: Tracked and All, " + word, [await mode("Tracked"), await mode("All")], ["Every " + word + " you track that has something to send, except the ones you deleted here — on any branch, not only up to @.", "Every " + word + " that has something to send, except the ones you deleted here — new ones too, jj tracks them."]);
+      }
+    });
+    await step("Push, two pushes of which one failed", async () => {
+      let again = 0; const told = (name, remote, status) => ({ ref: name, remote, status }), buttons = () => $$(".zs-push-btns button").map((b) => b.textContent);
+      const shows = (ran, results) => { open([beta, docs, main], { state: "done", selected: ["beta", "main"], created: [], ran, results, onAgain: () => { again++; } }); return [pills("main"), pills("beta"), $(".zs-push-note-t").textContent, cmd()]; };
+      is("Push: the second", shows({ pushes: 2, recorded: 1 }, [told("main", "origin", "pushed"), told("main", "upstream", "pushed"), told("beta", "origin", "lease")]),
+        [["pushed", "pushed"], ["moved on origin"], "Pushed 2 of 3 — the rest stayed as they were on origin, upstream. Only the first push is recorded.", ["jj git push --bookmark main", "jj git push --remote origin --bookmark beta"]]);
+      is("Push: Push again stands beside Done", buttons(), ["Push again", "Done"]); await pick("Push again"); is("Push: it pushes again", again, 1);
+      is("Push: the first, so the second did not run", shows({ pushes: 1, recorded: 0 }, [told("main", "origin", "rejected"), told("main", "upstream", "unsent"), told("beta", "origin", "unsent")]),
+        [["rejected", "not pushed"], ["not pushed"], "Pushed 0 of 3 — the rest stayed as they were on origin, upstream. Nothing was recorded.", ["jj git push --bookmark main"]]);
+      open([main], { state: "done", results: [told("main", "origin", "pushed"), told("main", "upstream", "lease")] });
+      is("Push: after one push there is only Done", [buttons(), $(".zs-push-note-t").textContent.endsWith(" The push is recorded, so Undo works as usual.")], [["Done"], true]);
+    });
+  }
   await step("Card label", () => {
     const says = (name, p, want) => is("Card label: " + name, label(p), want);
     says("the id with /n", { id: "xsytzwlpkmno", prefix: 3, offset: 1, subject: "fix: a" }, "fix: a, xsytzwlp/1, divergent");

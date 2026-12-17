@@ -1655,6 +1655,39 @@ void main() {
         );
       },
     );
+
+    test('an undo of several steps takes back that many operations, redo and undo again as many', () async {
+      final (ProjectRepo repo, GraphViewModel model, String first, _) = await setUpRepo('steps');
+      final Matcher done = isA<GraphActionDone>();
+      for (final text in <String>['zero', 'one', 'two']) {
+        expect(await model.run(GraphDescribe(first, text)), done);
+      }
+      final Operation head = (await repo.handle.opLog(limit: 1)).single;
+      expect(await model.undoOperation(head.id, GraphLoggedOperation.of(head), steps: 2), done);
+      expect(await descriptionOf(repo, first), 'zero');
+      expect(await model.redoLast(), done);
+      expect(await descriptionOf(repo, first), 'two');
+      expect(await model.undoLast(), done);
+      expect(await descriptionOf(repo, first), 'zero');
+    });
+
+    test('an undo of several steps stops before an operation that came in between, and says so', () async {
+      final (ProjectRepo repo, GraphViewModel model, String first, String second) = await setUpRepo('between');
+      for (final text in <String>['zero', 'one', 'two']) {
+        expect(await model.run(GraphDescribe(first, text)), isA<GraphActionDone>());
+      }
+      final Operation head = (await repo.handle.opLog(limit: 1)).single;
+      final Future<MutationResult> undone = RepoGraphActions(
+        repo,
+      ).run(GraphUndo(GraphLoggedOperation.of(head), steps: 2));
+      // The worker answers in order: this runs after the first step.
+      await repo.handle.describe(changeId: second, description: 'mine');
+      expect((await undone).warnings.map((warning) => warning.message), <String>[
+        'Stopped after step 1 of 2: another operation came in between.',
+      ]);
+      expect(await descriptionOf(repo, first), 'one');
+      expect(await descriptionOf(repo, second), 'mine');
+    });
   });
 
   test('Story 10.14 (real repo): the list reads an untracked remote row; Track and Untrack flip it', () async {

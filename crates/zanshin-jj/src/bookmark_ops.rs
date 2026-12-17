@@ -1147,7 +1147,11 @@ pub(crate) fn refuse_mixed_syntax(
 /// The CLI's `resolve_trackable_remote_bookmarks` (`bookmark/mod.rs:117-146` @ v0.47.0): a symbol
 /// is trackable when its remote bookmark is present, or its local bookmark is present and its
 /// remote has a view; sorted and deduplicated. The others warn `jj.remote_bookmarks_unmatched`.
-fn resolve_trackable(sink: &mut Warnings, view: &View, symbols: &[RemoteRefSymbolBuf]) -> Vec<MatchedRemote> {
+pub(crate) fn resolve_trackable(
+    sink: &mut Warnings,
+    view: &View,
+    symbols: &[RemoteRefSymbolBuf],
+) -> Vec<MatchedRemote> {
     let mut trackable = Vec::new();
     let mut unmatched = Vec::new();
     for symbol in symbols {

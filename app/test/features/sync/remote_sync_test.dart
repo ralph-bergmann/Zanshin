@@ -174,7 +174,7 @@ void main() {
   test('a git.push written while the Push window is open: Push goes only to the remote the window shows', () async {
     final (String path, RepoHandle handle, RemoteSync sync) = await repo(remotes: <String>['mirror', 'origin']);
     final results = <GitPushResult>[];
-    final model = PushSheetModel(sync: sync, onPushed: results.add, fetch: ({remotes}) async {});
+    final model = PushSheetModel(sync: sync, onPushed: results.addAll, fetch: ({remotes}) async {});
     addTearDown(model.dispose);
     Future<void> checked() async {
       while (model.checking) {

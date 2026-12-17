@@ -20,6 +20,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import '../../widgetbook/folders/sync.dart' show gitSwitcherPlan;
 import '../helpers/fake_remote_sync.dart';
 import '../helpers/push_answers.dart';
+import '../helpers/push_repo.dart';
 import '../helpers/test_worker.dart';
 
 const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
@@ -90,6 +91,105 @@ void main() {
         });
       }
     }
+  });
+
+  group('PushRepo against the real plans, with a second remote', () {
+    // One repository in both worlds, in jj's order.
+    const onOrigin = <String, OnRemote>{'origin': OnRemote.older};
+    final refs = <RepoRef>[
+      RepoRef('beta', on: onOrigin),
+      // `revsets.git-push` leaves out what origin has already.
+      RepoRef(
+        'even',
+        on: const <String, OnRemote>{'origin': OnRemote.untrackedEqual},
+        outside: const <String>{'origin'},
+      ),
+      RepoRef('fresh'),
+      RepoRef('gamma', on: const <String, OnRemote>{'origin': OnRemote.synced}),
+      RepoRef('loose', on: const <String, OnRemote>{'origin': OnRemote.untrackedOlder}),
+      RepoRef('main', on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older}),
+      RepoRef(
+        'wip',
+        on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older},
+        outside: const <String>{'origin', 'upstream'},
+        rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription]),
+        rejectedOn: const <String>{'upstream'},
+      ),
+      RepoRef('v1', kind: PushRefKind.tag),
+      RepoRef('v2', kind: PushRefKind.tag, on: onOrigin),
+    ];
+    late ZanshinWorker worker;
+    late Directory temp;
+    late RemoteSync sync;
+
+    setUpAll(() async {
+      worker = await startTestWorker();
+      temp = Directory.systemTemp.createTempSync('zanshin_push_repo_conformance_');
+      sync = await _twoRemotes(worker, temp, refs);
+    });
+
+    tearDownAll(() async {
+      await worker.close();
+      temp.deleteSync(recursive: true);
+    });
+
+    for (final remotes in <List<String>?>[
+      null,
+      <String>['upstream'],
+    ]) {
+      for (final (String name, PushRequest request) in <(String, PushRequest)>[
+        for (final PushMode mode in _modes) (mode.name, PushRequest(remotes: remotes, mode: mode, dryRun: true)),
+        for (final ref in refs) ...<(String, PushRequest)>[
+          ('${ref.name} by name', _byName(ref, remotes: remotes, dryRun: true)),
+          (
+            '${ref.name} by name after its tracks',
+            _byName(ref, remotes: remotes).dryRunTracking(
+              bookmarks: <String>[
+                if (ref.kind == PushRefKind.bookmark) ...<String>[
+                  if (ref.on['origin'] case final OnRemote state when !state.tracked) '${ref.name}@origin',
+                  if (ref.on['upstream'] == null) '${ref.name}@upstream',
+                ],
+              ],
+              tags: <String>[
+                if (ref.kind == PushRefKind.tag && ref.on['upstream'] == null) '${ref.name}@upstream',
+              ],
+            ),
+          ),
+        ],
+      ]) {
+        test('$name to ${remotes?.join(', ') ?? 'the default remotes'}', () async {
+          final (:PushFailure? failure, :List<String> rows) = await _planOf(sync, request);
+          final fake = PushRepo(refs);
+          final (failure: PushFailure? fakeFailure, rows: List<String> fakeRows) = await _planOf(fake, request);
+          expect(fakeRows, rows);
+          expect((fakeFailure?.kind, _noIds(fakeFailure?.message)), (failure?.kind, _noIds(failure?.message)));
+        });
+      }
+    }
+
+    test('a recorded push of --named creates the bookmark: jj refuses that name next, and pushes it by name', () async {
+      final Directory other = Directory.systemTemp.createTempSync('zanshin_push_named_conformance_');
+      addTearDown(() => other.deleteSync(recursive: true));
+      const first = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, named: <String>['mine=@-']);
+      Future<List<Object?>> facts(RemoteSync sync) async {
+        final bool recorded = (await sync.push(first).result).recorded;
+        Object? refusal;
+        try {
+          await sync.push(first.asDryRun).result;
+        } on ZanshinFfiException catch (error) {
+          refusal = (error.code, error.context, error.hints.join('\n'));
+        }
+        final (:PushFailure? failure, :List<String> rows) = await _planOf(
+          sync,
+          const PushRequest(mode: PushMode.custom, bookmarks: <String>['mine'], dryRun: true),
+        );
+        return <Object?>[recorded, refusal, rows.join('\n'), failure?.message];
+      }
+
+      final List<Object?> real = await facts(await _twoRemotes(worker, other, const <RepoRef>[]));
+      expect(real[1], isNotNull);
+      expect(await facts(PushRepo(<RepoRef>[])), real);
+    });
   });
 
   final callCases = <String, AsyncValueSetter<_CallSubject>>{
@@ -411,6 +511,8 @@ Matcher _refuses(String code) => throwsA(isA<ZanshinFfiException>().having((e) =
 
 String? _refusal(PushRefusal? r) => r == null ? null : '${r.kind.name}: ${r.message} / ${r.hint}';
 
+String? _noIds(String? text) => text?.replaceAll(_hex, '<id>');
+
 /// [plan] as the facts the Push sheet reads, one line per row: of the two sides only which ids there are, as the ids
 /// themselves differ from repository to repository.
 List<String> _rows(GitPushResult plan) => <String>[
@@ -421,7 +523,7 @@ List<String> _rows(GitPushResult plan) => <String>[
         r.kind.name,
         r.name,
         r.actionKind?.name,
-        r.action?.replaceAll(_hex, '<id>'),
+        _noIds(r.action),
         <String>[
           if (r.before != null) 'before',
           if (r.beforeChangeId != null) 'before change',
@@ -431,6 +533,7 @@ List<String> _rows(GitPushResult plan) => <String>[
         r.path.name,
         _refusal(r.refusal),
         _refusal(r.explicitRefusal),
+        r.rejection?.reasonKinds.map((reason) => reason.name).join(', '),
         r.untracked?.name,
       ].join(' | '),
 ];
@@ -441,6 +544,108 @@ Future<void> _git(String path, List<String> args) async {
     fail('git ${args.join(' ')} failed: ${result.stderr}');
   }
 }
+
+/// What [sync] plans for [request]: its rows, and how jj refuses it.
+Future<({List<String> rows, PushFailure? failure})> _planOf(RemoteSync sync, PushRequest request) async {
+  final GitPushResult plan = await sync.push(request).result;
+  return (rows: _rows(plan), failure: plan.failure);
+}
+
+/// A repository in a fresh folder below [temp] whose [refs] are where each says on the bare remotes `origin` and
+/// `upstream`, both default push remotes.
+Future<RemoteSync> _twoRemotes(ZanshinWorker worker, Directory temp, List<RepoRef> refs) async {
+  const remotes = <String>['origin', 'upstream'];
+  final String root = temp.resolveSymbolicLinksSync();
+  final path = '$root/repo';
+  await Directory(path).create();
+  await _git(path, <String>['init', '-b', 'start']);
+  await _git(path, <String>['config', 'user.email', 'test@test.invalid']);
+  await _git(path, <String>['config', 'user.name', 'Test']);
+  for (final remote in remotes) {
+    await _git(root, <String>['init', '--bare', '-b', 'main', '$remote.git']);
+    await _git(path, <String>['remote', 'add', remote, 'file://$root/$remote.git']);
+  }
+  Future<String> commit(String message) async {
+    await _git(path, <String>['commit', '--allow-empty', '--allow-empty-message', '-m', message, '--no-gpg-sign']);
+    final ProcessResult head = await Process.run('git', <String>['-C', path, 'rev-parse', 'HEAD']);
+    return (head.stdout as String).trim();
+  }
+
+  final commits = <String>[
+    for (final message in <String>['old', 'pushed', 'new']) await commit(message),
+  ];
+  // On a branch of its own: below a tag the undescribed commit would be immutable, and jj checks no such commit.
+  await _git(path, <String>['checkout', '-b', 'own', commits.first]);
+  final own = <String>[await commit(''), await commit('described')];
+  await _git(path, <String>['checkout', 'start']);
+  final RepoHandle handle = await worker.convert(path);
+  addTearDown(handle.close);
+  await worker.configSet(
+    const ConfigScopeTarget(ConfigScope.repo),
+    'git.push',
+    '["origin", "upstream"]',
+    workspaceRoot: path,
+  );
+  final sync = RepoRemoteSync(() => handle, config: (_) async => null);
+  for (final ref in refs) {
+    await _place(handle, sync, ref, commits, own: own);
+  }
+  await handle.bookmarkForget(<String>['start', 'own']);
+  return sync;
+}
+
+/// Creates [ref] and pushes it, so that each remote has it as it says, with [commits] of the older refs, of those that
+/// do not move after their push, and of the newest. One that some remotes reject is on [own], an undescribed commit,
+/// which the other remotes have, and its child.
+Future<void> _place(
+  RepoHandle handle,
+  RemoteSync sync,
+  RepoRef ref,
+  List<String> commits, {
+  required List<String> own,
+}) async {
+  Future<void> put(String revision) async => ref.kind == PushRefKind.bookmark
+      ? await handle.bookmarkSet(<String>[ref.name], revision: revision)
+      : await handle.tagSet(<String>[ref.name], revision: revision, allowMove: true);
+
+  if (ref.on.isEmpty) {
+    await put(commits.last);
+    return;
+  }
+  final bool moves = ref.on.values.any((state) => state.action == PushActionKind.forward);
+  await put(moves ? commits.first : commits[1]);
+  await sync.push(_byName(ref, remotes: ref.on.keys.toList())).result;
+  for (final MapEntry<String, OnRemote>(key: remote, value: state) in ref.on.entries) {
+    if (!state.tracked) {
+      await handle.bookmarkUntrack(<String>['${ref.name}@$remote']);
+    }
+  }
+  if (ref.rejectedOn case final Set<String> rejectedOn) {
+    await put(own.first);
+    await sync
+        .push(
+          PushRequest(
+            remotes: ref.on.keys.where((remote) => !rejectedOn.contains(remote)).toList(),
+            mode: PushMode.custom,
+            bookmarks: <String>[ref.name],
+            allowEmptyDescription: true,
+          ),
+        )
+        .result;
+    await put(own.last);
+  } else if (moves) {
+    await put(commits.last);
+  }
+}
+
+/// The push of [ref] by its name.
+PushRequest _byName(RepoRef ref, {List<String>? remotes, bool dryRun = false}) => PushRequest(
+  remotes: remotes,
+  mode: PushMode.custom,
+  bookmarks: <String>[if (ref.kind == PushRefKind.bookmark) ref.name],
+  tags: <String>[if (ref.kind == PushRefKind.tag) ref.name],
+  dryRun: dryRun,
+);
 
 /// Ralph's repository in a fresh folder below [temp]: `main` one commit ahead of `origin`'s, `fresh` beside it and on
 /// no remote, converted to a colocated jj repository whose `main@origin` is not tracked.

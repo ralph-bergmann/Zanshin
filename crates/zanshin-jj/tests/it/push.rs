@@ -672,6 +672,64 @@ fn a_track_preview_plans_like_a_real_track_first() {
     assert_eq!(preview, ("side".to_owned(), PushPath::Push, Some(remote), Some(ahead)));
 }
 
+/// A bookmark and a tag that track `origin` and do not exist on `up` yet: jj refuses to create them
+/// there by name. The preview tracks them on `up` as a real track does, so both plan the same push;
+/// without a local ref or a remote view there is nothing to track, as for the real one.
+#[test]
+fn a_track_preview_of_a_ref_new_on_a_second_remote_plans_like_a_real_track_first() {
+    let mut w = world();
+    add_second_remote(&mut w);
+    let old = w.hex("main@origin");
+    let fresh = w.commit(&[&old], "fresh.txt", "fresh");
+    test_helpers::set_local_bookmark(&w.root, "beta", &[&fresh]);
+    test_helpers::set_remote_bookmark(&w.root, "beta", "origin", &old, true);
+    test_helpers::set_tag(&w.root, "v2", &[&fresh]);
+    test_helpers::set_remote_tag(&w.root, "v2", "origin", &old, true);
+    w.reopen();
+    let by_name = GitPushArgs {
+        remotes: Some(vec!["origin".to_owned(), "up".to_owned()]),
+        bookmarks: vec!["beta".to_owned()],
+        tags: vec!["v2".to_owned()],
+        dry_run: true,
+        ..Default::default()
+    };
+    let refusals = |outcome: &GitPushOutcome| {
+        let on_up = outcome.remotes[1].refs.iter();
+        on_up
+            .map(|row| (row.name.clone(), row.path, row.refusal.as_ref().map(|r| r.kind)))
+            .collect::<Vec<_>>()
+    };
+    let refused = w.push(&by_name).expect("the dry run plans");
+    let new_remote = Some(PushRefusalKind::NewRemote);
+    assert_eq!(
+        refusals(&refused),
+        [
+            ("beta".to_owned(), PushPath::Abort, new_remote),
+            ("v2".to_owned(), PushPath::Abort, new_remote),
+        ]
+    );
+
+    let preview = w
+        .push(&GitPushArgs {
+            track_bookmarks: vec!["beta@up".to_owned(), "gone@up".to_owned(), "beta@nowhere".to_owned()],
+            track_tags: vec!["v2@up".to_owned(), "gone@up".to_owned(), "v2@nowhere".to_owned()],
+            ..by_name.clone()
+        })
+        .expect("the preview plans");
+    w.repo.bookmark_track(&["beta@up".to_owned()], &[]).expect("track beta");
+    w.repo.tag_track(&["v2@up".to_owned()], &[]).expect("track v2");
+    let tracked = w.push(&by_name).expect("the dry run plans");
+    assert_eq!(preview.remotes, tracked.remotes);
+    assert_eq!((&preview.failure, &preview.description), (&None, &tracked.description));
+    assert_eq!(
+        refusals(&preview),
+        [
+            ("beta".to_owned(), PushPath::Push, None),
+            ("v2".to_owned(), PushPath::Push, None),
+        ]
+    );
+}
+
 /// The track preview of a tag: an untracked equal remote tag already matches once tracked.
 #[test]
 fn a_tag_track_preview_tracks_the_remote_tag_first() {

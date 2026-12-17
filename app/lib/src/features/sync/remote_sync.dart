@@ -40,8 +40,11 @@ abstract interface class RemoteSync {
   /// `git.push`. The read needs no handle, so no running call holds it back.
   Future<PushConfig> pushConfig();
 
-  /// `jj bookmark track` of the `NAME@REMOTE` [symbols] (`RepoHandle.bookmarkTrack`; the Push sheet's Track fix-it,
-  /// Story 11.22).
+  /// The newest [limit] operations, the head first (`RepoHandle.opLog`, which snapshots first).
+  Future<List<Operation>> operations({required int limit});
+
+  /// `jj bookmark track` of the `NAME@REMOTE` [symbols] (`RepoHandle.bookmarkTrack`): what the Push sheet's push runs
+  /// first, and its "Bring it in".
   Future<void> track(List<String> symbols);
 
   /// `jj tag track` of the `NAME@REMOTE` [symbols] (`RepoHandle.tagTrack`).
@@ -245,6 +248,19 @@ String fetchCommand(List<String>? remotes) => jjCommand(<String>[
   ],
 ]);
 
+/// How many `jj undo` take back [pushes], operation ids of one click in order, from the head of [log]; null when one of
+/// them would take back anything but those pushes and the signing jj ran before one.
+int? undoSteps(List<Operation> log, List<String> pushes) {
+  final int first = log.indexWhere((operation) => operation.id == pushes.first);
+  final Iterable<Operation> taken = log.take(first + 1);
+  final bool own = taken.every(
+    (operation) =>
+        pushes.contains(operation.id) ||
+        operation.description == 'sign commits before push', // l10n-ignore: jj's operation
+  );
+  return first >= 0 && own ? first + 1 : null;
+}
+
 /// Reads the config value [name]; null when it is not set.
 typedef ConfigValueRead = Future<String?> Function(String name);
 
@@ -301,6 +317,9 @@ class RepoRemoteSync implements RemoteSync {
     trackBookmarks: request.trackBookmarks,
     trackTags: request.trackTags,
   );
+
+  @override
+  Future<List<Operation>> operations({required int limit}) async => await _handle.opLog(limit: limit);
 
   @override
   Future<void> track(List<String> symbols) async => await _handle.bookmarkTrack(symbols);

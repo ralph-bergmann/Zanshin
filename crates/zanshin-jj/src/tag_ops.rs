@@ -260,7 +260,11 @@ fn warn_unmatched_names(sink: &mut Warnings, expression: &StringExpression, unma
 /// The CLI's `resolve_trackable_remote_tags` (`tag/mod.rs:75-104` @ v0.47.0): a symbol is trackable
 /// when its remote tag is present, or its local tag is present and its remote has a view; sorted
 /// and deduplicated. The others warn `jj.remote_tags_unmatched`.
-fn resolve_trackable(sink: &mut Warnings, view: &View, symbols: &[RemoteRefSymbolBuf]) -> Vec<MatchedRemote> {
+pub(crate) fn resolve_trackable(
+    sink: &mut Warnings,
+    view: &View,
+    symbols: &[RemoteRefSymbolBuf],
+) -> Vec<MatchedRemote> {
     let mut trackable = Vec::new();
     let mut unmatched = Vec::new();
     for symbol in symbols {

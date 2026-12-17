@@ -11,6 +11,7 @@ import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_model.dart';
+import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
@@ -20,11 +21,14 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/push_repo.dart';
 import '../../helpers/shell_host.dart';
 
 /// The leave sheet's host over a sync model with a fake port and a fetch held at [FakeRemoteSync.fetchGate].
 class _Rig {
-  final sync = FakeRemoteSync();
+  _Rig({FakeRemoteSync? sync}) : sync = sync ?? FakeRemoteSync();
+
+  final FakeRemoteSync sync;
   final windows = AppWindows(exitProcess: () async {});
   final graph = GraphViewModel();
   final toasts = ShellToasts();
@@ -319,6 +323,35 @@ void main() {
     expect(rig.answer, isTrue);
   });
 
+  _sheetTest(
+    "the Push window's push goes to one of its two chosen remotes: the sheet names that one",
+    sync: PushRepo(<RepoRef>[
+      RepoRef('beta', on: const <String, OnRemote>{'origin': OnRemote.older}),
+      RepoRef('main', on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older}),
+    ]),
+    (tester, rig) async {
+      useShellWindow(tester);
+      await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+      await tester.pump();
+      rig.model.openPush();
+      await tester.pump(const Duration(milliseconds: 400));
+      final PushSheetModel window = rig.model.pushSheet!;
+      await tester.pump();
+      window.toggle((kind: PushRefKind.bookmark, name: 'main'));
+      await tester.pump();
+      expect(window.command, 'jj git push --remote origin --bookmark beta');
+      rig.sync.pushGate = Completer<void>();
+      unawaited(window.push());
+      await tester.pump();
+      unawaited(rig.windows.mayClose().then((leave) => rig.answer = leave));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Pushing to origin. A stopped push may already have reached it.'), findsOneWidget);
+      rig.sync.pushGate!.complete();
+      await tester.pump(const Duration(milliseconds: 400));
+    },
+  );
+
   _sheetTest("the Projects window's host shows nothing of a sheet on the project window, and its own sheet", (
     tester,
     rig,
@@ -604,9 +637,11 @@ Future<void> _voiceOver(WidgetTester tester, String label) async {
   await tester.pump();
 }
 
-void _sheetTest(String description, _SheetBody body) => testWidgets(description, (tester) async {
+void _sheetTest(String description, _SheetBody body, {FakeRemoteSync? sync}) => testWidgets(description, (
+  tester,
+) async {
   final SemanticsHandle semantics = tester.ensureSemantics();
-  final rig = _Rig();
+  final rig = _Rig(sync: sync);
   try {
     await body(tester, rig);
   } finally {

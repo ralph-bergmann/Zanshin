@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1800x3900" name="Push dialog — Paper" subtitle="The same states on paper" -->
+<!-- @dsCard group="Components" viewport="1800x3920" name="Push dialog — Paper" subtitle="The same states on paper" -->
 <!doctype html>
 <html lang="en" data-theme="paper">
 <head>
@@ -41,6 +41,7 @@
     two: { name: "wip/sync-engine", from: null, to: C.two, kind: "new", refused: ["empty-description", "conflicts"], refusedAt: "kqwtlmzr" },
     author: { name: "import/legacy", from: null, to: C.author, kind: "new", refused: "no-author" },
     conflicted: { name: "main", tracked: true, from: C.main0, to: C.back, kind: "forward", inDefault: true, refused: "conflicted" },
+    split: { name: "fix/login", remotes: { origin: { from: null, to: C.back, kind: "forward", refused: "conflicted" } } },
   };
   // sync #35: origin has a bookmark of the same name you don't track — by ancestry of yours to origin's
   const T = {
@@ -53,6 +54,8 @@
     swipe: { name: "feature/ZAN-412_swipe", remotes: { origin: { tracked: true, from: C.swipe0, to: C.swipe, kind: "forward", inDefault: true }, upstream: { from: null, to: C.swipe, kind: "new" } } },
     docs: { name: "docs/api-reference", remotes: { origin: { tracked: true, from: C.docs0, to: C.docs, kind: "forward", inDefault: true }, upstream: { tracked: true, from: C.docs, to: C.docs, kind: "none" } } },
     nightly: { name: "nightly", type: "tag", remotes: { origin: { tracked: true, from: C.docs0, to: C.swipe, kind: "forward", inDefault: true }, upstream: { tracked: true, from: null, to: C.swipe, kind: "new", inDefault: true } } },
+    // moved on both, but upstream's is outside revsets.git-push
+    back: { name: "release/1.5", remotes: { origin: { tracked: true, from: C.back0, to: C.back, kind: "forward", inDefault: true }, upstream: { tracked: true, from: C.back0, to: C.back, kind: "forward" } } },
     tag: { name: "v1.5.0", type: "tag", remotes: { origin: { tracked: true, from: null, to: C.swipe, kind: "new", inDefault: true }, upstream: { tracked: true, from: null, to: C.swipe, kind: "new", inDefault: true } } },
   };
   const change = { id: "ovknlmro", generated: "push-ovknlmro" };
@@ -71,6 +74,8 @@
     const [a2, setA2] = React.useState({});
     const [a5, setA5] = React.useState({});
     const [s7, setS7] = React.useState(["feature/ZAN-412_swipe", "review/ZAN-412-v2", "main"]);
+    const [s9, setS9] = React.useState(["main", "feature/ZAN-412_swipe", "tag:v1.5.0"]);
+    const [m9, setM9] = React.useState([]);
     const [a10, setA10] = React.useState({ emptyDescription: true });
     const [s10, setS10] = React.useState(["feature/ZAN-412_swipe", "wip/offline"]);
     const [c10, setC10] = React.useState({ ...change, on: true, refused: "empty-description" });
@@ -90,17 +95,20 @@
           {P({ bookmarks: [B.docs, B.swipe, B.spike, B.back, B.review, B.tag], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], bulk: "tracked", remote: ["upstream"] })}</div>
         <div className="cell"><span className="cap"><b>Tracking, no Track step</b> (sync #35) · <b>review/…</b> is new: ticked, --bookmark tracks it · <b>main</b>: origin has a main you don’t track, yours is ahead — ticked, the push tracks it first (two lines) · <b>docs</b>: origin’s is ahead, nothing to push · <b>fix</b>: both moved — each asks</span>
           {P({ bookmarks: [T.docs, B.swipe, T.fix, T.main, B.review], selected: s7, onSelect: setS7 })}</div>
-        <div className="cell"><span className="cap"><b>Two remotes</b> · git.push = ["origin", "upstream"] — both preselected, no flag · one line per remote, a move that does not fit breaks before its “to” · not sent where the default doesn’t send it</span>
-          {P({ bookmarks: [M.docs, M.swipe, M.main, M.tag], defaultRemotes: ["origin", "upstream"] })}</div>
-        <div className="cell"><span className="cap"><b>Two remotes, by hand</b> · each ticked ref goes to both — feature/ZAN-412_swipe is new on upstream, and --bookmark tracks it there</span>
-          {P({ bookmarks: [M.docs, M.swipe, M.main, M.tag], defaultRemotes: ["origin", "upstream"], selected: ["main", "feature/ZAN-412_swipe", "tag:v1.5.0"] })}</div>
-        <div className="cell"><span className="cap"><b>Refused</b> · two reasons, each with its Allow · no author · conflicted — no switch, jj’s hint instead</span>
-          {P({ bookmarks: [B.swipe, R.author, R.conflicted, R.two], allow: a5, onAllow: setA5 })}</div>
+        <div className="cell"><span className="cap"><b>Two remotes</b> · git.push = ["origin", "upstream"] — both preselected, no flag · one line per remote, a move that does not fit breaks before its “to” · feature/ZAN-412_swipe is new on upstream: a small checkbox there, off · not sent where the default leaves out a remote that has the ref</span>
+          {P({ bookmarks: [M.docs, M.swipe, M.back, M.tag], defaultRemotes: ["origin", "upstream"] })}</div>
+        <div className="cell"><span className="cap"><b>Two remotes, by hand</b> · docs/… unticked, the other rows stay as they were — feature/ZAN-412_swipe is new on upstream, where jj doesn’t create it by itself: its small checkbox does. Off, the push to origin alone is a command of its own; on, it is tracked there first</span>
+          {P({ bookmarks: [M.docs, M.swipe, M.main, M.tag], defaultRemotes: ["origin", "upstream"], selected: s9, onSelect: setS9, created: m9, onCreated: setM9 })}</div>
+        <div className="cell"><span className="cap"><b>Refused</b> · two reasons, each with its Allow · no author · conflicted — no switch, jj’s hint instead · fix/login is conflicted on origin and not tracked: one sentence and Fetch, no jj words</span>
+          {P({ bookmarks: [B.swipe, R.split, R.author, R.conflicted, R.two], allow: a5, onAllow: setA5 })}</div>
         <div className="cell"><span className="cap"><b>Allowed</b> · the Allow chips stay and show on — the flag joins the command · a second tap takes it back: the refusal returns and the checkboxes it freed turn off</span>
           {P({ bookmarks: [B.swipe, B.wip], selected: s10, onSelect: setS10, change: c10, onChange: setC10, allow: a10, onAllow: setA10 })}</div>
         <div className="cell"><span className="cap"><b>Done — some pushed, some not</b> · the lease failed for one, the remote rejected one; the push is recorded</span>
           {P({ bookmarks: [B.docs, B.swipe, B.back, B.tag], selected: ["feature/ZAN-412_swipe", "docs/api-reference", "release/1.5", "tag:v1.5.0"], state: "done", onFetch: noop, onDone: noop,
             results: [{ ref: "feature/ZAN-412_swipe", remote: "origin", status: "pushed" }, { ref: "tag:v1.5.0", remote: "origin", status: "pushed" }, { ref: "docs/api-reference", remote: "origin", status: "lease" }, { ref: "release/1.5", remote: "origin", status: "rejected", message: "protected branch — force-push is not allowed" }] })}</div>
+        <div className="cell"><span className="cap"><b>Done — the second of two pushes failed</b> · the first one stays and is recorded · Push again sends only what was not pushed</span>
+          {P({ bookmarks: [M.docs, M.swipe, M.main], defaultRemotes: ["origin", "upstream"], selected: ["feature/ZAN-412_swipe", "main"], created: [], state: "done", ran: { pushes: 2, recorded: 1 }, onFetch: noop, onAgain: noop, onDone: noop,
+            results: [{ ref: "main", remote: "origin", status: "pushed" }, { ref: "main", remote: "upstream", status: "pushed" }, { ref: "feature/ZAN-412_swipe", remote: "origin", status: "lease" }] })}</div>
         <div className="cell"><span className="cap"><b>Nothing to push</b> · nothing ticked: “Tick a bookmark, or push @ as a new one.” — never jj’s “Nothing changed.”</span>
           {P({ bookmarks: [B.review], selected: [], change: { ...change, on: false } })}</div>
         <div className="cell"><span className="cap"><b>Pushing</b> · progress in the footer, Push busy · <b>Error</b> · credentials refused (network: the same note)</span>

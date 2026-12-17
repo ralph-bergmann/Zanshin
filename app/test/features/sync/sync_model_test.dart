@@ -20,6 +20,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/push_repo.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/toast_lines.dart';
@@ -30,11 +31,13 @@ class _Rig {
     RemotePollSetting setting = RemotePollSetting.fiveMinutes,
     ValueSetter<FakeRemoteSync>? configure,
     ProjectRefresh? refresh,
-  }) : setting = ValueNotifier(setting) {
-    configure?.call(sync);
+    FakeRemoteSync? sync,
+  }) : setting = ValueNotifier(setting),
+       sync = sync ?? FakeRemoteSync() {
+    configure?.call(this.sync);
     _rigs.add(this);
     model = SyncModel(
-      sync: sync,
+      sync: this.sync,
       graph: graph,
       toasts: toasts,
       pollSetting: () => this.setting.value,
@@ -52,7 +55,7 @@ class _Rig {
     );
   }
 
-  final sync = FakeRemoteSync();
+  final FakeRemoteSync sync;
   final graph = _Graph();
   final toasts = ShellToasts();
   final ValueNotifier<RemotePollSetting> setting;
@@ -87,11 +90,15 @@ class _Rig {
 /// A graph view model whose `undoOperation` is recorded and answers [undoAnswer].
 class _Graph extends GraphViewModel {
   final undos = <(String, GraphLoggedOperation)>[];
+
+  /// How many operations each of [undos] takes back.
+  final undoSteps = <int>[];
   GraphActionResult undoAnswer = const GraphActionRefused(ZanshinFfiException('jj.demo'));
 
   @override
-  Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of) async {
+  Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of, {int steps = 1}) async {
     undos.add((head, of));
+    undoSteps.add(steps);
     return undoAnswer;
   }
 }
@@ -1611,6 +1618,273 @@ void main() {
     });
   });
 
+  group('two pushes of one click', () {
+    /// A rig whose Push window sends `main` to both remotes, then `beta`, which upstream does not have, to origin alone.
+    Future<(_Rig, PushRepo, PushSheetModel)> twoPushes(WidgetTester tester) async {
+      final repo = PushRepo(<RepoRef>[
+        RepoRef('main', on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older}),
+        RepoRef('beta', on: const <String, OnRemote>{'origin': OnRemote.older}),
+        RepoRef('docs', on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older}),
+      ]);
+      final rig = _Rig(setting: RemotePollSetting.off, sync: repo);
+      await tester.pump();
+      rig.model.openPush();
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      final PushSheetModel sheet = rig.model.pushSheet!..toggle((kind: PushRefKind.bookmark, name: 'docs'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(sheet.requests, hasLength(2));
+      return (rig, repo, sheet);
+    }
+
+    Future<void> undo(WidgetTester tester, _Rig rig) async {
+      await _toastText(tester, rig.toasts);
+      await tester.tap(find.bySemanticsIdentifier('sync-toast-undo'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    _rigTest('the toast names each bookmark with the remotes it went to; Undo takes back both pushes', (tester) async {
+      final (_Rig rig, _, PushSheetModel sheet) = await twoPushes(tester);
+      await sheet.push();
+      expect(await _toastText(tester, rig.toasts), 'Pushed main to origin, upstream; beta to origin');
+      await undo(tester, rig);
+      expect(rig.graph.undos.single.$1, 'push2');
+      expect(rig.graph.undoSteps, <int>[2]);
+    });
+
+    _rigTest('refs of one push that went to different remotes are named with theirs', (tester) async {
+      final (_Rig rig, _, PushSheetModel sheet) = await twoPushes(tester);
+      sheet.setMode(PushMode.bare);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      await sheet.push();
+      expect(await _toastText(tester, rig.toasts), 'Pushed main and docs to origin, upstream; beta to origin');
+    });
+
+    _rigTest('the signing jj runs before a push is taken back with it', (tester) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      repo.answerPush = (_, result) {
+        repo.operationRows.insert(
+          0,
+          pushOperation('sign${repo.operationRows.length}', description: 'sign commits before push'),
+        );
+        return result;
+      };
+      await sheet.push();
+      await undo(tester, rig);
+      expect(rig.graph.undos.single.$1, 'push2');
+      expect(rig.graph.undoSteps, <int>[3], reason: "the first push's signing stays, as after one push");
+    });
+
+    for (final (String name, int at, String description) in <(String, int, String)>[
+      ('another operation between the pushes', 1, 'snapshot working copy'),
+      ('another operation after them', 0, 'snapshot working copy'),
+      ('the signing of another push after them', 0, 'sign commits before push'),
+    ]) {
+      _rigTest('$name: nothing is undone, and the toast says so', (tester) async {
+        final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+        await sheet.push();
+        repo.operationRows.insert(at, pushOperation('other', description: description));
+        await undo(tester, rig);
+        expect(rig.graph.undos, isEmpty);
+        expect(rig.toasts.current?.tone, ZsToastTone.warn);
+        expect(await _toastText(tester, rig.toasts), 'Nothing undone — another operation came after it');
+      });
+    }
+
+    _rigTest('jj refuses the read of the op log: its reason shows, and nothing is undone', (tester) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      await sheet.push();
+      repo.operationsError = const ZanshinFfiException.withReport(
+        'jj.backend_error',
+        'No such operation',
+        precondition: null,
+        warnings: <ZanshinWarning>[],
+        hints: <String>['Try again'],
+      );
+      await undo(tester, rig);
+      expect(rig.graph.undos, isEmpty);
+      expect(rig.toasts.current?.tone, ZsToastTone.error);
+      expect(await _toastText(tester, rig.toasts), 'No such operation\nTry again');
+    });
+
+    _rigTest('the second push fails: the toast names the first one alone, whose Undo takes back one operation', (
+      tester,
+    ) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      repo.answerPush = (request, result) => request.bookmarks.contains('beta')
+          ? pushResult(
+              <String, List<PushRef>>{
+                'origin': <PushRef>[pushRef('beta', status: PushRefStatus.remoteRejected)],
+              },
+              failure: const PushFailure(kind: PushFailureKind.someRefsFailed, message: 'rejected'),
+              opId: 'push1',
+            )
+          : result;
+      await sheet.push();
+      expect(sheet.phase, PushSheetPhase.done);
+      expect(rig.toasts.current, isNull, reason: 'the window shows it');
+      sheet.done();
+      expect(await _toastText(tester, rig.toasts), 'Pushed main to origin, upstream');
+      await undo(tester, rig);
+      expect(rig.graph.undos.single.$1, 'push1');
+      expect(rig.graph.undoSteps, <int>[1]);
+    });
+
+    _rigTest('the second one signs and then fails: Undo takes back its signing and the first push', (tester) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      repo.answerPush = (request, result) {
+        if (!request.bookmarks.contains('beta')) {
+          return result;
+        }
+        repo.operationRows.insert(0, pushOperation('sign', description: 'sign commits before push'));
+        return pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('beta')],
+          },
+          failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
+          opId: 'sign',
+        );
+      };
+      await sheet.push();
+      sheet.done();
+      expect(await _toastText(tester, rig.toasts), 'Pushed main to origin, upstream');
+      await undo(tester, rig);
+      expect((rig.graph.undos.single.$1, rig.graph.undoSteps.single), ('sign', 2));
+    });
+
+    _rigTest('jj refuses the first one before the network: Done closes the window without a toast', (tester) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      repo.answerPush = (_, _) => throw const ZanshinFfiException('jj.git_push_failed', 'remote hung up');
+      await sheet.push();
+      expect(sheet.phase, PushSheetPhase.done);
+      sheet.done();
+      expect((sheet.closing, rig.toasts.messages.length), (true, 0));
+    });
+
+    _rigTest('the project is left while the first one runs, which still goes through: the messages have it, and the '
+        'second one does not run', (tester) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      repo
+        ..cancelTooLate = true
+        ..pushGate = Completer<void>();
+      final ValueGetter<bool> ended = _ended(sheet.push());
+      await tester.pump();
+      rig.leave();
+      repo.pushGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(ended(), isTrue);
+      expect(repo.pushes, hasLength(1));
+      expect(await _messages(tester, rig), <String>['Pushed main to origin, upstream']);
+    });
+
+    _rigTest('a push that goes to one of two chosen remotes: its entry in the leave sheet names that one, as its Retry '
+        'does', (tester) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      sheet.toggle((kind: PushRefKind.bookmark, name: 'main'));
+      await tester.pump();
+      repo
+        ..pushGate = Completer<void>()
+        ..answerPush = (_, _) => throw const ZanshinFfiException('jj.network_error', 'Could not resolve host');
+      unawaited(sheet.push());
+      await tester.pump();
+      final SyncOperation push = rig.model.operations.single;
+      expect(push.remotes, <String>['origin']);
+      repo.pushGate!.complete();
+      await tester.pump();
+      expect(push.ended, isTrue);
+      expect(rig.model.retryOperation(push)?.remotes, <String>['origin']);
+      await tester.pump();
+    });
+
+    _rigTest('in the leave sheet they are one push from the first until the last ends, with one progress', (
+      tester,
+    ) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      repo.pushGate = Completer<void>();
+      final ValueGetter<bool> pushed = _ended(sheet.push());
+      await tester.pump();
+      final SyncOperation push = rig.model.operations.single;
+      repo.emitProgress(const ProgressEvent(1, 'push', 1, ''));
+      await tester.pump();
+      expect(push.progress, 0.5, reason: 'the first of two');
+
+      final Completer<void> first = repo.pushGate!;
+      repo.pushGate = Completer<void>();
+      first.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(repo.pushes, hasLength(2));
+      expect((rig.model.operations.single, push.ended), (push, false), reason: 'the second one runs');
+
+      repo.pushGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(pushed(), isTrue);
+      expect((push.ended, push.failure), (true, null));
+      expect(rig.model.operations, isEmpty);
+    });
+
+    _rigTest('a stop during the second push is no failure; the toast says what the second one may have sent', (
+      tester,
+    ) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      repo.answerPush = (_, result) {
+        repo.pushGate = Completer<void>();
+        return result;
+      };
+      unawaited(sheet.push());
+      await tester.pump();
+      await tester.pump();
+      expect(repo.pushes, hasLength(2));
+      final SyncOperation push = rig.model.operations.single;
+      rig.model.stopOperation(push);
+      await tester.pump();
+      await tester.pump();
+      expect((push.ended, push.failure), (true, null));
+      expect(
+        await _toastText(tester, rig.toasts),
+        'Push stopped. origin may already have taken more refs; jj recorded none of those. A Fetch shows what origin '
+        'has.',
+      );
+    });
+
+    _rigTest('a second push that fails ends the entry as recorded; Retry sends only its bookmark', (tester) async {
+      final (_Rig rig, PushRepo repo, PushSheetModel sheet) = await twoPushes(tester);
+      var fail = true;
+      repo
+        ..answerPush = ((request, result) => fail && request.bookmarks.contains('beta')
+            ? throw const ZanshinFfiException('jj.network_error', 'Could not resolve host')
+            : result)
+        ..pushGate = Completer<void>();
+      unawaited(sheet.push());
+      await tester.pump();
+      final SyncOperation push = rig.model.operations.single;
+      repo.pushGate!.complete();
+      repo.pushGate = null;
+      await tester.pump();
+      await tester.pump();
+      expect((push.ended, push.failure), (true, (reason: 'Could not resolve host', recorded: true)));
+
+      fail = false;
+      repo.log.clear();
+      final SyncOperation again = rig.model.retryOperation(push)!;
+      for (var i = 0; i < 10; i++) {
+        await tester.pump();
+      }
+      expect((again.ended, again.failure), (true, null));
+      expect(repo.pushes.single, contains('beta'));
+      expect(repo.pushes.single, isNot(contains('main')));
+      expect(repo.onRemotes, <String>{'origin main', 'upstream main', 'origin beta'});
+    });
+  });
+
   group('dispose (the project closed or switched)', () {
     _rigTest('cancels a running fetch; it ends without a toast', (tester) async {
       final rig = _Rig(setting: RemotePollSetting.off);
@@ -1700,16 +1974,7 @@ void main() {
         rig.sync.pushGate!.complete();
         await tester.pump();
         expect(ended(), isTrue);
-        await tester.pumpWidget(shellHost(const SizedBox(key: ValueKey<String>('host'))));
-        final BuildContext context = tester.element(find.byKey(const ValueKey<String>('host')));
-        expect(
-          <String>[
-            for (final ShellMessage message in rig.toasts.messages)
-              message.entry.build(context, () {}).message.toPlainText(),
-          ],
-          said,
-          reason: '${failure.kind.name}, recorded: $recorded',
-        );
+        expect(await _messages(tester, rig), said, reason: '${failure.kind.name}, recorded: $recorded');
       }
     });
 
@@ -2199,6 +2464,15 @@ Future<String> _toastText(WidgetTester tester, ShellToasts toasts) async {
       .widget<RichText>(find.descendant(of: find.byType(ZsToast), matching: find.byType(RichText)).first)
       .text
       .toPlainText();
+}
+
+/// The texts of [rig]'s kept messages, also once the project was left.
+Future<List<String>> _messages(WidgetTester tester, _Rig rig) async {
+  await tester.pumpWidget(shellHost(const SizedBox(key: ValueKey<String>('host'))));
+  final BuildContext context = tester.element(find.byKey(const ValueKey<String>('host')));
+  return <String>[
+    for (final ShellMessage message in rig.toasts.messages) message.entry.build(context, () {}).message.toPlainText(),
+  ];
 }
 
 /// The conflicts of a checked-out commit, as `zanshin-jj` sends them: the paths padded to the longest one plus 3.

@@ -3064,6 +3064,12 @@ abstract class AppLocalizations {
   /// **'Nothing redone — another operation came after it'**
   String get toastNothingRedone;
 
+  /// Warning in the toast of an Undo or Redo of several steps (the pushes of one click) that ended early because another operation was written after one of its steps.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped after step {done} of {steps}: another operation came in between.'**
+  String toastStepsStopped(int done, int steps);
+
   /// Toast when jj workspace update-stale failed; reason is jj's message or error code.
   ///
   /// In en, this message translates to:
@@ -6148,11 +6154,17 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{Fetched from {remotes}} =1{Fetched from {remotes} · 1 bookmark changed} other{Fetched from {remotes} · {count} bookmarks changed}}'**
   String toastFetched(int count, String remotes);
 
-  /// Toast after a push; names are the pushed bookmarks and tags, remotes where they went.
+  /// Toast after a push; names are the pushed bookmarks and tags, remotes where they went. toastPushedMore follows it for those that went to other remotes.
   ///
   /// In en, this message translates to:
   /// **'Pushed {names} to {remotes}'**
   String toastPushed(String names, String remotes);
+
+  /// Continues toastPushed (Pushed main to origin, upstream; beta to origin) with the bookmarks and tags that went to other remotes; more than one can follow.
+  ///
+  /// In en, this message translates to:
+  /// **'; {names} to {remotes}'**
+  String toastPushedMore(String names, String remotes);
 
   /// Toast after a push: sums up at least three refs it skipped because remote has none of that name yet; kind is tag or bookmark. Follows jj's words for one of them.
   ///
@@ -6265,7 +6277,7 @@ abstract class AppLocalizations {
   /// Tooltip of the Tracked choice (--tracked); kinds is 'tag' while the sheet lists tags.
   ///
   /// In en, this message translates to:
-  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send — on any branch, not only up to @.'**
+  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send, except the ones you deleted here — on any branch, not only up to @.'**
   String pushSheetTrackedTooltip(String kinds);
 
   /// Bulk choice: --all.
@@ -6277,7 +6289,7 @@ abstract class AppLocalizations {
   /// Tooltip of the All choice (--all); kinds is 'tag' while the sheet lists tags.
   ///
   /// In en, this message translates to:
-  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} that has something to send, new ones too — jj tracks them.'**
+  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} that has something to send, except the ones you deleted here — new ones too, jj tracks them.'**
   String pushSheetAllTooltip(String kinds);
 
   /// Bulk choice: --deleted.
@@ -6538,6 +6550,18 @@ abstract class AppLocalizations {
   /// **'Push stopped. Nothing was sent.'**
   String get pushStoppedNothing;
 
+  /// pushStopped when the Push window runs several jj git push in a row and an earlier one went through before the stopped one.
+  ///
+  /// In en, this message translates to:
+  /// **'Push stopped. {remotes} may already have taken more refs; jj recorded none of those. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.'**
+  String pushStoppedLater(String remotes, int count);
+
+  /// pushStoppedNothing when an earlier jj git push of the same click went through.
+  ///
+  /// In en, this message translates to:
+  /// **'Push stopped. Nothing more was sent.'**
+  String get pushStoppedLaterNothing;
+
   /// Why the Push window's push sent nothing: another program changed the remotes jj pushes to by default. Two lines in the leave sheet once a push it waited for failed; shown inside toastPushFailed too.
   ///
   /// In en, this message translates to:
@@ -6634,11 +6658,29 @@ abstract class AppLocalizations {
   /// **'Push'**
   String get pushSheetPush;
 
-  /// A Push row's note when the row would be tracked on one chosen remote (symbol is it there) and is new on another, so it cannot be ticked.
+  /// Pushes what was not pushed, after one of several jj git push of the Push window failed or was stopped.
   ///
   /// In en, this message translates to:
-  /// **'{name} is new on {fresh}: once it tracks {symbol}, jj won\'t create it on {fresh}. Push to one remote at a time.'**
-  String pushSheetSplitNote(String name, String fresh, String symbol);
+  /// **'Push again'**
+  String get pushSheetAgain;
+
+  /// Beside the small checkbox of a Push row's line while it is off: the push does not create the bookmark or tag on that line's remote.
+  ///
+  /// In en, this message translates to:
+  /// **'will not be pushed'**
+  String get pushSheetNotCreated;
+
+  /// Beside the small checkbox of a Push row's line while it is on; kind is tag or bookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'will create a new {kind, select, tag{tag} other{bookmark}}'**
+  String pushSheetCreated(String kind);
+
+  /// VoiceOver name of the small checkbox of a Push row's line; text is pushSheetNotCreated or pushSheetCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} on {remote}, {text}'**
+  String pushSheetCreateLabel(String name, String remote, String text);
 
   /// Why the Push window's Push button is off while a fetch runs.
   ///
@@ -6675,6 +6717,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing was recorded.'**
   String get pushSheetNotRecorded;
+
+  /// After several jj git push in a row of which jj recorded only the first ones.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Only the first push is recorded.} other{Only the first {count} pushes are recorded.}}'**
+  String pushSheetOnlyFirstRecorded(int count);
+
+  /// A push error at the first remote of a jj git push, after an earlier one of the same click went through.
+  ///
+  /// In en, this message translates to:
+  /// **'The push stopped at {remote}.'**
+  String pushSheetStoppedAtLater(String remote);
 
   /// A push error at one remote after earlier remotes were pushed.
   ///
@@ -6718,35 +6772,11 @@ abstract class AppLocalizations {
   /// **'Your {name} points at more than one commit — like a branch that moved two ways. Point it at one commit first.'**
   String pushHelpLocalConflicted(String name);
 
-  /// Story 11.22: plain explanation under jj's refusal of a conflicted remote bookmark or tag.
+  /// Plain explanation of a conflicted remote bookmark or tag in the Push sheet: under jj's refusal when it is tracked, alone when it is not, as jj's hint to track it would make the local one conflicted too.
   ///
   /// In en, this message translates to:
   /// **'{remote}\'s {name} moved two ways since your last fetch. Fetching brings it up to date.'**
   String pushHelpRemoteConflicted(String name, String remote);
-
-  /// Story 11.22: plain explanation under jj's refusal 'Non-tracking remote bookmark … exists'.
-  ///
-  /// In en, this message translates to:
-  /// **'In Git, {name} would follow {remote}/{name}. jj links them only once you track {symbol} — then pushes and fetches keep them together.'**
-  String pushHelpRemoteUntracked(String name, String remote, String symbol);
-
-  /// Story 11.22: plain explanation under jj's refusal 'Non-tracking remote tag … exists'.
-  ///
-  /// In en, this message translates to:
-  /// **'{remote} has a tag {name} that jj doesn\'t track, so jj won\'t overwrite it.'**
-  String pushHelpRemoteUntrackedTag(String name, String remote);
-
-  /// Story 11.22: plain explanation under jj's refusal 'Refusing to create new remote bookmark …'.
-  ///
-  /// In en, this message translates to:
-  /// **'Like a Git branch without an upstream: jj git push only moves bookmarks that track the remote. Tracking {symbol} sets that up, as git push -u does.'**
-  String pushHelpNewRemote(String symbol);
-
-  /// Story 11.22: plain explanation under jj's refusal 'Refusing to create new remote tag …'.
-  ///
-  /// In en, this message translates to:
-  /// **'jj git push only moves tags that track {remote}; naming the tag creates it there.'**
-  String pushHelpNewRemoteTag(String remote);
 
   /// Story 11.22: plain explanation under jj's 'has no description' commit check.
   ///
@@ -6783,12 +6813,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your git.private-commits setting keeps this commit off remotes.'**
   String get pushHelpPrivate;
-
-  /// Story 11.22: fix-it chip that runs jj bookmark track on the remote bookmark.
-  ///
-  /// In en, this message translates to:
-  /// **'Track {symbol}'**
-  String pushFixTrack(String symbol);
 
   /// Story 11.22: fix-it chip that runs jj git fetch.
   ///
@@ -6988,11 +7012,17 @@ abstract class AppLocalizations {
   /// **'Deletes the tag; its commit stays.'**
   String get tipDeleteTag;
 
-  /// Tooltip of the Push sheet's Track fix-it, above jj bookmark track; symbol is the remote bookmark.
+  /// Tooltip of the small checkbox of a Push row's line, and of its text, while it is off.
   ///
   /// In en, this message translates to:
-  /// **'Keeps your bookmark in step with {symbol}, so the push can move it (Git: upstream tracking).'**
-  String tipPushFixTrack(String symbol);
+  /// **'{name} isn\'t on {remote} yet, and jj doesn\'t create it there by itself. Tick the box to create it.'**
+  String tipPushNotCreated(String name, String remote);
+
+  /// Tooltip of the small checkbox of a Push row's line, and of its text, while it is on; above jj bookmark track while the push runs that first.
+  ///
+  /// In en, this message translates to:
+  /// **'Push creates {name} on {remote}. From then on jj git push keeps it up to date there too.'**
+  String tipPushCreated(String name, String remote);
 
   /// Tooltip of the Push sheet's Fetch fix-it, above jj git fetch.
   ///

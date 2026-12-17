@@ -1011,7 +1011,7 @@ void main() {
                 : pushResult(<String, List<PushRef>>{
                     for (final String remote in request.remotes ?? sync.pushRemoteNames)
                       remote: <PushRef>[
-                        pushRef('v1', kind: PushRefKind.tag),
+                        pushRef('v1', kind: PushRefKind.tag, actionKind: PushActionKind.add),
                         pushRef('main'),
                         // As jj: upstream has the commit already, so it is not named for it.
                         if (remote == 'origin')
@@ -1109,6 +1109,7 @@ void main() {
             pushRef(
               'v1',
               kind: PushRefKind.tag,
+              actionKind: remote == 'origin' ? PushActionKind.forward : PushActionKind.add,
               path: PushPath.skip,
               rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription]),
             ),
@@ -1530,7 +1531,11 @@ void main() {
             ..dryRunGates['jj git push --change @ --dry-run'] = change,
         );
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.byType(ZsSkeleton), findsNWidgets(6));
+        expect(
+          find.byType(ZsSkeleton),
+          findsNWidgets(7),
+          reason: "the tag's direction on origin, and its small checkbox",
+        );
 
         /// Where the names and the first row's "from" start.
         List<double> texts() => <double>[
@@ -1548,7 +1553,7 @@ void main() {
             'gone': false,
             'v1': false,
           });
-          expect(find.byType(ZsSkeleton), findsOneWidget, reason: "the tag's direction stays open");
+          expect(find.byType(ZsSkeleton), findsNWidgets(2), reason: "the tag's direction and small checkbox stay open");
           for (final (int index, String id) in early.indexed) {
             expect(
               tester.getSemantics(_id('$id-check')),
@@ -1600,7 +1605,11 @@ void main() {
         await tester.tap(_id('push-mode-all'));
         await tester.pump();
         expect(ticks(tester).values, everyElement(isNull));
-        expect(find.byType(ZsSkeleton), findsNWidgets(6));
+        expect(
+          find.byType(ZsSkeleton),
+          findsNWidgets(7),
+          reason: "the tag's direction on origin, and its small checkbox",
+        );
 
         await answer(tester, rig);
         expect(ticks(tester), <String, bool?>{'zeta': true, 'docs': true, 'clash': false, 'gone': false, 'v1': false});
@@ -2022,93 +2031,63 @@ void main() {
       message: 'Non-tracking remote bookmark main@origin exists',
       hint: 'Run `jj bookmark track main@origin` to import the remote bookmark.',
     );
-    const fresh = PushRefusal(
-      kind: PushRefusalKind.newRemote,
-      message: 'Refusing to create new remote bookmark fresh@origin',
-      hint: 'Run `jj bookmark track fresh@origin` and try again.',
-    );
     String text(WidgetTester tester, String id) =>
         tester.widget<Text>(find.descendant(of: _id(id), matching: find.byType(Text)).first).data!;
 
-    testWidgets('a non-tracking remote: jj\'s text, the explanation and Track; Track re-plans with the tracked ref', (
-      tester,
-    ) async {
-      final SemanticsHandle semantics = tester.ensureSemantics();
-      late FakeRemoteSync fake;
-      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = ralphUnclassified(fake = sync));
+    testWidgets('a bookmark jj quotes, conflicted on the remote that it does not track: its name shows without quotes, '
+        'and the Fetch chip stands under the sentence at its own width', (tester) async {
+      const refusal = PushRefusal(kind: PushRefusalKind.remoteUntracked, message: 'Refused', hint: 'Run `jj`.');
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            if (request.mode == PushMode.bare)
+              pushRef('fix/#123', actionKind: null, path: PushPath.skip, refusal: refusal, explicitRefusal: refusal),
+          ],
+        }),
+      );
+      const sentence = 'push-row-bookmark-fix/#123-refused';
       expect(
-        text(tester, 'push-row-bookmark-main-refused'),
-        'Non-tracking remote bookmark main@origin exists\n'
-        'Run `jj bookmark track main@origin` to import the remote bookmark.',
+        text(tester, sentence),
+        "origin's fix/#123 moved two ways since your last fetch. Fetching brings it up to date.",
       );
-      expect(text(tester, 'push-row-bookmark-main-refused-help'), startsWith('In Git, main would follow origin/main.'));
-      expect(find.text('Track main@origin'), findsOneWidget);
-      final ZsTooltip tip = tester.widget<ZsTooltip>(
-        find.ancestor(of: _id('push-fix-bookmark-main'), matching: find.byType(ZsTooltip)).first,
-      );
-      expect(tip.cmd, 'jj bookmark track main@origin');
-      expect(
-        tip.message,
-        'Keeps your bookmark in step with main@origin, so the push can move it (Git: upstream tracking).',
-      );
-      // The chip stands at the refusal's start edge at its own width, not stretched across the column.
-      final Rect refusalRect = tester.getRect(_id('push-row-bookmark-main-refused'));
-      final Rect chipRect = tester.getRect(_id('push-fix-bookmark-main'));
-      expect(chipRect.left, refusalRect.left);
-      expect(chipRect.width, lessThan(refusalRect.width));
-
-      await tester.tap(find.text('Track main@origin'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      expect(fake.log, contains('track main@origin'));
-      // Tracking merged the conflicted main@origin into main, which jj then refuses to push.
-      expect(text(tester, 'push-row-bookmark-main-refused'), startsWith('Bookmark main is conflicted'));
-      expect(find.text('Track main@origin'), findsNothing);
+      final Rect sentenceRect = tester.getRect(_id(sentence));
+      final Rect chipRect = tester.getRect(_id('push-fix-bookmark-fix/#123'));
+      expect(chipRect.left, sentenceRect.left);
+      expect(chipRect.width, lessThan(sentenceRect.width));
       rig.dispose();
-      semantics.dispose();
     });
 
-    for (final (PushRefusalKind kind, String help) in const <(PushRefusalKind, String)>[
-      (PushRefusalKind.remoteUntracked, 'jj links them only once you track fix/#123@origin — then'),
-      (PushRefusalKind.newRemote, 'Tracking fix/#123@origin sets that up'),
-    ]) {
-      testWidgets('${kind.name} of a bookmark jj quotes: its name shows without quotes, the command keeps them', (
+    testWidgets('a new bookmark jj quotes that tracks another remote: the footer names it with its quotes, and Push '
+        'tracks it first', (tester) async {
+      const refusal = PushRefusal(kind: PushRefusalKind.newRemote, message: 'Refused');
+      final _Rig rig = await open(
         tester,
-      ) async {
-        final SemanticsHandle semantics = tester.ensureSemantics();
-        const command = '''jj bookmark track '"fix/#123"@origin\'''';
-        final refusal = PushRefusal(kind: kind, message: 'Refused', hint: 'Run `$command`.');
-        late FakeRemoteSync fake;
-        final _Rig rig = await open(
-          tester,
-          configure: (sync) => (fake = sync).pushAnswer = (request) => pushResult(<String, List<PushRef>>{
-            'origin': <PushRef>[
-              if (request.mode == PushMode.bare)
-                pushRef(
-                  'fix/#123',
-                  actionKind: null,
-                  path: PushPath.skip,
-                  refusal: refusal,
-                  explicitRefusal: refusal,
-                ),
-            ],
-          }),
-        );
-        expect(text(tester, 'push-row-bookmark-fix/#123-refused-help'), contains(help));
-        final Finder track = find.text('Track fix/#123@origin');
-        final ZsTooltip tip = tester.widget<ZsTooltip>(
-          find.ancestor(of: track, matching: find.byType(ZsTooltip)).first,
-        );
-        expect(tip.message, startsWith('Keeps your bookmark in step with fix/#123@origin, so'));
-        expect(tip.cmd, command);
-        await tester.tap(track);
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
-        expect(fake.log, contains('track "fix/#123"@origin'));
-        rig.dispose();
-        semantics.dispose();
-      });
-    }
+        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[
+            if (request.mode == PushMode.bare)
+              pushRef(
+                'fix/#123',
+                actionKind: PushActionKind.add,
+                path: PushPath.skip,
+                refusal: refusal,
+                explicitRefusal: refusal,
+              ),
+          ],
+        }),
+      );
+      expect(_id('push-row-bookmark-fix/#123-refused'), findsNothing, reason: 'the tick creates it');
+      await tester.tap(_id('push-row-bookmark-fix/#123-check'));
+      await tester.pump();
+      expect(
+        _command(tester),
+        '''jj bookmark track '"fix/#123"@origin'\njj git push --bookmark '"fix/#123"\'''',
+      );
+      await tester.tap(_id('push-submit'));
+      await tester.pump();
+      expect(rig.sync.log, contains('track "fix/#123"@origin'));
+      rig.dispose();
+    });
 
     testWidgets('as jj git push: the refusal shows at once; the new bookmark has none and ticks with --bookmark', (
       tester,
@@ -2117,10 +2096,9 @@ void main() {
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = ralphUnclassified(sync));
       expect(rig.model.pushSheet!.mode, PushMode.bare);
       final String refused = text(tester, 'push-row-bookmark-main-refused');
-      expect(refused, startsWith('Non-tracking remote bookmark main@origin exists'));
+      expect(refused, startsWith("origin's main moved two ways since your last fetch."));
       expect(_id('push-row-bookmark-fresh-refused'), findsNothing, reason: 'a new bookmark is no refusal');
-      expect(_id('push-fix-bookmark-fresh'), findsNothing, reason: 'no Track for a new remote bookmark');
-      expect(find.textContaining('Like a Git branch without an upstream'), findsNothing);
+      expect(_id('push-fix-bookmark-fresh'), findsNothing, reason: 'no fix-it for a new remote bookmark');
 
       await tester.tap(_id('push-row-bookmark-fresh-check'));
       await tester.pump();
@@ -2241,14 +2219,14 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey<String>('push-command-text'))).data,
         endsWith('--change xsytzwlp/1'),
       );
-      expect(rig.model.pushSheet!.request.changes, <String>[commit]);
+      expect(rig.model.pushSheet!.requests.single.changes, <String>[commit]);
       rig.model.pushSheet!.setName('mine');
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(const ValueKey<String>('push-command-text'))).data,
         endsWith('--named mine=xsytzwlp/1'),
       );
-      expect(rig.model.pushSheet!.request.named, <String>['mine=$commit']);
+      expect(rig.model.pushSheet!.requests.single.named, <String>['mine=$commit']);
       rig.dispose();
       semantics.dispose();
     });
@@ -2740,7 +2718,7 @@ void main() {
         "origin's main moved two ways since your last fetch.",
       ),
       (
-        // No class: one of its targets is not a single commit.
+        // No class: its target on the remote is a conflict.
         'remote untracked',
         pushRef(
           'main',
@@ -2749,18 +2727,7 @@ void main() {
           refusal: untracked,
           explicitRefusal: untracked,
         ),
-        'In Git, main would follow origin/main.',
-      ),
-      (
-        'new remote, tracked on another remote',
-        pushRef(
-          'fresh',
-          actionKind: PushActionKind.add,
-          path: PushPath.skip,
-          refusal: fresh,
-          explicitRefusal: fresh,
-        ),
-        'Like a Git branch without an upstream',
+        "origin's main moved two ways since your last fetch. Fetching brings it up to date.",
       ),
       (
         'no description',
@@ -3102,11 +3069,13 @@ void main() {
         'jj git push',
       ));
       expect(tip(PushMode.tracked), (
-        'Every bookmark or tag you track that has something to send — on any branch, not only up to @.',
+        'Every bookmark or tag you track that has something to send, except the ones you deleted here — on any branch, '
+            'not only up to @.',
         'jj git push --tracked',
       ));
       expect(tip(PushMode.all), (
-        'Every bookmark or tag that has something to send, new ones too — jj tracks them.',
+        'Every bookmark or tag that has something to send, except the ones you deleted here — new ones too, jj tracks '
+            'them.',
         'jj git push --all',
       ));
       expect(tip(PushMode.deleted), (
@@ -3115,6 +3084,20 @@ void main() {
       ));
       rig.dispose();
       semantics.dispose();
+    });
+
+    testWidgets('without a tag in the window the tooltips of Tracked and All name bookmarks alone', (tester) async {
+      final _Rig rig = await open(tester);
+      expect(
+        tipOf(tester, _id('push-mode-tracked')).$1,
+        'Every bookmark you track that has something to send, except the ones you deleted here — on any branch, not only '
+        'up to @.',
+      );
+      expect(
+        tipOf(tester, _id('push-mode-all')).$1,
+        'Every bookmark that has something to send, except the ones you deleted here — new ones too, jj tracks them.',
+      );
+      rig.dispose();
     });
 
     testWidgets('with two remotes chosen, each bulk chip\'s command names them', (tester) async {
@@ -3128,36 +3111,44 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('a row tracked on one remote and new on the other says why it cannot be ticked, the name without '
-        'quotes', (tester) async {
+    testWidgets('a row that is equal on one remote, untracked, and new on the other: one tick sends it to both', (
+      tester,
+    ) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       final _Rig rig = await open(
         tester,
         configure: (sync) => sync
           ..names = <String>['origin', 'upstream']
-          ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
-            'origin': <PushRef>[untracked('fix/#123', PushUntracked.equal)],
+          ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[
+              if (request.mode == PushMode.bare) untracked('fix/#123', PushUntracked.equal),
+            ],
             'upstream': <PushRef>[
-              pushRef(
-                'fix/#123',
-                actionKind: PushActionKind.add,
-                path: PushPath.skip,
-                refusal: const PushRefusal(
-                  kind: PushRefusalKind.newRemote,
-                  message: 'Refusing to create new remote bookmark "fix/#123"@upstream',
+              if (request.mode == PushMode.bare)
+                pushRef(
+                  'fix/#123',
+                  actionKind: PushActionKind.add,
+                  path: PushPath.skip,
+                  refusal: const PushRefusal(
+                    kind: PushRefusalKind.newRemote,
+                    message: 'Refusing to create new remote bookmark "fix/#123"@upstream',
+                  ),
                 ),
-              ),
             ],
           }),
       );
       await tester.tap(_id('push-remote-upstream'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      const note =
-          "fix/#123 is new on upstream: once it tracks fix/#123@origin, jj won't create it on upstream. Push to one "
-          'remote at a time.';
-      expect(text(tester, 'push-row-bookmark-fix/#123-split'), note);
-      expect(checkbox(tester, 'bookmark-fix/#123').reason, note);
+      expect(_id('push-row-bookmark-fix/#123-upstream-check'), findsNothing, reason: 'origin has nothing to get');
+      await tester.tap(_id('push-row-bookmark-fix/#123-check'));
+      await tester.pump();
+      expect(checkbox(tester, 'bookmark-fix/#123').value, isTrue);
+      expect(
+        _command(tester),
+        '''jj bookmark track '"fix/#123"@origin'\njj bookmark track '"fix/#123"@upstream'\n'''
+        '''jj git push --remote origin --remote upstream --bookmark '"fix/#123"\'''',
+      );
       rig.dispose();
       semantics.dispose();
     });
@@ -3951,6 +3942,9 @@ void main() {
       const from = 'kkkkkkkk aaaaaaaaaaaa';
       const to = 'llllllll bbbbbbbbbbbb';
 
+      /// At the right of a second remote's line, where its small checkbox reads it.
+      const created = 'will create a new bookmark';
+
       /// The texts of the row [id] after its name, which VoiceOver reads too, and the colour of each that names a commit.
       List<(String, Color?)> linesOf(WidgetTester tester, String id) {
         final lines = <(String, Color?)>[
@@ -3960,7 +3954,8 @@ void main() {
             (_spaced(text.toPlainText()), text.toPlainText().contains(RegExp('[ab]{12}')) ? text.style?.color : null),
         ];
         expect(_spaced(tester.getSemantics(_id(id)).label).split('\n'), <String>[
-          for (final (String text, _) in lines) text,
+          for (final (String text, _) in lines)
+            if (text != created) text,
         ]);
         return lines.sublist(1);
       }
@@ -4030,6 +4025,7 @@ void main() {
               ('move ${kind.name} from $from to $to', color),
               ('upstream', null),
               ('new, at $to', colors.add),
+              (created, null),
             ]);
           }
           rig.dispose();
@@ -4459,10 +4455,11 @@ void main() {
     testWidgets('the longest move, sideways between two divergent changes, breaks nowhere but before "to", at every '
         'width, and stays in one row as soon as it fits', (tester) async {
       const longest = <String>['move sideways from kkkkkkkk/1 aaaaaaaaaaaa', 'to llllllll/0 bbbbbbbbbbbb'];
-      // With "origin" and its gap the line is 505 wide, and 91 of the window are not its own.
-      for (final width in <double>[560, 575, 594, 598, 760]) {
+      // With "origin" and its gap the line is 505 wide, the place at the right for "diverged", the widest text a tick or
+      // the dry runs can bring there, takes another 57, and 91 of the window are not its own.
+      for (final width in <double>[560, 575, 650, 655, 760]) {
         final _Rig rig = await opening(tester, <String>['origin', 'upstream'], width: width, divergent: true);
-        final rows = width < 596 ? longest : <String>[longest.join(' ')];
+        final rows = width < 655 ? longest : <String>[longest.join(' ')];
         expect(textsIn(drawn(tester, 'push-early-bookmark-main'))[1], rows, reason: 'early, $width');
         final double height = tester.getSize(_id('push-early-bookmark-main')).height;
         await answer(tester, rig);
@@ -4494,8 +4491,8 @@ void main() {
           final start = 'move $direction from $from';
           expect(textsIn(texts).take(pill == null ? 2 : 3), <List<String>>[
             <String>[remote],
-            // Below its remote the line has the whole row and fits.
-            if (above) <String>['$start to $to'] else <String>[start, 'to $to'],
+            // Below its remote and over its result the line has the whole row and fits; else it keeps room at the right.
+            if (above && pill != null) <String>['$start to $to'] else <String>[start, 'to $to'],
             if (pill != null) <String>[pill],
           ], reason: id);
           final Rect name = texts[0].single.$2;

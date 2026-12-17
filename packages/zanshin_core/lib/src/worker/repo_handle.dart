@@ -932,10 +932,11 @@ final class RepoHandle {
   /// [trackBookmarks] / [trackTags] are no CLI flags: `NAME@REMOTE` symbols a
   /// [dryRun] tracks before it plans, nothing written: the refs named in
   /// [bookmarks] / [tags] are planned as after `jj bookmark track` / `jj tag
-  /// track`. A symbol whose remote ref is absent or already tracked is left
-  /// alone. Refused (`jj.invalid_input`) without [dryRun], with [all] /
-  /// [tracked] / [deleted], naming a pattern or with a symbol that does not
-  /// parse.
+  /// track`. As for those commands, the ref may be new on the remote; a symbol
+  /// that is already tracked, or that neither the remote nor the local refs
+  /// have, is left alone. Refused (`jj.invalid_input`) without [dryRun], with
+  /// [all] / [tracked] / [deleted], naming a pattern or with a symbol that does
+  /// not parse.
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed].
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,

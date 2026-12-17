@@ -1415,6 +1415,8 @@
   },
   "toastNothingRedone": "Nothing redone — another operation came after it",
   "@toastNothingRedone": {"description": "Toast when Redo found that another program's jj operation came after Zanshin's undo."},
+  "toastStepsStopped": "Stopped after step {done} of {steps}: another operation came in between.",
+  "@toastStepsStopped": {"description": "Warning in the toast of an Undo or Redo of several steps (the pushes of one click) that ended early because another operation was written after one of its steps.", "placeholders": {"done": {"type": "int"}, "steps": {"type": "int"}}},
   "toastStaleUpdateFailed": "Updating the working copy failed — {reason}",
   "@toastStaleUpdateFailed": {
     "description": "Toast when jj workspace update-stale failed; reason is jj's message or error code.",
@@ -2905,8 +2907,13 @@
   },
   "toastPushed": "Pushed {names} to {remotes}",
   "@toastPushed": {
-    "description": "Toast after a push; names are the pushed bookmarks and tags, remotes where they went.",
+    "description": "Toast after a push; names are the pushed bookmarks and tags, remotes where they went. toastPushedMore follows it for those that went to other remotes.",
     "placeholders": {"names": {"type": "String", "example": "main"}, "remotes": {"type": "String", "example": "origin"}}
+  },
+  "toastPushedMore": "; {names} to {remotes}",
+  "@toastPushedMore": {
+    "description": "Continues toastPushed (Pushed main to origin, upstream; beta to origin) with the bookmarks and tags that went to other remotes; more than one can follow.",
+    "placeholders": {"names": {"type": "String", "example": "beta"}, "remotes": {"type": "String", "example": "origin"}}
   },
   "toastPushSkippedNew": "Refusing to create {count} new remote {kind, select, tag{tags} other{bookmarks}} on {remote}",
   "@toastPushSkippedNew": {
@@ -2968,14 +2975,14 @@
   },
   "pushSheetTracked": "Tracked",
   "@pushSheetTracked": {"description": "Bulk choice: --tracked."},
-  "pushSheetTrackedTooltip": "Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send — on any branch, not only up to @.",
+  "pushSheetTrackedTooltip": "Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send, except the ones you deleted here — on any branch, not only up to @.",
   "@pushSheetTrackedTooltip": {
     "description": "Tooltip of the Tracked choice (--tracked); kinds is 'tag' while the sheet lists tags.",
     "placeholders": {"kinds": {"type": "String", "example": "bookmark"}}
   },
   "pushSheetAll": "All",
   "@pushSheetAll": {"description": "Bulk choice: --all."},
-  "pushSheetAllTooltip": "Every {kinds, select, tag{bookmark or tag} other{bookmark}} that has something to send, new ones too — jj tracks them.",
+  "pushSheetAllTooltip": "Every {kinds, select, tag{bookmark or tag} other{bookmark}} that has something to send, except the ones you deleted here — new ones too, jj tracks them.",
   "@pushSheetAllTooltip": {
     "description": "Tooltip of the All choice (--all); kinds is 'tag' while the sheet lists tags.",
     "placeholders": {"kinds": {"type": "String", "example": "bookmark"}}
@@ -3129,6 +3136,16 @@
   },
   "pushStoppedNothing": "Push stopped. Nothing was sent.",
   "@pushStoppedNothing": {"description": "The Push window's note and the toast after the user stopped a push before git ran for any remote."},
+  "pushStoppedLater": "Push stopped. {remotes} may already have taken more refs; jj recorded none of those. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.",
+  "@pushStoppedLater": {
+    "description": "pushStopped when the Push window runs several jj git push in a row and an earlier one went through before the stopped one.",
+    "placeholders": {
+      "remotes": {"type": "String", "example": "origin and upstream"},
+      "count": {"type": "int", "example": "1"}
+    }
+  },
+  "pushStoppedLaterNothing": "Push stopped. Nothing more was sent.",
+  "@pushStoppedLaterNothing": {"description": "pushStoppedNothing when an earlier jj git push of the same click went through."},
   "pushRemotesChanged": "jj's default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.",
   "@pushRemotesChanged": {"description": "Why the Push window's push sent nothing: another program changed the remotes jj pushes to by default. Two lines in the leave sheet once a push it waited for failed; shown inside toastPushFailed too."},
   "leaveTitle": "{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} operations run}}?",
@@ -3188,10 +3205,19 @@
   },
   "pushSheetPush": "Push",
   "@pushSheetPush": {"description": "Runs the push the footer shows."},
-  "pushSheetSplitNote": "{name} is new on {fresh}: once it tracks {symbol}, jj won't create it on {fresh}. Push to one remote at a time.",
-  "@pushSheetSplitNote": {
-    "description": "A Push row's note when the row would be tracked on one chosen remote (symbol is it there) and is new on another, so it cannot be ticked.",
-    "placeholders": {"name": {"type": "String", "example": "main"}, "fresh": {"type": "String", "example": "upstream"}, "symbol": {"type": "String", "example": "main@origin"}}
+  "pushSheetAgain": "Push again",
+  "@pushSheetAgain": {"description": "Pushes what was not pushed, after one of several jj git push of the Push window failed or was stopped."},
+  "pushSheetNotCreated": "will not be pushed",
+  "@pushSheetNotCreated": {"description": "Beside the small checkbox of a Push row's line while it is off: the push does not create the bookmark or tag on that line's remote."},
+  "pushSheetCreated": "will create a new {kind, select, tag{tag} other{bookmark}}",
+  "@pushSheetCreated": {
+    "description": "Beside the small checkbox of a Push row's line while it is on; kind is tag or bookmark.",
+    "placeholders": {"kind": {"type": "String", "example": "bookmark"}}
+  },
+  "pushSheetCreateLabel": "{name} on {remote}, {text}",
+  "@pushSheetCreateLabel": {
+    "description": "VoiceOver name of the small checkbox of a Push row's line; text is pushSheetNotCreated or pushSheetCreated.",
+    "placeholders": {"name": {"type": "String", "example": "beta"}, "remote": {"type": "String", "example": "upstream"}, "text": {"type": "String", "example": "will not be pushed"}}
   },
   "pushSheetWaitFetch": "Waits for the fetch to finish; the preview then reads again.",
   "@pushSheetWaitFetch": {"description": "Why the Push window's Push button is off while a fetch runs."},
@@ -3208,6 +3234,16 @@
   "@pushSheetRecorded": {"description": "After a push that failed in part but wrote its operation."},
   "pushSheetNotRecorded": "Nothing was recorded.",
   "@pushSheetNotRecorded": {"description": "After a push that wrote no operation."},
+  "pushSheetOnlyFirstRecorded": "{count, plural, =1{Only the first push is recorded.} other{Only the first {count} pushes are recorded.}}",
+  "@pushSheetOnlyFirstRecorded": {
+    "description": "After several jj git push in a row of which jj recorded only the first ones.",
+    "placeholders": {"count": {"type": "int", "example": "1"}}
+  },
+  "pushSheetStoppedAtLater": "The push stopped at {remote}.",
+  "@pushSheetStoppedAtLater": {
+    "description": "A push error at the first remote of a jj git push, after an earlier one of the same click went through.",
+    "placeholders": {"remote": {"type": "String", "example": "origin"}}
+  },
   "pushSheetStoppedAt": "The push stopped at {remote}. {earlier} already got their refs.",
   "@pushSheetStoppedAt": {
     "description": "A push error at one remote after earlier remotes were pushed.",
@@ -3236,28 +3272,8 @@
   },
   "pushHelpRemoteConflicted": "{remote}'s {name} moved two ways since your last fetch. Fetching brings it up to date.",
   "@pushHelpRemoteConflicted": {
-    "description": "Story 11.22: plain explanation under jj's refusal of a conflicted remote bookmark or tag.",
+    "description": "Plain explanation of a conflicted remote bookmark or tag in the Push sheet: under jj's refusal when it is tracked, alone when it is not, as jj's hint to track it would make the local one conflicted too.",
     "placeholders": {"name": {"type": "String", "example": "main"}, "remote": {"type": "String", "example": "origin"}}
-  },
-  "pushHelpRemoteUntracked": "In Git, {name} would follow {remote}/{name}. jj links them only once you track {symbol} — then pushes and fetches keep them together.",
-  "@pushHelpRemoteUntracked": {
-    "description": "Story 11.22: plain explanation under jj's refusal 'Non-tracking remote bookmark … exists'.",
-    "placeholders": {"name": {"type": "String", "example": "main"}, "remote": {"type": "String", "example": "origin"}, "symbol": {"type": "String", "example": "main@origin"}}
-  },
-  "pushHelpRemoteUntrackedTag": "{remote} has a tag {name} that jj doesn't track, so jj won't overwrite it.",
-  "@pushHelpRemoteUntrackedTag": {
-    "description": "Story 11.22: plain explanation under jj's refusal 'Non-tracking remote tag … exists'.",
-    "placeholders": {"name": {"type": "String", "example": "v1"}, "remote": {"type": "String", "example": "origin"}}
-  },
-  "pushHelpNewRemote": "Like a Git branch without an upstream: jj git push only moves bookmarks that track the remote. Tracking {symbol} sets that up, as git push -u does.",
-  "@pushHelpNewRemote": {
-    "description": "Story 11.22: plain explanation under jj's refusal 'Refusing to create new remote bookmark …'.",
-    "placeholders": {"symbol": {"type": "String", "example": "main@origin"}}
-  },
-  "pushHelpNewRemoteTag": "jj git push only moves tags that track {remote}; naming the tag creates it there.",
-  "@pushHelpNewRemoteTag": {
-    "description": "Story 11.22: plain explanation under jj's refusal 'Refusing to create new remote tag …'.",
-    "placeholders": {"remote": {"type": "String", "example": "origin"}}
   },
   "pushHelpNoDescription": "jj won't push a commit without a message. Describe it first, or allow it.",
   "@pushHelpNoDescription": {"description": "Story 11.22: plain explanation under jj's 'has no description' commit check."},
@@ -3271,11 +3287,6 @@
   "@pushHelpSigning": {"description": "Story 11.22: plain explanation under the revsets.git-sign-on-push note of the Push sheet."},
   "pushHelpPrivate": "Your git.private-commits setting keeps this commit off remotes.",
   "@pushHelpPrivate": {"description": "Story 11.22: plain explanation under jj's 'is private' commit check."},
-  "pushFixTrack": "Track {symbol}",
-  "@pushFixTrack": {
-    "description": "Story 11.22: fix-it chip that runs jj bookmark track on the remote bookmark.",
-    "placeholders": {"symbol": {"type": "String", "example": "main@origin"}}
-  },
   "pushFixFetch": "Fetch",
   "@pushFixFetch": {"description": "Story 11.22: fix-it chip that runs jj git fetch."},
   "toastOpenedUntrackedOne": "{name} isn't tracked",
@@ -3352,10 +3363,15 @@
   "@tipDeleteBookmark": {"description": "Tooltip of Delete… on a local bookmark, above jj bookmark delete."},
   "tipDeleteTag": "Deletes the tag; its commit stays.",
   "@tipDeleteTag": {"description": "Tooltip of Delete… on a local tag, above jj tag delete."},
-  "tipPushFixTrack": "Keeps your bookmark in step with {symbol}, so the push can move it (Git: upstream tracking).",
-  "@tipPushFixTrack": {
-    "description": "Tooltip of the Push sheet's Track fix-it, above jj bookmark track; symbol is the remote bookmark.",
-    "placeholders": {"symbol": {"type": "String", "example": "main@origin"}}
+  "tipPushNotCreated": "{name} isn't on {remote} yet, and jj doesn't create it there by itself. Tick the box to create it.",
+  "@tipPushNotCreated": {
+    "description": "Tooltip of the small checkbox of a Push row's line, and of its text, while it is off.",
+    "placeholders": {"name": {"type": "String", "example": "beta"}, "remote": {"type": "String", "example": "upstream"}}
+  },
+  "tipPushCreated": "Push creates {name} on {remote}. From then on jj git push keeps it up to date there too.",
+  "@tipPushCreated": {
+    "description": "Tooltip of the small checkbox of a Push row's line, and of its text, while it is on; above jj bookmark track while the push runs that first.",
+    "placeholders": {"name": {"type": "String", "example": "beta"}, "remote": {"type": "String", "example": "upstream"}}
   },
   "tipPushFixFetch": "Downloads the remote’s current state, so jj sees what changed there.",
   "@tipPushFixFetch": {"description": "Tooltip of the Push sheet's Fetch fix-it, above jj git fetch."},

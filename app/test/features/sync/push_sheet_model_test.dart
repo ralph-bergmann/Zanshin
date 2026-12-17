@@ -15,6 +15,7 @@ import '../../helpers/fake_bookmark_list.dart' show localRow, remoteRow;
 import '../../helpers/fake_graph_search_source.dart' show localTag;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/push_answers.dart';
+import '../../helpers/push_repo.dart';
 
 const ({PushRefKind kind, String name}) _main = (kind: PushRefKind.bookmark, name: 'main');
 const ({PushRefKind kind, String name}) _wip = (kind: PushRefKind.bookmark, name: 'wip');
@@ -34,13 +35,20 @@ void main() {
       expect(model.sent(_v1), isTrue, reason: 'a tag row');
       expect(model.sent(_wip), isFalse);
       expect(model.rejectionOf(_wip)?.reasonKinds, <PushRejectReason>[PushRejectReason.noDescription]);
-      expect(model.request.command, 'jj git push');
+      expect(model.command, 'jj git push');
       expect(model.canPush, isTrue, reason: 'the dry run of the command passed');
     },
   );
 
-  test('a hand-picked refused row cannot be ticked', () async {
-    final (PushSheetModel model, _, _) = await _sheet();
+  test('a row jj refuses by name cannot be ticked', () async {
+    const conflicted = PushRefusal(kind: PushRefusalKind.localConflicted, message: 'Bookmark feature is conflicted');
+    final (PushSheetModel model, _, _) = await _sheet(
+      configure: (sync) => sync.pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+        'origin': <PushRef>[
+          pushRef('feature', path: PushPath.skip, refusal: conflicted, explicitRefusal: conflicted),
+        ],
+      }),
+    );
     expect(model.tickable(_feature), isFalse);
     model.toggle(_feature);
     expect(model.mode, PushMode.bare);
@@ -52,20 +60,20 @@ void main() {
     model.setAllow(PushAllow.emptyDescription, true);
     expect(model.sent(_wip), isTrue);
     expect(model.mode, PushMode.bare);
-    expect(model.request.command, 'jj git push --allow-empty-description');
+    expect(model.command, 'jj git push --allow-empty-description');
   });
 
   test('a hand-pick makes "As jj git push" inactive and names the refs; a bulk flag names none', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     model.toggle(_main);
     expect(model.mode, PushMode.custom);
-    expect(model.request.command, 'jj git push --tag v1', reason: 'main unticked, v1 still named');
+    expect(model.command, 'jj git push --tag v1', reason: 'main unticked, v1 still named');
     model.toggle(_main);
-    final String commandAfterRetick = model.request.command;
+    final String commandAfterRetick = model.command;
     expect(commandAfterRetick, 'jj git push --bookmark main --tag v1');
 
     model.setMode(PushMode.tracked);
-    final String commandTracked = model.request.command;
+    final String commandTracked = model.command;
     expect(commandTracked, 'jj git push --tracked');
     expect((model.checking, model.canPush), (true, true), reason: 'its dry run is still out');
     await pumpEventQueue();
@@ -81,7 +89,7 @@ void main() {
     model.toggleRemote('upstream');
     await pumpEventQueue();
     expect(model.chosen, <String>['origin', 'upstream']);
-    expect(model.request.command, 'jj git push --remote origin --remote upstream');
+    expect(model.command, 'jj git push --remote origin --remote upstream');
     expect(model.refOn(_main, 'origin'), isNotNull);
     expect(model.refOn(_main, 'upstream'), isNotNull);
     expect(sync.log, contains('jj git push --remote origin --remote upstream --dry-run'));
@@ -117,18 +125,18 @@ void main() {
     model.setAllow(PushAllow.emptyDescription, true);
     expect(model.changeTickable, isTrue);
     model.setMode(PushMode.tracked);
-    expect(model.request.command, 'jj git push --tracked', reason: 'no sent ref needs the flag yet');
+    expect(model.command, 'jj git push --tracked', reason: 'no sent ref needs the flag yet');
     model.setChange(true);
     expect(model.mode, PushMode.custom, reason: 'the change is named, so the refs are too');
-    final String commandWithChange = model.request.command;
+    final String commandWithChange = model.command;
     expect(commandWithChange, 'jj git push --bookmark main --change @ --allow-empty-description');
 
     model.setName('mine');
-    final String commandNamed = model.request.command;
+    final String commandNamed = model.command;
     expect(commandNamed, 'jj git push --bookmark main --named mine=@ --allow-empty-description');
     model.setName('push-ovknlmro');
     expect(model.named, isFalse, reason: 'the generated name typed back stays generated');
-    final String commandGeneratedAgain = model.request.command;
+    final String commandGeneratedAgain = model.command;
     expect(commandGeneratedAgain, 'jj git push --bookmark main --change @ --allow-empty-description');
   });
 
@@ -309,7 +317,7 @@ void main() {
     await push;
     expect(model.phase, PushSheetPhase.done);
     await model.reloadRemotes();
-    expect((model.phase, model.result?.failure?.kind), (PushSheetPhase.done, PushFailureKind.pushError));
+    expect((model.phase, model.outcome?.failure?.kind), (PushSheetPhase.done, PushFailureKind.pushError));
     model.done();
     expect(pushed, hasLength(1));
   });
@@ -371,7 +379,7 @@ void main() {
           );
     await model.push();
     expect(model.phase, PushSheetPhase.done);
-    expect(model.result?.recorded, isFalse);
+    expect(model.outcome?.recorded, 0);
     expect(pushed, isEmpty);
     model.done();
     expect(pushed, hasLength(1));
@@ -404,7 +412,7 @@ void main() {
       await push;
       expect(sync.log, contains('cancel jj git push'));
       expect(model.phase, PushSheetPhase.done, reason: 'not disposed: the sheet reports the cancelled push');
-      expect(model.result?.failure?.kind, PushFailureKind.cancelled);
+      expect(model.outcome?.failure?.kind, PushFailureKind.cancelled);
     },
   );
 
@@ -596,7 +604,7 @@ void main() {
       await push;
       expect(model.phase, PushSheetPhase.done);
       expect(model.stopped, isNull);
-      expect(model.result?.failure?.kind, PushFailureKind.pushError);
+      expect(model.outcome?.failure?.kind, PushFailureKind.pushError);
       expect(pushed, isEmpty, reason: 'Done reports it');
     });
 
@@ -680,7 +688,7 @@ void main() {
         ..names = <String>['origin', 'upstream']
         ..pushAnswer = _plans;
       final pushed = <GitPushResult>[];
-      final model = PushSheetModel(sync: sync, onPushed: pushed.add, fetch: ({remotes}) async {});
+      final model = PushSheetModel(sync: sync, onPushed: pushed.addAll, fetch: ({remotes}) async {});
       await model.load();
       await pumpEventQueue();
       sync
@@ -713,7 +721,7 @@ void main() {
         ..cancelTooLate = true
         ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{}, nothingChanged: !request.dryRun);
       final pushed = <GitPushResult>[];
-      final model = PushSheetModel(sync: sync, onPushed: pushed.add, fetch: ({remotes}) async {});
+      final model = PushSheetModel(sync: sync, onPushed: pushed.addAll, fetch: ({remotes}) async {});
       final Future<void> load = model.load();
       await pumpEventQueue();
       final Completer<void> gate = sync.pushGate = Completer<void>();
@@ -1587,7 +1595,7 @@ void main() {
       ..toggle(_main)
       ..toggle(_main);
     await pumpEventQueue();
-    expect(model.request.command, 'jj git push --bookmark wip --bookmark main --bookmark docs');
+    expect(model.command, 'jj git push --bookmark wip --bookmark main --bookmark docs');
     expect(model.tracks.map((track) => track.key), <PushRowKey>[_wip, _main, docs]);
     await model.push();
     expect(model.phase, PushSheetPhase.done);
@@ -1645,6 +1653,224 @@ void main() {
     expect(sync.pushes, isEmpty);
   });
 
+  group('two pushes by hand', () {
+    const PushRowKey beta = (kind: PushRefKind.bookmark, name: 'beta');
+    const PushRowKey docs = (kind: PushRefKind.bookmark, name: 'docs');
+
+    /// `docs` unticked: `main` goes to both remotes and `beta`, which upstream does not have, to origin alone, as do
+    /// [more].
+    Future<(PushSheetModel, PushRepo)> twoPushes({List<RepoRef> more = const <RepoRef>[]}) async {
+      const onBoth = <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older};
+      final repo = PushRepo(<RepoRef>[
+        RepoRef('beta', on: const <String, OnRemote>{'origin': OnRemote.older}),
+        RepoRef('docs', on: onBoth),
+        RepoRef('main', on: onBoth),
+        ...more,
+      ]);
+      final PushAnswer planned = repo.pushAnswer;
+      final (PushSheetModel model, _, _) = await _sheet(over: repo, configure: (sync) => sync.pushAnswer = planned);
+      model.toggle(docs);
+      await pumpEventQueue();
+      expect(model.requests, hasLength(2));
+      return (model, repo);
+    }
+
+    test('the sign plan has the commits of both, each once', () async {
+      UnsignedCommit commit(String id) => UnsignedCommit(commitId: id, changeId: 'zzzz', changePrefixLen: 2);
+      final (PushSheetModel model, PushRepo repo) = await twoPushes();
+      final PushAnswer planned = repo.pushAnswer;
+      repo.pushAnswer = (request) => pushResult(
+        <String, List<PushRef>>{
+          for (final PushRemote remote in planned(request).remotes) remote.name: remote.refs,
+        },
+        signPlan: PushSignPlan(
+          toSign: <UnsignedCommit>[commit('both'), for (final String name in request.bookmarks) commit(name)],
+          skipped: <UnsignedCommit>[commit('old')],
+        ),
+      );
+      await model.replan();
+      await pumpEventQueue();
+      expect(model.signPlan?.toSign.map((commit) => commit.commitId), <String>['both', 'main', 'beta']);
+      expect(model.signPlan?.skipped.map((commit) => commit.commitId), <String>['old']);
+    });
+
+    test('jj refuses the dry run of one of them: no sign note counts the other one alone', () async {
+      final (PushSheetModel model, PushRepo repo) = await twoPushes();
+      final PushAnswer planned = repo.pushAnswer;
+      repo.pushAnswer = (request) {
+        if (request.remotes != null) {
+          throw const ZanshinFfiException('jj.backend_error', 'No such operation');
+        }
+        return pushResult(
+          <String, List<PushRef>>{for (final PushRemote remote in planned(request).remotes) remote.name: remote.refs},
+          signPlan: const PushSignPlan(
+            toSign: <UnsignedCommit>[UnsignedCommit(commitId: 'main', changeId: 'zzzz', changePrefixLen: 2)],
+            skipped: <UnsignedCommit>[],
+          ),
+        );
+      };
+      await model.replan();
+      await pumpEventQueue();
+      expect(model.checkError, 'No such operation');
+      expect((model.signPlan, model.emptyRemotes.length), (null, 0));
+    });
+
+    test('dry runs that fail in between: a bookmark that another program pushed to origin meanwhile is not created on '
+        'upstream', () async {
+      final (PushSheetModel model, PushRepo repo) = await twoPushes();
+      model
+        ..toggle(beta)
+        ..toggle(beta);
+      final PushAnswer planned = repo.pushAnswer;
+      repo.pushAnswer = (_) => throw const ZanshinFfiException('jj.backend_error', 'No such operation');
+      await model.replan();
+      await pumpEventQueue();
+      expect(model.planError?.context, 'No such operation');
+      repo.pushAnswer = planned;
+      repo.refs.firstWhere((ref) => ref.name == 'beta').on['origin'] = OnRemote.synced;
+      await model.replan();
+      await pumpEventQueue();
+      expect((model.tickOf(beta), model.tracks.length, model.command), (false, 0, 'jj git push --bookmark main'));
+    });
+
+    for (final whileItRuns in <bool>[true, false]) {
+      test(
+        'another program changes the remotes while ${whileItRuns ? 'they run' : 'the result shows'}: Push again reads '
+        'them first, and sends nothing to other ones',
+        () async {
+          final (PushSheetModel model, PushRepo repo) = await twoPushes();
+          repo
+            ..pushGate = Completer<void>()
+            ..answerPush = (request, result) => request.remotes == null
+                ? result
+                : throw const ZanshinFfiException('jj.git_push_failed', 'remote hung up');
+          Future<void> change() async {
+            repo
+              ..names = <String>['upstream']
+              ..pushRemoteNames = <String>['upstream'];
+            await model.reloadRemotes();
+          }
+
+          final Future<void> push = model.push();
+          await pumpEventQueue();
+          if (whileItRuns) {
+            await change();
+          }
+          repo.pushGate!.complete();
+          await push;
+          expect(model.phase, PushSheetPhase.done);
+          if (!whileItRuns) {
+            await change();
+          }
+          expect(model.phase, PushSheetPhase.done, reason: 'the result stays until the user goes on');
+
+          repo
+            ..answerPush = ((_, result) => result)
+            ..log.clear();
+          await model.pushAgain();
+          await pumpEventQueue();
+          expect((model.chosen.join(', '), model.phase), ('upstream', PushSheetPhase.ready));
+          expect(repo.pushes, isEmpty);
+        },
+      );
+    }
+
+    test('a refused track sends none of them', () async {
+      final (PushSheetModel model, PushRepo repo) = await twoPushes(
+        more: <RepoRef>[
+          RepoRef('next', on: const <String, OnRemote>{'origin': OnRemote.older}),
+        ],
+      );
+      repo.trackError = const ZanshinFfiException('jj.invalid_input', 'No such remote bookmark');
+      model.toggleCreate(beta, 'upstream');
+      await pumpEventQueue();
+      expect(
+        model.command,
+        'jj git push --bookmark beta --bookmark main\njj git push --remote origin --bookmark next',
+      );
+      await model.push();
+      expect(repo.pushes, isEmpty);
+      expect((model.phase, model.outcome), (PushSheetPhase.ready, null));
+      expect(model.pushError?.context, 'No such remote bookmark');
+    });
+
+    test('Push before the check answers tracks first too', () async {
+      final (PushSheetModel model, PushRepo repo) = await twoPushes();
+      model.toggleCreate(beta, 'upstream');
+      expect(model.checking, isTrue);
+      repo.log.clear();
+      await model.push();
+      await pumpEventQueue();
+      final List<String> ran = repo.log.where((call) => !call.endsWith('--dry-run')).toList();
+      expect(ran, <String>['track beta@upstream', 'jj git push --bookmark beta --bookmark main']);
+      expect(repo.onRemotes, containsAll(<String>['origin beta', 'upstream beta']));
+    });
+
+    test('another program changes the remotes: a bookmark that goes to none of them loses its tick, and is created on '
+        'none', () async {
+      final (PushSheetModel model, PushRepo repo) = await twoPushes();
+      Future<void> change(List<String> remotes) async {
+        repo
+          ..names = remotes
+          ..pushRemoteNames = remotes;
+        await model.reloadRemotes();
+        await pumpEventQueue();
+      }
+
+      await change(<String>['upstream']);
+      expect((model.tickOf(beta), model.command), (false, 'jj git push --bookmark main'));
+      await change(<String>['origin', 'upstream']);
+      expect((model.tickOf(beta), model.command), (false, 'jj git push --bookmark main'));
+    });
+
+    test('another program adds a default remote: a bookmark that it does not have is not created there', () async {
+      final repo = PushRepo(
+        <RepoRef>[
+          RepoRef('beta', on: const <String, OnRemote>{'origin': OnRemote.older}),
+        ],
+        remotes: const <String>['origin'],
+      );
+      final PushAnswer planned = repo.pushAnswer;
+      final (PushSheetModel model, _, _) = await _sheet(over: repo, configure: (sync) => sync.pushAnswer = planned);
+      model
+        ..toggle(beta)
+        ..toggle(beta);
+      await pumpEventQueue();
+      expect((model.tickOf(beta), model.command), (true, 'jj git push --bookmark beta'));
+      repo
+        ..names = <String>['origin', 'upstream']
+        ..pushRemoteNames = <String>['origin', 'upstream'];
+      await model.reloadRemotes();
+      await pumpEventQueue();
+      expect((model.tickOf(beta), model.goesTo(beta, 'upstream')), (true, false));
+      expect(model.command, 'jj git push --remote origin --bookmark beta');
+    });
+
+    test(
+      'another program replaces the default remote: a bookmark that the new one does not have loses its tick',
+      () async {
+        final repo = PushRepo(
+          <RepoRef>[
+            RepoRef('beta', on: const <String, OnRemote>{'origin': OnRemote.older}),
+            RepoRef('main', on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older}),
+          ],
+          remotes: const <String>['origin'],
+        );
+        final PushAnswer planned = repo.pushAnswer;
+        final (PushSheetModel model, _, _) = await _sheet(over: repo, configure: (sync) => sync.pushAnswer = planned);
+        model
+          ..toggle(beta)
+          ..toggle(beta);
+        repo
+          ..names = <String>['upstream']
+          ..pushRemoteNames = <String>['upstream'];
+        await model.reloadRemotes();
+        await pumpEventQueue();
+        expect((model.tickOf(beta), model.command), (false, 'jj git push --bookmark main'));
+      },
+    );
+  });
+
   group('untracked same-name refs', () {
     const ({PushRefKind kind, String name}) side = (kind: PushRefKind.bookmark, name: 'side');
     const ({PushRefKind kind, String name}) docs = (kind: PushRefKind.bookmark, name: 'docs');
@@ -1692,11 +1918,11 @@ void main() {
         'jj bookmark track side@origin',
         'jj tag track v2@origin',
       ]);
-      expect(model.request.command, 'jj git push --bookmark side --tag v2');
+      expect(model.command, 'jj git push --bookmark side --tag v2');
     });
 
     test(
-      'a new ref that naming still refuses (tracked on another remote) keeps its refusal and stays unticked',
+      'a new ref that jj refuses by name, as it tracks a remote that is not chosen, ticks and is tracked first',
       () async {
         const newRemote = PushRefusal(
           kind: PushRefusalKind.newRemote,
@@ -1706,12 +1932,21 @@ void main() {
         final (PushSheetModel model, _, _) = await _sheet(
           configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
             'origin': <PushRef>[
-              pushRef('side', path: PushPath.skip, refusal: newRemote, explicitRefusal: newRemote),
+              pushRef(
+                'side',
+                actionKind: PushActionKind.add,
+                path: PushPath.skip,
+                refusal: newRemote,
+                explicitRefusal: newRemote,
+              ),
             ],
           }),
         );
-        expect(model.explicitRefusalOf(side), (refusal: newRemote, remote: 'origin'));
-        expect(model.tickable(side), isFalse);
+        expect(model.explicitRefusalOf(side), isNull);
+        expect(model.isSecond(side, 'origin'), isFalse, reason: 'no other chosen remote has it');
+        model.toggle(side);
+        expect(model.sent(side), isTrue);
+        expect(model.tracks.map((track) => track.command), <String>['jj bookmark track side@origin']);
       },
     );
 
@@ -1761,7 +1996,7 @@ void main() {
         ..toggle(side)
         ..setChange(true);
       await pumpEventQueue();
-      expect(model.request.command, 'jj git push --bookmark side --change @');
+      expect(model.command, 'jj git push --bookmark side --change @');
       expect(sync.log.last, 'jj git push --bookmark side --change @ (track side@origin) --dry-run');
       expect(model.canPush, isTrue);
     });
@@ -1879,7 +2114,7 @@ void main() {
         expect(model.mode, PushMode.bare);
         expect(model.sent(side), isTrue);
         expect(model.tracks, isEmpty);
-        expect(model.request.command, 'jj git push --remote origin --remote upstream');
+        expect(model.command, 'jj git push --remote origin --remote upstream');
       });
 
       test('equal on both: ticked, it is tracked on each remote', () async {
@@ -1907,24 +2142,29 @@ void main() {
         expect(model.tracks, isEmpty);
       });
 
-      test('equal on origin, new on upstream: the row cannot be ticked, as jj creates no new remote ref once it '
-          'tracks one', () async {
+      test('equal on origin, new on upstream: one tick sends it, tracked on both, as jj creates no new remote ref once '
+          'it tracks one', () async {
         final (PushSheetModel model, _, _) = await _sheet(
           configure: (sync) => sync
             ..names = <String>['origin', 'upstream']
             ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
               'origin': <PushRef>[pushRef('main'), untracked('side', PushUntracked.equal)],
-              'upstream': <PushRef>[pushRef('side', actionKind: PushActionKind.add)],
+              'upstream': <PushRef>[
+                if (request.mode != PushMode.tracked)
+                  pushRef(
+                    'side',
+                    actionKind: PushActionKind.add,
+                    path: request.mode == PushMode.bare ? PushPath.skip : PushPath.push,
+                  ),
+              ],
             }),
         );
         model.toggleRemote('upstream');
         await pumpEventQueue();
-        expect(model.splitOf(side), (tracked: 'origin', fresh: 'upstream'));
-        expect(model.tickable(side), isFalse);
-        model.toggleRemote('upstream');
-        await pumpEventQueue();
-        expect(model.splitOf(side), isNull, reason: 'one remote at a time');
-        expect(model.tickable(side), isTrue);
+        expect(model.isSecond(side, 'upstream'), isFalse, reason: 'origin has nothing to get');
+        model.toggle(side);
+        expect(model.tracks.map((track) => track.symbol), <String>['side@origin', 'side@upstream']);
+        expect(model.command, 'jj git push --remote origin --remote upstream --bookmark main --bookmark side');
       });
 
       test('a remote whose only row is a local-ahead to-track row is not named as getting nothing', () async {
@@ -1932,7 +2172,7 @@ void main() {
         model.toggle(side);
         await pumpEventQueue();
         expect(model.tracks.map((track) => track.remote), <String>['upstream']);
-        expect(model.request.command, 'jj git push --remote origin --remote upstream --bookmark main --bookmark side');
+        expect(model.command, 'jj git push --remote origin --remote upstream --bookmark main --bookmark side');
         expect(model.emptyRemotes, isEmpty);
       });
 
@@ -1982,7 +2222,7 @@ void main() {
 }
 
 /// The plans of a repository with `main` to push, `wip` skipped for its empty description, `feature` new (only `--all`,
-/// and refused when named: tracked nowhere is fine, here it is tracked elsewhere) and the tag `v1`.
+/// and refused when named, as it tracks a remote that is not chosen) and the tag `v1`.
 GitPushResult _plans(PushRequest request) {
   final List<String> remotes = request.remotes ?? const <String>['origin'];
   return pushResult(
@@ -2105,7 +2345,7 @@ Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
   final model = PushSheetModel(
     sync: sync,
     change: (shown: const ZsChangeId('@'), rev: '@'),
-    onPushed: pushed.add,
+    onPushed: pushed.addAll,
     // The project's fetch, as `SyncModel.fetch` runs it.
     fetch: ({remotes}) => sync.fetch(remotes: remotes).result,
   );

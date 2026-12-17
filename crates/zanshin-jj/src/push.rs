@@ -110,8 +110,9 @@ pub struct GitPushArgs {
     /// before it plans, nothing written. The refs named with `--bookmark` / `--tag` (and the
     /// `--change` / `--named` ones) are then planned as after `jj bookmark track …`; `-r` targets
     /// and the default revset's refs are planned on the operation before the tracking. The Push
-    /// sheet sends the rows it will track first. A symbol whose remote bookmark is absent or
-    /// already tracked is left alone. Refused (`jj.invalid_input`) without `--dry-run`, with
+    /// sheet sends the rows it will track first. As for `jj bookmark track`, the bookmark may be
+    /// new on the remote; a symbol that is already tracked, or that neither the remote nor the
+    /// local bookmarks have, is left alone. Refused (`jj.invalid_input`) without `--dry-run`, with
     /// `--all` / `--tracked` / `--deleted`, naming a pattern or with a symbol that does not parse.
     pub track_bookmarks: Vec<String>,
     /// Not a CLI flag: `TAG@REMOTE` symbols, as [`GitPushArgs::track_bookmarks`] for
@@ -1041,18 +1042,19 @@ fn track_symbols(texts: &[String]) -> Result<Vec<RemoteRefSymbolBuf>, MutateErro
     Ok(symbols)
 }
 
-/// Tracks the dry run's preview symbols in `tx`, as `jj bookmark track` / `jj tag track` would
-/// (their warnings left out): a remote ref that is absent or already tracked is skipped.
+/// Tracks the dry run's preview symbols in `tx`, the ones `jj bookmark track` / `jj tag track`
+/// would track (their warnings left out).
 fn track_preview(tx: &mut Transaction, args: &GitPushArgs) -> Result<(), MutateError> {
-    for symbol in track_symbols(&args.track_bookmarks)? {
-        let remote_ref = tx.repo().view().get_remote_bookmark(symbol.as_ref());
-        if remote_ref.is_present() && !remote_ref.is_tracked() {
+    let mut unheard = Warnings::default();
+    let bookmarks = track_symbols(&args.track_bookmarks)?;
+    for (symbol, tracked) in crate::bookmark_ops::resolve_trackable(&mut unheard, tx.repo().view(), &bookmarks) {
+        if !tracked {
             pollster::block_on(tx.repo_mut().track_remote_bookmark(symbol.as_ref())).map_err(be)?;
         }
     }
-    for symbol in track_symbols(&args.track_tags)? {
-        let remote_ref = tx.repo().view().get_remote_tag(symbol.as_ref());
-        if remote_ref.is_present() && !remote_ref.is_tracked() {
+    let tags = track_symbols(&args.track_tags)?;
+    for (symbol, tracked) in crate::tag_ops::resolve_trackable(&mut unheard, tx.repo().view(), &tags) {
+        if !tracked {
             pollster::block_on(tx.repo_mut().track_remote_tag(symbol.as_ref())).map_err(be)?;
         }
     }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show JjMessage, ZsChangeId;
 
+import '../../l10n/strings.dart';
 import '../projects/project_repos.dart';
 import 'graph_layout.dart' show jjRevsetSymbol;
 
@@ -760,11 +761,14 @@ String copiedRefName(String name, String? remote) =>
 
 /// `jj undo` of Zanshin's own latest operation, [of]'s.
 final class GraphUndo extends GraphAction {
-  /// Undoes [of].
-  const GraphUndo(this.of);
+  /// Undoes [of], which wrote the last [steps] operations.
+  const GraphUndo(this.of, {this.steps = 1});
 
   /// The action undone.
   final GraphAction of;
+
+  /// How many times `jj undo` runs.
+  final int steps;
 
   @override
   String get command => _jj(<String>['undo']); // l10n-ignore: jj command
@@ -775,11 +779,14 @@ final class GraphUndo extends GraphAction {
 
 /// `jj redo` of Zanshin's own latest undo, [of]'s action.
 final class GraphRedo extends GraphAction {
-  /// Redoes [of].
-  const GraphRedo(this.of);
+  /// Redoes [of], whose undo took [steps] steps.
+  const GraphRedo(this.of, {this.steps = 1});
 
   /// The action redone.
   final GraphAction of;
+
+  /// How many times `jj redo` runs.
+  final int steps;
 
   @override
   String get command => _jj(<String>['redo']); // l10n-ignore: jj command
@@ -1075,6 +1082,29 @@ class RepoGraphActions implements GraphActions {
     warnings: warnings,
   );
 
+  /// Runs [step] (`jj undo` or `jj redo`) [steps] times, as long as its own operation is still the head: the next one
+  /// would take back anything else too, a snapshot of files edited meanwhile for instance. A warning says that it
+  /// stopped early.
+  static Future<MutationResult> _repeat(
+    RepoHandle handle,
+    int steps,
+    AsyncValueGetter<MutationResult> step,
+  ) async {
+    MutationResult result = await step();
+    final warnings = <ZanshinWarning>[...result.warnings];
+    for (var done = 1; done < steps; done++) {
+      if ((await handle.opLog(limit: 1)).first.id != result.newOpId) {
+        warnings.add(
+          ZanshinWarning(code: 'zanshin.steps_stopped', message: platformStrings().toastStepsStopped(done, steps)),
+        );
+        break;
+      }
+      result = await step();
+      warnings.addAll(result.warnings);
+    }
+    return _withWarnings(result, warnings);
+  }
+
   /// The rule, then `jj file untrack`, in one call.
   static Future<MutationResult> _ignore(RepoHandle handle, GraphIgnore action) async {
     final UntrackResult result = await handle.ignore(
@@ -1235,8 +1265,8 @@ Future<MutationResult> _runRefOrOperation(RepoHandle handle, GraphAction action)
   GraphTagDelete() => handle.tagDelete(action.patterns),
   GraphTagTrack(:final String symbol) => handle.tagTrack(<String>[symbol]),
   GraphTagUntrack(:final String symbol) => handle.tagUntrack(<String>[symbol]),
-  GraphUndo() => handle.undo(),
-  GraphRedo() => handle.redo(),
+  GraphUndo(:final int steps) => RepoGraphActions._repeat(handle, steps, handle.undo),
+  GraphRedo(:final int steps) => RepoGraphActions._repeat(handle, steps, handle.redo),
   GraphOpRestore(:final String operation) => handle.opRestore(operation),
   // run() sends only the ref and operation verbs here.
   _ => throw StateError('run() handles ${action.runtimeType}'),

@@ -20,16 +20,17 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/push_repo.dart';
 import '../../helpers/shell_host.dart';
 
 /// A leave sheet over a sync model with a fake port; the windows' leave guards reach it.
 class _Rig {
-  _Rig({this.poll = RemotePollSetting.off}) {
+  _Rig({this.poll = RemotePollSetting.off, FakeRemoteSync? sync}) : sync = sync ?? FakeRemoteSync() {
     sheet = LeaveSheetModel(sync: model, windows: windows);
   }
 
   final RemotePollSetting poll;
-  final sync = FakeRemoteSync();
+  final FakeRemoteSync sync;
   final toasts = ShellToasts();
   final graph = GraphViewModel();
   final windows = AppWindows(exitProcess: () async {});
@@ -297,6 +298,71 @@ void main() {
       expect(answer(), isFalse);
       rig.sheet.closed();
     }
+  });
+
+  group("the second of the Push window's two pushes runs", () {
+    /// Holds the push of `beta` to origin; the one of `main` to both remotes is through. [reply] answers each push.
+    Future<(_Rig, PushRepo, ValueGetter<bool?>)> holdSecond(WidgetTester tester, PushReply reply) async {
+      final repo = PushRepo(<RepoRef>[
+        RepoRef('main', on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older}),
+        RepoRef('beta', on: const <String, OnRemote>{'origin': OnRemote.older}),
+        RepoRef('docs', on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older}),
+      ]);
+      final rig = _Rig(sync: repo);
+      addTearDown(rig.dispose);
+      await tester.pump();
+      rig.model.openPush();
+      await _settle(tester);
+      final PushSheetModel window = rig.model.pushSheet!..toggle((kind: PushRefKind.bookmark, name: 'docs'));
+      await _settle(tester);
+      repo.answerPush = (request, result) {
+        if (request.bookmarks.contains('main')) {
+          repo.pushGate = Completer<void>();
+        }
+        return reply(request, result);
+      };
+      unawaited(window.push());
+      await _settle(tester);
+      expect(repo.pushes, hasLength(2));
+      final ValueGetter<bool?> answer = _answer(rig.windows.mayClose());
+      await tester.pump();
+      expect(rig.sheet.operations.single, _kind(SyncOperationKind.push));
+      return (rig, repo, answer);
+    }
+
+    testWidgets('Wait waits for its end; a failure there keeps the sheet, and Retry sends the rest', (tester) async {
+      var fail = true;
+      final (_Rig rig, PushRepo repo, ValueGetter<bool?> answer) = await holdSecond(
+        tester,
+        (request, result) => fail && request.bookmarks.contains('beta') ? throw _refused : result,
+      );
+      rig.sheet.wait();
+      await tester.pump();
+      expect((answer(), rig.sheet.phase), (null, LeavePhase.waiting));
+      repo.pushGate!.complete();
+      repo.pushGate = null;
+      await _settle(tester);
+      expect(rig.sheet.phase, LeavePhase.failed);
+      expect(rig.sheet.operations.single.failure, (reason: 'no route to host', recorded: true));
+
+      fail = false;
+      repo.log.clear();
+      rig.sheet.retry();
+      await _settle(tester);
+      await _settle(tester);
+      expect(answer(), isTrue);
+      expect(repo.pushes, hasLength(1));
+      expect(repo.onRemotes, <String>{'origin main', 'upstream main', 'origin beta'});
+    });
+
+    testWidgets('Stop stops it, and the leave goes without a failure', (tester) async {
+      final (_Rig rig, PushRepo repo, ValueGetter<bool?> answer) = await holdSecond(tester, (_, result) => result);
+      rig.sheet.stop();
+      await _settle(tester);
+      expect(answer(), isTrue);
+      expect(rig.sheet.phase, isNot(LeavePhase.failed));
+      expect(repo.onRemotes, <String>{'origin main', 'upstream main'});
+    });
   });
 
   _rigTest("Stop stops the Push window's push as the window's Stop does, with its stop note, then the leave goes", (

@@ -42,9 +42,9 @@ PushAnswer ralph(FakeRemoteSync sync) =>
     );
 
 /// Ralph's repository with an untracked `main@origin` whose target is a conflict, not a single commit: the bridge
-/// sends no ancestry class and no move for it (`refused_update` in crates/zanshin-jj/src/push.rs), so the sheet shows
-/// jj's refusal and the Track fix-it. Tracking merges the conflicted target into the local `main`, so the push then
-/// refuses the local bookmark as conflicted (`a_conflicted_untracked_remote_ref_has_no_class` in
+/// sends no ancestry class and no move for it (`refused_update` in crates/zanshin-jj/src/push.rs), so the sheet offers a
+/// Fetch. Tracking, as elsewhere in the app, merges the conflicted target into the local `main`, so the push then refuses
+/// the local bookmark as conflicted (`a_conflicted_untracked_remote_ref_has_no_class` in
 /// crates/zanshin-jj/tests/it/push.rs checks both plans against the bridge).
 PushAnswer ralphUnclassified(FakeRemoteSync sync) =>
     (request) => _ralphsPlan(

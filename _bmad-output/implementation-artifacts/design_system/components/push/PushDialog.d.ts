@@ -2,8 +2,9 @@ import * as React from "react";
 
 /** jj's commit checks — three can be allowed by a flag (--allow-empty-description / --allow-private / --allow-conflicts), "no-author" can't. */
 export type PushCommitRefusal = "empty-description" | "private" | "conflicts" | "no-author";
-/** refusals of one remote, none allowable: the bookmark is conflicted there (hint jj git fetch). Since sync #35 a new remote bookmark
- * is no refusal (ticked, --bookmark tracks it), and an untracked one of the same name is PushTarget.untracked. */
+/** refusals of one remote, none allowable: the bookmark is conflicted there. Tracked: jj's reason with its hint `jj git fetch`; not tracked:
+ * one sentence and a Fetch from that remote, as jj's own hint there (to track it) would make yours conflicted too. Since sync #35 a new remote
+ * bookmark is no refusal (ticked, --bookmark tracks it), and an untracked one of the same name is PushTarget.untracked. */
 export type PushRemoteRefusal = "conflicted";
 /** the remote has a ref of this name you don't track (jj refuses it even with --bookmark), by ancestry of yours to the remote's:
  * equal or ahead → the row ticks and the push tracks it first (`jj bookmark track <name>@<remote>` above the push line) ·
@@ -33,7 +34,8 @@ export interface PushTarget {
 }
 
 /** A bookmark or tag the push could send. The top-level PushTarget fields are its result on every chosen remote (one remote, or the
- * same everywhere); `remotes` gives one per remote when they differ (forward on origin, new on upstream). */
+ * same everywhere); `remotes` gives one per remote when they differ (forward on origin, new on upstream). Give a remote that is not chosen
+ * too where it has the ref: once the ref is tracked on any remote, the push tracks it first where it is new. */
 export interface PushBookmark extends Omit<PushTarget, "refused"> {
   name: string;
   /** a tag: marked TAG, sent by hand with --tag <name>; the default and every bulk choice include tags too */
@@ -51,13 +53,14 @@ export interface PushResult {
   /** the bookmark's name; a tag as "tag:<name>" */
   ref: string;
   remote: string;
-  /** pushed · lease (the remote moved the ref since the last fetch) · rejected (by the remote: permissions, hooks) */
-  status: "pushed" | "lease" | "rejected";
+  /** pushed · lease (the remote moved the ref since the last fetch) · rejected (by the remote: permissions, hooks) · unsent ("not pushed": the
+   * push stopped, or the one before it did not succeed in full) */
+  status: "pushed" | "lease" | "rejected" | "unsent";
   /** the remote's own message for a rejection */
   message?: string;
 }
 
-/** Push window (a sheet until sync #35) — a surface for exactly the parameters of jj git push (v0.46.0); the one sequence is tracking an untracked same-name ref first. States: preview (after the opening or another choice of remotes, dry runs are out: name and lines as far as jj's lists tell them, the checkbox and an open direction empty for 300 ms, then a Skeleton; remotes, modes and Push on) · ticks (the shown command's dry run has answered: disabled checkboxes, open directions wait) · checking (the shown command's dry run is out; Push on) · ready (the default selection) · hand-picked · bulk (tracked / all / deleted; each chip's tooltip says what it picks, then the command) · with tags · several remotes (one line per remote) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · untracked same-name ref (tracked first, or asks: behind / diverged) · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected) · closing. */
+/** Push window (a sheet until sync #35) — a surface for exactly the parameters of jj git push (v0.46.0); a click runs more than one command only to track a ref first, and to push refs that go to other remotes. States: preview (after the opening or another choice of remotes, dry runs are out: name and lines as far as jj's lists tell them, the checkbox and an open direction empty for 300 ms, then a Skeleton; remotes, modes and Push on) · ticks (the shown command's dry run has answered: disabled checkboxes, open directions wait) · checking (the shown command's dry run is out; Push on) · ready (the default selection) · hand-picked · bulk (tracked / all / deleted; each chip's tooltip says what it picks, then the command) · with tags · several remotes (one line per remote; a small checkbox where the ref is new while another chosen remote has it) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · untracked same-name ref (tracked first, or asks: behind / diverged) · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected, not pushed; Push again after one of several pushes) · closing. */
 export interface PushDialogProps {
   remotes?: string[];
   /** the remotes `jj git push` uses without --remote: git.push (a name, a list or a pattern, resolved), else the only remote, else origin */
@@ -73,6 +76,11 @@ export interface PushDialogProps {
   selected?: string[] | null;
   /** null from a bulk chip: the selection then follows `bulk`; without `onBulk` the keys that the chip picks */
   onSelect?: (keys: string[] | null) => void;
+  /** where the push creates a ticked ref that is new on a remote, as "<key>@<remote>" ("beta@upstream", "tag:v2@upstream"): the small checkboxes
+   * that are on. null: as the mode does it. Keep it beside `selected`; it counts only on a second remote */
+  created?: string[] | null;
+  /** null from a bulk chip, as onSelect. Comes after onRemote too: a ref goes to no remote that it was not picked for */
+  onCreated?: (created: string[] | null) => void;
   /** the bulk choice the selection came from → --tracked / --all / --deleted; null = by hand (each --bookmark / --tag) */
   bulk?: "tracked" | "all" | "deleted" | null;
   onBulk?: (bulk: "tracked" | "all" | "deleted" | null) => void;
@@ -102,10 +110,14 @@ export interface PushDialogProps {
   error?: { kind: "network" | "auth"; remote?: string } | null;
   /** 0–1 while pushing; omit for indeterminate */
   progress?: number;
-  /** state "done": every ref × remote the push tried */
+  /** state "done": every ref × remote the push was to send; a remote without one shows no line */
   results?: PushResult[];
-  /** runs the command shown in the footer — one line per operation: the tracking lines first, then jj git push */
+  /** state "done" after several jj git push: how many of them ran, and how many of those jj recorded. Default: all */
+  ran?: { pushes: number; recorded: number };
+  /** runs the command shown in the footer — one line per operation: the tracking lines first, then each jj git push */
   onPush?: (command: string) => void;
+  /** "Push again", beside Done after one of several pushes did not succeed in full: pushes what was not pushed */
+  onAgain?: () => void;
   /** a fix-it or an untracked row's action: runs the command (Fetch, Bring it in) or, for action "rename", opens the name popover; then the window re-runs its dry runs */
   onFix?: (command: string, target?: { ref: string; remote: string; action: "track" | "rename" }) => void;
   onCancel?: () => void;
@@ -122,8 +134,8 @@ export interface PushDialogProps {
 }
 export declare function PushDialog(props: PushDialogProps): JSX.Element;
 export declare namespace PushDialog {
-  /** the exact jj git push command for a dialog state ("" = nothing to push) */
-  function command(state: { bookmarks?: PushBookmark[]; selected?: string[]; bulk?: string | null; remotes?: string[]; defaultRemotes?: string[]; defaultRemote?: string; change?: PushDialogProps["change"]; allow?: PushDialogProps["allow"] }): string;
+  /** the exact commands for a dialog state, a line each: the tracking, then one jj git push per set of remotes ("" = nothing to push) */
+  function command(state: { bookmarks?: PushBookmark[]; selected?: string[]; created?: string[] | null; bulk?: string | null; remotes?: string[]; defaultRemotes?: string[]; defaultRemote?: string; change?: PushDialogProps["change"]; allow?: PushDialogProps["allow"] }): string;
   const errors: Record<"network" | "auth", { text: (remote: string) => string }>;
-  const outcomes: Record<"pushed" | "lease" | "rejected", { tone: string; icon: string; label: (remote: string) => string; text: (name: string, remote: string, message?: string) => string }>;
+  const outcomes: Record<"pushed" | "lease" | "rejected" | "unsent", { tone: string; icon: string; label: (remote: string) => string; text: (name: string, remote: string, message?: string) => string }>;
 }

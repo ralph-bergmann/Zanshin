@@ -654,9 +654,11 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     if (_disabled ?? (own == null ? GraphDisabledReason.nothingToUndo : null) case final reason?) {
       return GraphActionDisabled(reason);
     }
-    final GraphAction action = own!.action;
-    final GraphAction undone = action is GraphRedo ? action.of : action;
-    return _execute(GraphUndo(undone), expectHead: own.result!.newOpId);
+    final GraphUndo undo = switch (own!.action) {
+      GraphRedo(:final GraphAction of, :final int steps) => GraphUndo(of, steps: steps),
+      final GraphAction action => GraphUndo(action),
+    };
+    return _execute(undo, expectHead: own.result!.newOpId);
   }
 
   /// Redoes [redoable]'s undo, when the op-log head is still its operation.
@@ -666,13 +668,14 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     if (_disabled ?? (own == null ? GraphDisabledReason.nothingToUndo : null) case final reason?) {
       return GraphActionDisabled(reason);
     }
-    return _execute(GraphRedo((own!.action as GraphUndo).of), expectHead: own.result!.newOpId);
+    final undo = own!.action as GraphUndo;
+    return _execute(GraphRedo(undo.of, steps: undo.steps), expectHead: own.result!.newOpId);
   }
 
-  /// `jj undo` while [head] is still the op-log head (Story 11.9's Undo Timeline, any head); [of] is what it undoes.
+  /// `jj undo` of the last [steps] operations while [head], any one, is still the op-log head; [of] is what it undoes.
   @override
-  Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of) =>
-      _execute(GraphUndo(of), expectHead: head);
+  Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of, {int steps = 1}) =>
+      _execute(GraphUndo(of, steps: steps), expectHead: head);
 
   /// `jj redo` while [head] is still the op-log head (Story 11.9, an undo the CLI made too); [of] is what it redoes.
   @override
