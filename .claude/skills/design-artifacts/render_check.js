@@ -142,6 +142,63 @@ const components = async () => {
     draw(Z.PushDialog, { bookmarks: [{ ...moves[0], refused: "conflicted" }, { ...moves[0], name: "docs", tracked: false, untracked: "behind" }, { ...moves[0], name: "fix", tracked: false, untracked: "diverged" }] });
     is("Push: a pill alone where the push does nothing", $$(".zs-push-dest").map((d) => d.textContent), ["refused", "behind", "diverged"]);
   });
+  await step("Push, a click on a checkbox", async () => {
+    const bookmarks = [{ name: "main", tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "forward", inDefault: true }, { name: "old", tracked: true, from: "qrvtmkxl", to: null, kind: "delete" }];
+    let told = 0;
+    const keeps = () => { const [s, set] = React.useState(null); return h(Z.PushDialog, { bookmarks, selected: s, onSelect: (k) => { told++; set(k); } }); };
+    draw(keeps);
+    const box = () => $$(".zs-push-row .zs-check")[1], shows = () => [box().getAttribute("aria-checked"), $(".zs-push-cmd").textContent, told];
+    box().click(); await wait(20); is("Push: a click on a checkbox ticks its row once", shows(), ["true", "jj git push --bookmark main --bookmark old", 1]);
+    box().click(); await wait(20); is("Push: another click unticks it", shows(), ["false", "jj git push", 2]);
+    $$(".zs-push-row")[1].click(); await wait(20); is("Push: so does a click beside it", shows(), ["true", "jj git push --bookmark main --bookmark old", 3]);
+    is("Push: the row of a deleted bookmark has its name and its line only", $$(".zs-push-row")[1].textContent, "olddelete on origin, was at qrvtmkxl");
+  });
+  await step("Push, a line that does not fit", () => {
+    const A = { id: "xyzrmwpo", commit: "3b4c5d6e7f80" }, B = { id: "plkmnvxo", commit: "3c4d5e6f7081" }, from = "from xyzrmwpo 3b4c5d6e7f80", to = "to plkmnvxo 3c4d5e6f7081";
+    const bookmarks = [{ name: "main", tracked: true, from: A, to: B, kind: "forward", inDefault: true }, { name: "v1", type: "tag", tracked: true, from: A, to: B, kind: "forward", inDefault: true }];
+    // the rows in which a text is drawn, top to bottom: [its text, left, middle, right]
+    const drawn = (el) => {
+      const rows = [], texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n; (n = texts.nextNode());) for (let i = 0; i < n.length; i++) {
+        const one = document.createRange(); one.setStart(n, i); one.setEnd(n, i + 1);
+        const b = one.getClientRects()[0]; if (!b) continue;
+        const mid = (b.top + b.bottom) / 2; let row = rows.find((r) => Math.abs(r[2] - mid) < 5);
+        if (!row) rows.push(row = ["", b.left, mid, b.right]);
+        row[0] += n.data[i]; row[1] = Math.min(row[1], b.left); row[3] = Math.max(row[3], b.right);
+      }
+      return rows.map(([t, ...place]) => [t.trim().replace(/\s+/g, " "), ...place.map(Math.round)]);
+    };
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const open = (remotes, p) => draw(Z.PushDialog, { width: 560, remotes, remote: remotes, defaultRemotes: remotes, bookmarks, ...p });
+    // of the first row's line on the first remote: the texts of the line, of the remote and of the pill, and what the places say
+    const line = (i = 0) => {
+      const row = $$(".zs-push-row")[i], dest = $(".zs-push-dest", row), end = dest.getBoundingClientRect().right;
+      const move = drawn($(".zs-push-move", dest)), name = drawn($(".zs-push-remote", dest) || document.createElement("i")), pill = $(".zs-push-kind", dest) ? drawn($(".zs-push-kind", dest)) : [];
+      return { texts: [name, move, pill].map((x) => x.map((r) => r[0])), name, move, pill, inside: [...name, ...move, ...pill].every((r) => r[3] <= end + 1), end };
+    };
+    const lease = (remote) => ({ state: "done", results: bookmarks.map((b) => ({ ref: (b.type === "tag" ? "tag:" : "") + b.name, remote, status: "lease" })) });
+    for (const [when, p, i, direction, pill] of [
+      ["an early line", { preview: true }, 0, "forward ", []], ["an open direction", { preview: true, skeletons: false }, 1, "", []], ["its Skeleton", { preview: true, skeletons: true }, 1, "", []],
+      ["the dry run's line", {}, 0, "forward ", []], ["the line after the push", lease("origin"), 0, "forward ", ["moved on origin"]],
+    ]) {
+      open(["origin", "upstream"], p); const l = line(i);
+      is("Push: " + when + " breaks before its to", [l.texts, l.inside], [[["origin"], ["move " + direction + from, to], pill], true]);
+      is("Push: " + when + ": to stands under move, the remote and the pill on the first row", [l.move.length > 1 && near(l.move[0][1], l.move[1][1]), [...l.name, ...l.pill].every((r) => near(r[2], l.move[0][2]))], [true, true]);
+    }
+    for (const [remote, above] of [["ralph-bergmann", false], ["ralphbergmannsecondmirror", false], ["ralphbergmannmirrorofallmyproject", true]]) {
+      open([remote, "upstream"], lease(remote)); const l = line();
+      is("Push: with the remote " + remote + " no text is cut", [l.texts, l.inside], [[[remote], above ? ["move forward " + from + " " + to] : ["move forward " + from, to], ["moved on " + remote]], true]);
+      is("Push: " + remote + (above ? " stands above" : " stands before") + " its line, the pill below it at the right", [l.name[0][2] < l.move[0][2] - 5, l.pill[0][2] > l.move[l.move.length - 1][2] + 5, l.end - l.pill[0][3] < 12], [above, true, true]);
+    }
+    const far = "mirror".repeat(18); open([far, "upstream"], lease(far)); const l = line();
+    is("Push: a remote name wider than the row breaks too", [l.texts.map((t) => t.join("").replace(/ /g, "")), l.inside], [[far, ("move forward " + from + " " + to).replace(/ /g, ""), "movedon" + far], true]);
+    open([far], { bookmarks: [{ name: "old", tracked: true, from: A, to: null, kind: "delete" }] }); const alone = line();
+    is("Push: so does one inside a sentence", [alone.texts[1].join("").replace(/ /g, ""), alone.inside], ["deleteon" + far + ",wasat" + from.slice(5).replace(/ /g, ""), true]);
+    open(["ralphbergmannmirrorforeveryrepositoryofmine"], { bookmarks: [{ name: "old", tracked: true, from: A, to: null, kind: "delete" }] });
+    is("Push: a sentence breaks between its words, not between the two ids", line().texts[1], ["delete on ralphbergmannmirrorforeveryrepositoryofmine, was at", from.slice(5)]);
+    open(["origin"]); is("Push: a line that fits stays in one row", line().texts, [[], ["move forward " + from + " " + to], []]);
+    open(["origin", "upstream"], { width: 760 }); is("Push: in a wide window one of several remotes too", line().texts, [["origin"], ["move forward " + from + " " + to], []]);
+  });
   await step("Push, before the dry runs answer", async () => {
     const two = ["origin", "upstream"], same = { tracked: true, from: "plkmnvxo", to: "plkmnvxo", kind: "none" };
     const bookmarks = [{ name: "docs", remotes: { origin: { tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "sideways", inDefault: true }, upstream: same } }, { name: "old", remotes: { origin: { tracked: true, from: "qrvtmkxl", to: null, kind: "delete" }, upstream: same } }, { name: "v1", type: "tag", remotes: { origin: { from: null, to: "plkmnvxo", kind: "new", refused: "conflicted" }, upstream: { from: null, to: "plkmnvxo", kind: "new" } } }];
