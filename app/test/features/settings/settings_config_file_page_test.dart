@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerScrollEvent, kSecondaryMouseButton;
 import 'package:flutter/rendering.dart' show RenderEditable, RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -42,6 +42,24 @@ extension on SettingsRig {
   Finder get editor => find.byType(EditableText);
 
   String get editorText => tester.widget<EditableText>(editor).controller.text;
+
+  /// Where the page shows: between the scope line and the buttons below the page.
+  Rect get room => Rect.fromLTRB(
+    0,
+    tester.getRect(find.byKey(const ValueKey<String>('settings-scope'))).bottom,
+    tester.view.physicalSize.width,
+    tester.getRect(id('settings-config-revert')).top,
+  );
+
+  /// The editor's area in the well.
+  Rect get area => tester.getRect(find.ancestor(of: editor, matching: find.byType(ZsScrollArea)).first);
+
+  /// How far the text's last line is above the editor's bottom edge: the text's padding while the editor is at the end
+  /// of its text, more while it bounces there.
+  double get belowText => area.bottom - caretAt(editorText.length).bottom;
+
+  /// How far the text's first line is below the editor's top edge, as [belowText] at the start of the text.
+  double get aboveText => caretAt(0).top - area.top;
 
   /// The Settings window on [_broken]'s file, whose save is to open its project; [project] opens the rig's project.
   Future<void> openBroken({bool project = false}) async {
@@ -90,7 +108,100 @@ extension on SettingsRig {
 
   /// Lets "✓ Saved" go.
   Future<void> afterSaved() => tester.pump(const Duration(seconds: 2));
+
+  /// The config page on a file of [_longText], in a window of [size].
+  Future<void> openConfigIn(Size size) async {
+    env.configFileTexts[_userPath] = _longText;
+    await openConfig();
+    tester.view.physicalSize = size;
+    await tester.pumpAndSettle();
+  }
+
+  /// Puts [_longDraft] into the editor and lets it scroll to its caret, at the end.
+  Future<void> editLong() async {
+    await edit(_longDraft);
+    await tester.pumpAndSettle();
+  }
+
+  /// Has jj refuse every Save with a message of [lines] lines, at [spot] in the draft when given.
+  void refuse({int? spot, int lines = 2, String code = 'jj.config_parse_error'}) {
+    final String message = <String>[for (var line = 1; line <= lines; line++) 'reason $line'].join('\n');
+    env.configFileWriteFailure = ZanshinFfiException(code, spot == null ? message : '$spot..${spot + 1}\n$message');
+  }
+
+  /// A click with the mouse, which takes the focus from the editor, and what it starts.
+  Future<void> click(String identifier) async {
+    await tester.tap(id(identifier), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+  }
+
+  /// A key with ⌘ held.
+  Future<void> command(LogicalKeyboardKey key) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+  }
+
+  /// Where the caret stands at [offset] of the text.
+  Rect caretAt(int offset) {
+    final RenderEditable box = tester.state<EditableTextState>(editor).renderEditable;
+    return MatrixUtils.transformRect(box.getTransformTo(null), box.getLocalRectForCaret(TextPosition(offset: offset)));
+  }
+
+  /// Whether the caret at [offset] is in view, in the editor and in the page.
+  bool caretShows(int offset) => area.intersect(room).contains(caretAt(offset).center);
+
+  /// The wheel over the page's margin, where only the page can take it.
+  Future<void> scrollPage(double delta) => _wheel(Offset(8, room.center.dy), delta);
+
+  /// The wheel over the editor.
+  Future<void> scrollEditor(double delta) => _wheel(area.intersect(room).center, delta);
+
+  /// Two fingers on the trackpad over the editor, which scroll by [delta] and then rest, so nothing rolls on;
+  /// [whileDown] runs before they lift.
+  Future<void> trackpad(double delta, {VoidCallback? whileDown}) async {
+    final pointer = TestPointer(9, PointerDeviceKind.trackpad);
+    final Offset at = area.intersect(room).center;
+    await tester.sendEventToBinding(pointer.panZoomStart(at));
+    for (var i = 1; i <= 10; i++) {
+      await tester.sendEventToBinding(
+        pointer.panZoomUpdate(
+          at,
+          pan: Offset(0, -delta * i / 10),
+          timeStamp: Duration(milliseconds: 100 * i),
+        ),
+      );
+      await tester.pump();
+    }
+    whileDown?.call();
+    await tester.sendEventToBinding(pointer.panZoomEnd(timeStamp: const Duration(seconds: 3)));
+    await tester.pumpAndSettle();
+  }
+
+  /// A flick on the trackpad over the editor: two fingers scroll by [delta] and lift while they move.
+  Future<void> flick(double delta) async {
+    await tester.trackpadFlingFrom(area.intersect(room).center, Offset(0, -delta), 4000);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> _wheel(Offset at, double delta) async {
+    await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: Offset(0, delta)));
+    await tester.pumpAndSettle();
+  }
 }
+
+/// A file far longer than the editor shows.
+final String _longText = 'a = 1\n' * 60;
+
+/// [_longText] with an edit in its first line.
+final _longDraft = 'b = 2\n${_longText}c = 3';
+
+/// The window's least size, and a higher one the page does not fit either.
+const _lowWindows = <Size>[Size(620, 420), Size(620, 500)];
+
+/// The window's footer.
+final Finder _windowFooter = find.textContaining('How the graph looks', findRichText: true);
 
 void main() {
   setUpIconRegistry();
@@ -311,6 +422,11 @@ void main() {
 
       expect(find.text('Permission denied'), findsOneWidget);
       expect(rig.id('settings-config-editor'), findsNothing);
+
+      tester.view.physicalSize = const Size(620, 740);
+      await rig.settle();
+      expect(tester.getTopLeft(find.text('Permission denied')), const Offset(24, 237), reason: "in the well's place");
+      expect(tester.getTopLeft(rig.id('settings-config-revert')), const Offset(415, 633));
     });
 
     testWidgets('Save writes the draft to the path read, shows Saved, re-reads the rows and tells the graph', (
@@ -500,7 +616,7 @@ void main() {
       rig.env.configFileWriteFailure = ZanshinFfiException('jj.config_parse_error', '$spot..${spot + 3}\ninvalid');
       await rig.openConfig();
       await rig.edit(draft);
-      final Finder well = find.ancestor(of: rig.editor, matching: find.byType(ZsScrollArea));
+      final Finder well = find.ancestor(of: rig.editor, matching: find.byType(ZsScrollArea)).first;
       final EditableTextState editor = tester.state<EditableTextState>(rig.editor);
       Rect caret() {
         final RenderEditable box = editor.renderEditable;
@@ -928,5 +1044,428 @@ void main() {
       expect(rig.model.configChanges, 1);
       expect(find.textContaining('"immutable_heads()" = "trunk() | tags()"', findRichText: true), findsOneWidget);
     });
+  });
+
+  group('the Config file page and the height of its window', () {
+    // On the Mac a click outside the editor takes its focus, and the trackpad bounces.
+    final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+    testWidgets('at 620 × 740 without a refusal every part has its place; 160 more height go to the editor', (
+      tester,
+    ) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 740));
+
+      for (final (String part, Rect rect, Rect pinned) in <(String, Rect, Rect)>[
+        ('‹', tester.getRect(rig.id('settings-page-back')), const Rect.fromLTRB(18, 110, 134.5, 136)),
+        ('the title', tester.getRect(find.text('Config file')), const Rect.fromLTRB(28, 140, 213.1, 162)),
+        (
+          'the intro',
+          tester.getRect(find.textContaining('settings for every repository', findRichText: true)),
+          const Rect.fromLTRB(28, 166, 528, 223),
+        ),
+        (
+          'the well',
+          tester.getRect(find.ancestor(of: find.text(_userPath), matching: find.byType(ClipRRect)).first),
+          const Rect.fromLTRB(24, 237, 596, 619),
+        ),
+        ('the editor', rig.area, const Rect.fromLTRB(24, 267, 596, 619)),
+        ('Revert', tester.getRect(rig.id('settings-config-revert')), const Rect.fromLTRB(415, 633, 514, 663)),
+        ('Save', tester.getRect(rig.id('settings-config-save')), const Rect.fromLTRB(522, 633, 596, 663)),
+      ]) {
+        expect(rect, rectMoreOrLessEquals(pinned, epsilon: 0.1), reason: part);
+      }
+      final double height = rig.area.height;
+      tester.view.physicalSize = const Size(620, 900);
+      await tester.pumpAndSettle();
+      expect(rig.area.height, height + 160);
+    });
+
+    testWidgets('at 620 × 740 a refusal of 2 lines fits: the editor gives it the room, and the page stays', (
+      tester,
+    ) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 740));
+      rig.refuse(spot: 0);
+      await rig.editLong();
+      await rig.click('settings-config-save');
+
+      final Rect error = tester.getRect(rig.id('settings-config-error'));
+      expect(error.bottom, moreOrLessEquals(rig.room.bottom - 14, epsilon: 0.1));
+      expect(rig.area.bottom, moreOrLessEquals(error.top - 14, epsilon: 0.1));
+      expect(tester.getRect(rig.id('settings-page-back')).top, 110, reason: 'after the refusal');
+      await rig.scrollPage(5000);
+      expect(tester.getRect(rig.id('settings-page-back')).top, 110, reason: 'nothing to scroll');
+    }, variant: mac);
+
+    for (final size in <Size>[
+      ..._lowWindows,
+      // Wide enough for the intro, which stays 500 wide, to have fewer lines at the page's width.
+      const Size(900, 420),
+    ]) {
+      for (final codeSize in <int>[11, 20]) {
+        testWidgets('at ${size.width.toInt()} × ${size.height.toInt()} the editor has six lines of code size $codeSize, '
+            'whatever stands beside it', (tester) async {
+          final rig = SettingsRig(tester)..codeStyle = codeTextStyle(GeneralSettings(codeSize: codeSize), const []);
+          await rig.openConfigIn(size);
+          final double line = tester.state<EditableTextState>(rig.editor).renderEditable.preferredLineHeight;
+          expect(line, moreOrLessEquals(1.65 * codeSize, epsilon: 0.5), reason: 'the setup');
+          final double least = 6 * line + 16;
+          // Not more either: the page would keep room that nothing fills, and scroll for it. Except beside the notice:
+          // in the wide test font it has two lines at the width the page is measured with, and one in a wide window.
+          void expectSixLines(String state, {bool notice = false}) => expect(
+            rig.area.height,
+            notice ? greaterThanOrEqualTo(least) : moreOrLessEquals(least, epsilon: 0.1),
+            reason: state,
+          );
+
+          expectSixLines('as it opens');
+          await rig.editLong();
+          for (final lines in <int>[2, 30]) {
+            rig.refuse(spot: 0, lines: lines);
+            await rig.command(LogicalKeyboardKey.keyS);
+            expect(find.textContaining('reason $lines'), findsOneWidget);
+            expectSixLines('a refusal of $lines lines');
+          }
+          rig.env.configFileWriteFailure = ZanshinFfiException('jj.config_parse_error', '0..1\n${'a long line ' * 40}');
+          await rig.command(LogicalKeyboardKey.keyS);
+          expect(find.textContaining('a long line'), findsOneWidget);
+          expectSixLines('a refusal whose one line wraps');
+          rig.env.configFileTexts[_userPath] = 'c = 3\n';
+          rig.env.fileChangeControllers[_userPath]!.add(null);
+          await rig.settle();
+          expect(rig.id('settings-config-stale'), findsOneWidget);
+          expectSixLines('a refusal and the changed-on-disk notice', notice: true);
+          await rig.click('settings-config-revert');
+          expect(rig.id('settings-config-error'), findsNothing);
+          expect(rig.id('settings-config-stale'), findsOneWidget);
+          expectSixLines('the changed-on-disk notice', notice: true);
+        });
+      }
+    }
+
+    for (final Size size in _lowWindows) {
+      for (final lines in <int>[0, 2, 30]) {
+        testWidgets('at 620 × ${size.height.toInt()} with ${lines == 0 ? 'no refusal' : 'a refusal of $lines lines'} '
+            'every part scrolls into view, above Revert and Save, which stay and work', (tester) async {
+          final rig = SettingsRig(tester);
+          await rig.openConfigIn(size);
+          Future<void> prepare() async {
+            await rig.editLong();
+            if (lines > 0) {
+              rig.refuse(spot: 0, lines: lines);
+              await rig.click('settings-config-save');
+            }
+          }
+
+          await prepare();
+          final parts = <String, ValueGetter<Rect>>{
+            '‹': () => tester.getRect(rig.id('settings-page-back')),
+            'the title': () => tester.getRect(find.text('Config file')),
+            "the well's bar": () => tester.getRect(find.text(_userPath)),
+            'the editor': () => rig.area,
+            if (lines > 0) ...<String, ValueGetter<Rect>>{
+              "the message's heading": () => tester.getRect(find.text('Not saved: line 1, column 1')),
+              "the message's end": () => tester.getRect(find.textContaining('jj only writes a file')),
+            },
+          };
+          final seen = <String>{};
+          await rig.scrollPage(-5000);
+          for (var step = 0; step < 40; step++) {
+            final Rect room = rig.room;
+            for (final MapEntry(key: name, value: rect) in parts.entries) {
+              if (rect().top >= room.top && rect().bottom <= room.bottom) {
+                seen.add(name);
+              }
+            }
+            await rig.scrollPage(20);
+          }
+          expect(seen, parts.keys.toSet());
+
+          for (final (String end, double way) in <(String, double)>[('start', -5000), ('end', 5000)]) {
+            await rig.scrollPage(way);
+            final Rect foot = tester.getRect(_windowFooter);
+            for (final button in <String>['settings-config-revert', 'settings-config-save']) {
+              expect(tester.getRect(rig.id(button)).bottom, lessThan(foot.top), reason: '$button at the $end');
+              expect(tester.getRect(rig.id(button)).overlaps(rig.area.intersect(rig.room)), isFalse, reason: button);
+            }
+            await rig.click('settings-config-revert');
+            expect(rig.editorText, _longText, reason: 'Revert at the $end');
+
+            await prepare();
+            await rig.scrollPage(way);
+            rig.env
+              ..configFileWriteFailure = null
+              ..configFileWrites.clear();
+            await rig.click('settings-config-save');
+            expect(rig.env.configFileWrites, <String>['$_userPath $_longDraft'], reason: 'Save at the $end');
+            await rig.afterSaved();
+            rig.env.configFileTexts[_userPath] = _longText;
+            rig.env.fileChangeControllers[_userPath]!.add(null);
+            await rig.settle();
+            await prepare();
+          }
+        });
+      }
+    }
+
+    for (final how in <String>['a click on Save', '⌘S']) {
+      for (final (String what, int? spot, String code) in <(String, int?, String)>[
+        ('a spot on line 1', 0, 'jj.config_parse_error'),
+        ('a spot on the last line', _longDraft.length - 1, 'jj.config_parse_error'),
+        ('no spot', null, 'jj.config_parse_error'),
+        ('another failure', null, 'jj.config_error'),
+      ]) {
+        testWidgets("$how, refused with $what, shows jj's message from its heading", (tester) async {
+          final rig = SettingsRig(tester);
+          await rig.openConfigIn(const Size(620, 420));
+          for (final lines in <int>[2, 30]) {
+            for (final (String from, double way) in <(String, double)>[('start', -5000), ('end', 5000)]) {
+              final reason = 'a message of $lines lines, the page at its $from';
+              rig.refuse(spot: spot, lines: lines, code: code);
+              await rig.editLong();
+              await rig.scrollPage(way);
+              await (how == '⌘S' ? rig.command(LogicalKeyboardKey.keyS) : rig.click('settings-config-save'));
+
+              final Rect error = tester.getRect(rig.id('settings-config-error'));
+              final Rect room = rig.room;
+              expect(error.top, greaterThanOrEqualTo(room.top), reason: reason);
+              if (lines == 2) {
+                expect(error.bottom, lessThanOrEqualTo(room.bottom), reason: reason);
+              } else {
+                expect(error.top, lessThan(room.top + 8), reason: '$reason: what does not fit stays below');
+                expect(error.bottom, greaterThan(room.bottom), reason: 'the setup');
+              }
+            }
+          }
+        }, variant: mac);
+      }
+    }
+
+    testWidgets("Show brings the marked spot into view, from the page's end and from a long message", (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 420));
+      for (final spot in <int>[0, _longDraft.length - 1]) {
+        for (final lines in <int>[2, 30]) {
+          rig.refuse(spot: spot, lines: lines);
+          await rig.editLong();
+          await rig.click('settings-config-save');
+          // The other end of the text, and then back to the message, at whose top Show stands.
+          await rig.scrollPage(-5000);
+          await rig.scrollEditor(spot == 0 ? 5000 : -5000);
+          await rig.scrollPage(
+            lines == 2 ? 5000 : tester.getRect(rig.id('settings-config-show')).bottom - rig.room.bottom,
+          );
+          final reason = 'a spot at $spot, a message of $lines lines';
+          expect(rig.caretShows(spot), isFalse, reason: 'the setup: $reason');
+
+          await rig.click('settings-config-show');
+          expect(rig.caretShows(spot), isTrue, reason: reason);
+        }
+      }
+    }, variant: mac);
+
+    testWidgets('typing brings the caret back into view', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 420));
+      rig.refuse(spot: 0, lines: 30);
+      await rig.editLong();
+      await rig.command(LogicalKeyboardKey.keyS);
+      await rig.scrollPage(5000);
+      expect(rig.caretShows(0), isFalse, reason: 'the setup');
+
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(text: 'x$_longDraft', selection: const TextSelection.collapsed(offset: 1)),
+      );
+      await tester.pumpAndSettle();
+      expect(rig.editorText, 'x$_longDraft');
+      expect(rig.caretShows(1), isTrue);
+    }, variant: mac);
+
+    testWidgets('in the least window a refused text is read, found with Show, corrected and saved', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 420));
+      rig.refuse(spot: _longDraft.length - 1);
+      await rig.editLong();
+      await rig.scrollEditor(-5000);
+      await rig.click('settings-config-save');
+      final Rect message = tester.getRect(find.textContaining('reason 1'));
+      expect(message.top, greaterThanOrEqualTo(rig.room.top));
+      expect(message.bottom, lessThanOrEqualTo(rig.room.bottom));
+
+      await rig.click('settings-config-show');
+      expect(rig.caretShows(_longDraft.length - 1), isTrue);
+
+      await rig.scrollPage(-5000);
+      await rig.scrollEditor(-5000);
+      expect(rig.caretShows(_longDraft.length - 1), isFalse, reason: 'the setup');
+      rig.env.configFileWriteFailure = null;
+      final corrected = '${_longDraft}4';
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: corrected,
+          selection: TextSelection.collapsed(offset: corrected.length),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(rig.caretShows(corrected.length), isTrue);
+
+      await rig.click('settings-config-save');
+      expect(rig.env.configFileWrites.last, '$_userPath $corrected');
+      expect(rig.id('settings-config-error'), findsNothing);
+      await rig.afterSaved();
+    }, variant: mac);
+
+    for (final (String how, Future<void> Function(SettingsRig, double) scroll)
+        in <(String, Future<void> Function(SettingsRig, double))>[
+          (
+            'the wheel',
+            (rig, way) async {
+              await rig.scrollEditor(way * 5000);
+              await rig.scrollEditor(way * 5000);
+            },
+          ),
+          (
+            'the trackpad in a new gesture',
+            (rig, way) async {
+              await rig.scrollEditor(way * 5000);
+              await rig.trackpad(way * 2000);
+            },
+          ),
+          ('the trackpad in the gesture that reaches it', (rig, way) => rig.trackpad(way * 3000)),
+          ('a flick that rolls past it', (rig, way) => rig.flick(way * 100)),
+          (
+            'a flick there',
+            (rig, way) async {
+              await rig.scrollEditor(way * 5000);
+              await rig.flick(way * 100);
+            },
+          ),
+        ]) {
+      testWidgets("at the end of the editor's text $how moves the page on, and at its start back", (tester) async {
+        final rig = SettingsRig(tester);
+        await rig.openConfigIn(const Size(620, 420));
+        rig.refuse(spot: 0);
+        await rig.editLong();
+        await rig.click('settings-config-save');
+        await rig.scrollPage(-5000);
+        await rig.scrollEditor(-5000);
+        double page() => tester.getRect(rig.id('settings-page-back')).top;
+        final double start = page();
+        final double above = rig.aboveText;
+
+        await scroll(rig, 1);
+        final double end = page();
+        expect(end, lessThan(start - 60), reason: 'on');
+        expect(rig.belowText, above, reason: 'the editor is at the end of its text');
+
+        await scroll(rig, -1);
+        expect(page(), start, reason: 'back');
+        expect(rig.aboveText, above, reason: 'the editor is at the start of its text');
+      }, variant: mac);
+    }
+
+    testWidgets('over a short file, which the editor need not scroll, wheel, trackpad and flick move the page', (
+      tester,
+    ) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 420));
+      rig.refuse(spot: 0);
+      await rig.edit('b = 2\nc = 3');
+      await rig.click('settings-config-save');
+      await rig.scrollPage(-5000);
+      double page() => tester.getRect(rig.id('settings-page-back')).top;
+      final double start = page();
+      final double above = rig.aboveText;
+
+      for (final (String how, Future<void> Function(double) scroll) in <(String, Future<void> Function(double))>[
+        ('wheel', (way) => rig.scrollEditor(way * 5000)),
+        ('trackpad', (way) => rig.trackpad(way * 2000)),
+        ('flick', (way) => rig.flick(way * 100)),
+      ]) {
+        await scroll(1);
+        expect(page(), lessThan(start - 60), reason: '$how on');
+        expect(rig.aboveText, above, reason: how);
+        await scroll(-1);
+        expect(page(), start, reason: '$how back');
+      }
+    }, variant: mac);
+
+    testWidgets('a flick at the end of the text rolls the page as far as a flick beside the well', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 420));
+      rig.refuse(spot: 0, lines: 30);
+      await rig.editLong();
+      await rig.click('settings-config-save');
+      double page() => tester.getRect(rig.id('settings-page-back')).top;
+      Future<double> flicked(ValueGetter<Offset> at) async {
+        await rig.scrollPage(-5000);
+        final double start = page();
+        await tester.trackpadFlingFrom(at(), const Offset(0, -60), 1000);
+        await tester.pumpAndSettle();
+        return start - page();
+      }
+
+      final double beside = await flicked(() => Offset(8, rig.room.center.dy));
+      expect(beside, inExclusiveRange(120, 500), reason: 'it rolls on, and not to the end of the page');
+      await rig.scrollPage(-5000);
+      await rig.scrollEditor(5000);
+      final double over = await flicked(() => rig.area.intersect(rig.room).center);
+      expect(over, moreOrLessEquals(beside, epsilon: beside / 10));
+    }, variant: mac);
+
+    for (final (String what, Size size) in <(String, Size)>[
+      ('cannot move further', const Size(620, 420)),
+      ('fits', const Size(620, 740)),
+    ]) {
+      testWidgets('where the page $what, the trackpad past the end of the text bounces the editor', (tester) async {
+        final rig = SettingsRig(tester);
+        await rig.openConfigIn(size);
+        double page() => tester.getRect(rig.id('settings-page-back')).top;
+        for (final way in <double>[1, -1]) {
+          await rig.scrollEditor(way * 5000);
+          await rig.scrollPage(way * 5000);
+          final double there = page();
+          final double rest = way > 0 ? rig.belowText : rig.aboveText;
+          await rig.trackpad(
+            way * 200,
+            whileDown: () {
+              expect(way > 0 ? rig.belowText : rig.aboveText, greaterThan(rest + 20), reason: 'it bounces');
+              expect(page(), there, reason: 'the page stays');
+            },
+          );
+          expect(way > 0 ? rig.belowText : rig.aboveText, rest, reason: 'and comes back');
+          expect(page(), there);
+        }
+      }, variant: mac);
+    }
+
+    testWidgets('Tab goes editor → Show → Revert → Save with the page at its start; ⌘[ works on Revert', (
+      tester,
+    ) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 420));
+      rig.refuse(spot: 0, lines: 30);
+      await rig.editLong();
+      await rig.command(LogicalKeyboardKey.keyS);
+      await rig.scrollPage(-5000);
+      expect(rig.room.contains(tester.getCenter(rig.id('settings-config-show'))), isFalse, reason: 'the setup');
+
+      expect(focusedIdentifier(), 'settings-config-editor');
+      expect(await tabWalk(tester, 1), <String?>['settings-config-show']);
+      await tester.pumpAndSettle();
+      expect(rig.room.contains(tester.getCenter(rig.id('settings-config-show'))), isTrue, reason: 'Tab shows it');
+      await rig.scrollPage(-5000);
+      expect(await tabWalk(tester, 2), <String?>['settings-config-revert', 'settings-config-save']);
+      expect(await tabWalk(tester, 3, back: true), <String?>[
+        'settings-config-revert',
+        'settings-config-show',
+        'settings-config-editor',
+      ]);
+
+      await tabTo(tester, 'settings-config-revert');
+      await rig.command(LogicalKeyboardKey.bracketLeft);
+      expect(find.text('Discard your edits to config.toml?'), findsOneWidget);
+    }, variant: mac);
   });
 }

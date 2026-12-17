@@ -30,9 +30,9 @@ part 'settings_window.factory.dart';
 ///   Mission Control) is "‹project› Settings" while a project's settings show, else "Settings". Project is disabled
 ///   with "Open a project first" while no project is open.
 /// - **Body:** the scope line (where the tab's jj settings go, from `jj config path`, and " · Edit…" opening the tab's
-///   Config file page, Story 11.19), the tab's groups — or its page — scrolling, then the footer pointing at View
+///   Config file page), the tab's groups — or its page — scrolling, then the footer pointing at View
 ///   options. Each tab and page opens at its top. The Config file page takes the window's height and scrolls inside its
-///   editor.
+///   editor; in a low window it scrolls as a whole too, above its own buttons.
 /// - **Size:** the window's, at every tab and page ([settingsWindowSpec]): the body fills it and what does not fit
 ///   scrolls, so the tabs and the footer stay in the window.
 /// - **Leaving:** the red button and ⌘W run the close handler, which asks first while the Config file page has edits
@@ -321,8 +321,8 @@ class _SettingsTabs extends StatelessWidget {
   }
 }
 
-/// The body, filling the window: the scope line, the [page] in the height between — itself on the Config file page, else
-/// scrolling — and the footer.
+/// The body, filling the window: the scope line, the [page] in the height between — scrolling, which the Config file page
+/// does on its own — and the footer.
 class _SettingsBody extends StatelessWidget {
   const _SettingsBody({
     required this.state,
@@ -356,9 +356,9 @@ class _SettingsBody extends StatelessWidget {
           onEdit: onConfig ? null : () => state.openPage(SettingsPage.configFile),
         ),
         Expanded(
-          // The config page takes the window's height and scrolls inside its editor.
+          // The config page keeps its buttons below what it scrolls, so it brings its own scroll area and padding.
           child: onConfig
-              ? Padding(padding: padding, child: page)
+              ? page
               : ZsScrollArea(
                   controller: scroll,
                   child: SingleChildScrollView(controller: scroll, padding: padding, child: page),

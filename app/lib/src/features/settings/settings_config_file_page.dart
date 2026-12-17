@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
@@ -20,15 +21,18 @@ import 'settings_view_model.dart';
 
 part 'settings_config_file_page.factory.dart';
 
-/// The Config file page (Story 11.19; DS components/settings/ConfigFilePage.{jsx,prompt.md}, settings.css:92-120):
-/// the GUI half of `jj config edit --<scope>` inside a Settings tab — General's user file, Project's repo file, or the
-/// file of a project that need not be open ([projectFile]).
+/// The Config file page (DS components/settings/ConfigFilePage.{jsx,prompt.md}, settings.css `.zs-cfg*`): the GUI half
+/// of `jj config edit --<scope>` inside a Settings tab — General's user file, Project's repo file, or the file of a
+/// project that need not be open ([projectFile]).
 ///
 /// - **The well** (`--code-bg`, `--radius-well`, 1 px `--fl-border`; `--accent-ring` while the editor has focus,
 ///   `--rem` with an error): a 30 px bar naming the file and its state (*Edited* with a gold dot · *✓ Saved* for 1.6 s
 ///   after a save), the changed-on-disk notice, then a gutter of line numbers (at least 44 px) beside the editor — the
 ///   file's exact text in the Settings code style ([CodeStyleScope]), no wrapping, scrolling both ways.
 ///   Tab moves focus; no tab characters.
+/// - **Height** — the editor takes what the window leaves, and at least six lines. Where that does not fit, the heading,
+///   the well and jj's message scroll together, above Revert and Save, which stay. A refused Save scrolls to jj's
+///   message, Show to the marked spot, typing to the caret; at the end of the editor's text the scroll moves the page.
 /// - **Save** (gold, ⌘S; ↩ wherever the focus is outside the editor, nothing while Save is off) writes the draft
 ///   through jj, which checks it first; a refusal writes nothing and shows jj's message under the well — with its spot
 ///   marked (gutter number in `--rem`, the span wavy-underlined), its line and column, a sentence and **Show** when jj
@@ -145,7 +149,7 @@ final class ConfigParseFailure {
   final int? column;
 }
 
-/// The editor's text: [mark] — jj's parse span — wavy-underlined in `--rem` over `--rem-bg` (DS settings.css:111).
+/// The editor's text: [mark] — jj's parse span — wavy-underlined in `--rem` over `--rem-bg` (DS settings.css:114).
 class _ConfigEditingController extends ZsTextEditingController {
   TextRange? mark;
 
@@ -206,27 +210,97 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
       return CallbackShortcuts(
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_page.save()),
+          // SettingsPage binds it for what is inside it; Show, Revert and Save are not.
+          const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true): widget.onBack,
         },
         child: ZsDefaultButtonScope(
           onDefault: _page.dirty ? () => unawaited(_page.save()) : null,
-          child: SettingsPage(
-            back: widget.back,
-            onBack: widget.onBack,
-            title: s.settingsConfigTitle,
-            intro: widget.scope == ConfigScope.user
-                ? TextSpan(text: s.settingsConfigIntroUser)
-                : settingsNameSpan(context, s.settingsConfigIntroProject(toastSlot(0)), project ?? widget.back),
-            spacing: 14,
-            children: <Widget>[
-              Expanded(child: _Well(page: _page)),
-              if (_page.parse != null || _page.failure != null) _SaveError(page: _page),
-              _Footer(page: _page),
-            ],
+          child: _PageLayout(
+            page: _page,
+            heading: SettingsPage(
+              back: widget.back,
+              onBack: widget.onBack,
+              title: s.settingsConfigTitle,
+              intro: widget.scope == ConfigScope.user
+                  ? TextSpan(text: s.settingsConfigIntroUser)
+                  : settingsNameSpan(context, s.settingsConfigIntroProject(toastSlot(0)), project ?? widget.back),
+              spacing: 14,
+              children: <Widget>[Expanded(child: _Well(page: _page))],
+            ),
           ),
         ),
       );
     },
   );
+}
+
+/// The page laid out in the window: [heading] with the well, and jj's message, scrolling together once they do not
+/// fit, and below them Revert and Save. While they fit, the well fills what the others leave.
+class _PageLayout extends StatelessWidget {
+  const _PageLayout({required this.page, required this.heading});
+
+  final _ConfigFilePageController page;
+
+  /// The page's heading over its well.
+  final Widget heading;
+
+  @override
+  Widget build(BuildContext context) => FocusTraversalGroup(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          child: ZsScrollArea(
+            controller: page.scroll,
+            child: CustomScrollView(
+              controller: page.scroll,
+              slivers: <Widget>[
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                  sliver: SliverFillRemaining(
+                    hasScrollBody: false,
+                    // A group of its own: scrolled, Show can lie lower than Revert, and still comes before it.
+                    child: FocusTraversalGroup(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 14,
+                        children: <Widget>[
+                          Expanded(child: _HeadingHeight(child: heading)),
+                          if (page.parse != null || page.failure != null) _SaveError(key: page.errorKey, page: page),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 18),
+          child: _Footer(page: page),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Answers for the height a [SettingsPage] needs as if it were no wider than its intro gets. The intro is 500 wide at
+/// the most, but a [ConstrainedBox] asked for its height passes on the width it is asked with: in a wide window the
+/// answer would miss the intro's last line, and the editor would be lower by it.
+class _HeadingHeight extends SingleChildRenderObjectWidget {
+  const _HeadingHeight({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderHeadingHeight();
+}
+
+class _RenderHeadingHeight extends RenderProxyBox {
+  /// The intro's greatest width and the padding beside it.
+  static const double _introWidth = 500 + 2 * 4;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => super.computeMaxIntrinsicHeight(math.min(width, _introWidth));
 }
 
 /// What the page owns beside its widget: the editor's text, focus, undo history and scroll positions, the saved text,
@@ -256,6 +330,12 @@ class _ConfigFilePageController extends ChangeNotifier {
 
   /// The editor's undo history.
   final undo = UndoHistoryController();
+
+  /// The page's scroll position.
+  final scroll = ScrollController();
+
+  /// jj's message under the well, for its place in the page.
+  final GlobalKey errorKey = GlobalKey(debugLabel: 'config file error');
 
   /// The editor's vertical scroll position.
   final vertical = ScrollController();
@@ -348,6 +428,7 @@ class _ConfigFilePageController extends ChangeNotifier {
       justSaved = false;
       notifyListeners();
       show();
+      unawaited(_showError());
       return;
     } finally {
       _saving = false;
@@ -387,6 +468,17 @@ class _ConfigFilePageController extends ChangeNotifier {
       ..ensureVisualUpdate();
   }
 
+  /// What the editor could not scroll at the end of its text moves the page, and a flick rolls on there.
+  bool editorOverscrolled(OverscrollNotification notification) {
+    if (notification.metrics.axis == Axis.vertical) {
+      scroll.position.pointerScroll(notification.overscroll);
+      if (notification.velocity != 0) {
+        (scroll.position as ScrollPositionWithSingleContext).goBallistic(notification.velocity);
+      }
+    }
+    return false;
+  }
+
   @override
   void dispose() {
     // A page dropped with edits (a project switch re-keys it) leaves no edits behind.
@@ -398,6 +490,7 @@ class _ConfigFilePageController extends ChangeNotifier {
     text.dispose();
     focus.dispose();
     undo.dispose();
+    scroll.dispose();
     vertical.dispose();
     horizontal.dispose();
     _disposed = true;
@@ -409,6 +502,20 @@ class _ConfigFilePageController extends ChangeNotifier {
   void _changed() {
     editing.value = dirty;
     notifyListeners();
+  }
+
+  /// Scrolls the page to jj's message: its top to the top of the page's room, or the page to its end if that comes
+  /// first.
+  Future<void> _showError() async {
+    // The frame lays the message out, and after it the editor starts to scroll to its caret, animated. The message goes
+    // first, and a jump ends that animation.
+    await WidgetsBinding.instance.endOfFrame;
+    final RenderObject? message = errorKey.currentContext?.findRenderObject();
+    if (_disposed || message == null) {
+      return;
+    }
+    final double top = RenderAbstractViewport.of(message).getOffsetToReveal(message, 0).offset;
+    scroll.jumpTo(math.min(top, scroll.position.maxScrollExtent));
   }
 
   void _savedShown() {
@@ -650,9 +757,12 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// The editor with its gutter of line numbers, both scrolling.
+/// The editor with its gutter of line numbers, both scrolling; it asks for [_leastLines] lines and takes what it gets.
 class _Editor extends StatelessWidget {
   const _Editor({required this.page});
+
+  /// The lines the editor shows at the least (DS ConfigFilePage.prompt.md).
+  static const _leastLines = 6;
 
   final _ConfigFilePageController page;
 
@@ -669,15 +779,27 @@ class _Editor extends StatelessWidget {
     // Read by buildTextSpan in this frame's EditableText build, which follows this one.
     controller.mark = marked;
     final TextStyle gutter = style.copyWith(color: colors.textFaint);
-    return LayoutBuilder(
-      builder: (context, box) => _EditorLayout(
-        page: page,
-        box: box,
-        text: text,
-        errorLine: errorLine,
-        style: style,
-        gutter: gutter,
-        strut: strut,
+    final line = TextPainter(
+      text: TextSpan(style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      strutStyle: strut,
+    );
+    final double least = _leastLines * line.preferredLineHeight + 2 * _EditorField._verticalPadding;
+    line.dispose();
+    // The box's own height only answers how high the page has to be; the well lays it out to the room it has.
+    return SizedBox(
+      height: least,
+      child: LayoutBuilder(
+        builder: (context, box) => _EditorLayout(
+          page: page,
+          box: box,
+          text: text,
+          errorLine: errorLine,
+          style: style,
+          gutter: gutter,
+          strut: strut,
+        ),
       ),
     );
   }
@@ -695,7 +817,7 @@ class _EditorLayout extends StatelessWidget {
     required this.strut,
   });
 
-  /// The gutter's least width (DS settings.css:105); a large code size widens it to fit the numbers.
+  /// The gutter's least width (DS settings.css:108); a large code size widens it to fit the numbers.
   static const double _minGutter = 44;
 
   final _ConfigFilePageController page;
@@ -744,16 +866,20 @@ class _EditorLayout extends StatelessWidget {
         ZsScrollArea(
           controller: page.vertical,
           horizontalController: page.horizontal,
-          child: SingleChildScrollView(
-            controller: page.vertical,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                _Gutter(width: gutterWidth, lines: lines, errorLine: errorLine, style: gutter, strut: strut),
-                Expanded(
-                  child: _EditorField(page: page, width: width, minHeight: box.maxHeight, style: style, strut: strut),
-                ),
-              ],
+          child: NotificationListener<OverscrollNotification>(
+            onNotification: page.editorOverscrolled,
+            child: SingleChildScrollView(
+              controller: page.vertical,
+              physics: _EditorPhysics(page: page.scroll),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _Gutter(width: gutterWidth, lines: lines, errorLine: errorLine, style: gutter, strut: strut),
+                  Expanded(
+                    child: _EditorField(page: page, width: width, minHeight: box.maxHeight, style: style, strut: strut),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -766,6 +892,43 @@ class _EditorLayout extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// The editor's vertical scroll physics: while [page] can go on in the direction of a scroll, the editor stops at the
+/// end of its text and reports the rest, which [_ConfigFilePageController.editorOverscrolled] gives to the page. Else
+/// the platform's physics, which bounces on the Mac. Only the trackpad needs it: the wheel goes on to the page by itself.
+class _EditorPhysics extends ScrollPhysics {
+  const _EditorPhysics({required this.page, super.parent});
+
+  /// The page's scroll position.
+  final ScrollController page;
+
+  @override
+  _EditorPhysics applyTo(ScrollPhysics? ancestor) => _EditorPhysics(page: page, parent: buildParent(ancestor));
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) => _pageGoesOn(value - position.pixels)
+      ? const ClampingScrollPhysics().applyBoundaryConditions(position, value)
+      : super.applyBoundaryConditions(position, value);
+
+  /// A flick that the page takes over rolls as if the text had no end: the bounce there would slow it down before the
+  /// page gets its speed.
+  @override
+  Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) => super.createBallisticSimulation(
+    _pageGoesOn(velocity) && !position.outOfRange
+        ? position.copyWith(minScrollExtent: double.negativeInfinity, maxScrollExtent: double.infinity)
+        : position,
+    velocity,
+  );
+
+  /// Whether the page can scroll on in the direction of [delta].
+  bool _pageGoesOn(double delta) {
+    if (delta == 0 || !page.hasClients) {
+      return false;
+    }
+    final ScrollPosition position = page.position;
+    return (delta > 0 ? position.extentAfter : position.extentBefore) > 0;
   }
 }
 
@@ -801,7 +964,7 @@ class _Gutter extends StatelessWidget {
       width: width,
       child: ExcludeSemantics(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(0, 8, 10, 8),
+          padding: const EdgeInsets.fromLTRB(0, _EditorField._verticalPadding, 10, _EditorField._verticalPadding),
           child: Text.rich(
             TextSpan(
               children: <InlineSpan>[
@@ -838,6 +1001,9 @@ class _EditorField extends StatelessWidget {
     required this.strut,
   });
 
+  /// The room above and below the text, and above and below the gutter's numbers beside it.
+  static const double _verticalPadding = 8;
+
   final _ConfigFilePageController page;
 
   /// The editor's width.
@@ -863,7 +1029,7 @@ class _EditorField extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: _verticalPadding),
             child: Semantics(
               identifier: 'settings-config-editor',
               label: s.settingsConfigEditorLabel(page.path ?? ''),
@@ -904,7 +1070,7 @@ class _EditorField extends StatelessWidget {
 
 /// The last Save's refusal under the well: jj's message, and its spot with Show when jj names one.
 class _SaveError extends StatelessWidget {
-  const _SaveError({required this.page});
+  const _SaveError({required this.page, super.key});
 
   final _ConfigFilePageController page;
 

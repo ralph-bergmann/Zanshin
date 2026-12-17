@@ -23,7 +23,7 @@ class SettingsPage extends StatelessWidget {
     super.key,
   });
 
-  /// The gap between the heading block and each child (the config page's is 14, DS settings.css:93).
+  /// The gap between the heading block and each child (the config page's is 14, DS settings.css:96).
   final double spacing;
 
   /// Where back leads: the tab's name.

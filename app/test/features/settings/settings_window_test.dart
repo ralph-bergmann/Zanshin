@@ -1443,11 +1443,16 @@ void main() {
       return (rig, window, sizes);
     }
 
-    /// Scrolls the shown page to its end as a mouse wheel does; on the Config file page it is the editor that scrolls.
+    /// Scrolls the shown page to its end as a mouse wheel does; over the Config file page's editor the first turn scrolls
+    /// the editor, the second the page.
     Future<void> scrollToEnd(WidgetTester tester) async {
-      final pointer = TestPointer(1, PointerDeviceKind.mouse)..hover(tester.getCenter(find.byType(ZsScrollArea).first));
-      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 5000)));
-      await tester.pumpAndSettle();
+      final Finder areas = find.byType(ZsScrollArea);
+      final Offset at = tester.getRect(areas.first).intersect(tester.getRect(areas.last)).center;
+      final pointer = TestPointer(1, PointerDeviceKind.mouse)..hover(at);
+      for (var turn = 0; turn < 2; turn++) {
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 5000)));
+        await tester.pumpAndSettle();
+      }
     }
 
     /// Taps from General through every tab and page and back, and runs [onPage] on each with its lowest row.
@@ -1619,19 +1624,22 @@ void main() {
       );
     });
 
-    testWidgets('the Config file page gives its editor all the height: 480 more in a window 480 higher', (
-      tester,
-    ) async {
-      final (_Rig rig, DialogWindowController window, _) = await opened(tester, size: const Size(620, 420));
-      await rig.tap('settings-config-edit');
-      double height() => tester.getSize(find.byType(ZsScrollArea)).height;
-      final double low = height();
-      expect(low, greaterThan(0));
+    testWidgets(
+      'where it fits, the Config file page gives its editor all the height: 160 more in a window 160 higher',
+      (
+        tester,
+      ) async {
+        final (_Rig rig, DialogWindowController window, _) = await opened(tester);
+        await rig.tap('settings-config-edit');
+        double height() => tester.getSize(find.byType(ZsScrollArea).last).height;
+        final double first = height();
+        expect(first, greaterThan(0));
 
-      window.setSize(const Size(620, 900));
-      await rig.settle();
-      expect(height() - low, 480);
-    });
+        window.setSize(const Size(620, 900));
+        await rig.settle();
+        expect(height() - first, 160);
+      },
+    );
 
     testWidgets("a pick in the Zoom row scales the open window's minimum", (tester) async {
       final (_Rig rig, DialogWindowController window, _) = await opened(tester);
