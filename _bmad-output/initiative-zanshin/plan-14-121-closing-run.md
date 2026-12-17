@@ -30,6 +30,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart (_rowSubs), app/lib/src/features/sync/push_sheet_model.dart (skippedOn)
     severity: medium
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.124, item 1.
 ---
 
 <intent-contract>

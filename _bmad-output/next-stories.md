@@ -242,6 +242,10 @@ Stories und in den Notes des Epics.
   Trockenlauf statt nach allen fünf. Nicht eilig. Braucht 14.118.
 - [x] **14.123** Im Push-Fenster steht „new on origin, at …“ statt „add to …“ und „delete on origin, was at …“ statt
   „delete from …“. Nicht eilig.
+- [ ] **14.124** Im Push-Fenster verschiebt der erste Klick auf ein Häkchen keine Zeile mehr, und eine abgeschnittene
+  Zeile zeigt ihren ganzen Text. Vor 14.125, weil ein Klick sonst das falsche Bookmark treffen kann.
+- [ ] **14.125** In den Settings bleiben auf der Seite „Config file“ der Editor und die Knöpfe auch im niedrigen Fenster
+  erreichbar, wenn jj das Speichern ablehnt. Nicht eilig.
 
 ### Block 4: Tests nachziehen
 

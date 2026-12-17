@@ -31,6 +31,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart, _RemoteLine; design system push.css, .zs-push-move
     severity: low
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.124, item 2.
 ---
 
 <intent-contract>

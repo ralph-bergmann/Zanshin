@@ -48,6 +48,8 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_config_file_page.dart, SettingsConfigFilePage.build
     severity: medium
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.125.
 ---
 
 <intent-contract>
