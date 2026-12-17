@@ -30,6 +30,9 @@ deferred:
     location: >-
       app/lib/src/features/sync/sync_model.dart:1203-1218, 1516-1518
     severity: low
+    resolved: >-
+      2026-12-17 — fixed (plan-14-128-closing-run, commit 300e7757): the fetch's toast, its tooltip and the leave
+      sheet's reason end with git's last line, and so does the toast of a push that throws.
   - summary: >-
       In the design system's `PushDialog`, a tick by hand in any row takes a ref out of the push that the default
       selection creates on one remote while another remote blocks it by name; the app keeps it.
@@ -41,6 +44,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/push/PushDialog.jsx:158 (`pushSet`)
     severity: low
+    resolved: >-
+      2026-12-17 — fixed (plan-14-128-closing-run, commit 300e7757): the ref stays ticked and goes to every chosen
+      remote except the one that blocks it, as in the app. Repo files only.
 ---
 
 <intent-contract>
