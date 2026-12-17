@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8">
+<!-- Runs render_check.js in headless Chromium and shows its report; the command is in SKILL.md, section E. -->
+<script type="module" src="render_check.js"></script>
+<!-- below the script, which lies beside this page: the checks read everything from the design-system-preview server -->
+<base href="http://localhost:8767/">
+<pre>render checks: did not end</pre>
+<iframe hidden></iframe>
+<script>
+  // --dump-dom prints the page at its load event, which waits for this frame while its document is open
+  document.querySelector("iframe").contentDocument.open();
+</script>
+<script type="module">
+  try {
+    let report;
+    do report = await DS_RENDER(); while (report.includes("still running"));
+    document.querySelector("pre").textContent = report;
+  } finally {
+    document.querySelector("iframe").contentDocument.close();
+  }
+</script>

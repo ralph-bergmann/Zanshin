@@ -1,4 +1,6 @@
-// Paste into the Browser pane's javascript_tool on the design-system-preview page (http://localhost:8767/).
+// Paste into the Browser pane's javascript_tool on the design-system-preview page (http://localhost:8767/) while the pane is
+// in view. Hidden, it draws too few frames and checks fail at random: run render_check.html in headless Chromium instead
+// (SKILL.md, section E).
 // Renders Menu, PeekCard, CopyId, PushDialog, ChangeCard, a Select, a MenuButton and a SplitButton in a ConfirmDialog and in a
 // Dialog, and the desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so run bundle_check.js
 // first), and checks what they show: change ids with their unique prefix and /n, commit ids with theirs, what a click on an id
@@ -20,8 +22,8 @@ const helpers = () => {
   const key = (k, to = window, more) => to.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...more }));
   const menuOn = async (card) => { card.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 500, clientY: 300 })); await wait(150); };
   const menuRow = (text) => $$(".zk-menu .zs-menu-item").find((b) => b.textContent.startsWith(text));
-  // a pane in the background draws one frame a second: a scroll is told and a card moves only then, and for a while after
-  // a scroll the kit hides its chrome and opens no peek
+  // a pane in the background draws one frame a second at best: a scroll is told and a card moves only then, and for
+  // a while after a scroll the kit hides its chrome and opens no peek
   const settled = async () => {
     await Promise.race([new Promise((r) => requestAnimationFrame(r)), wait(2000)]); await wait(500);
     for (let i = 0; i < 40 && $(".zk-win.is-calm"); i++) await wait(50);
