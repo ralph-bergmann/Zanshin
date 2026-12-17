@@ -3,7 +3,7 @@ title: 'The Config file page keeps its editor and its buttons in view when jj re
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '125' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-17'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: 'b57ac38fa9600141b037b62dde34cac9d547f1d7' # the commit the work starts from, set before any code change
 route: full # oneshot | full — set by step-02
 route_source: auto # pinned | auto — set with route by step-02

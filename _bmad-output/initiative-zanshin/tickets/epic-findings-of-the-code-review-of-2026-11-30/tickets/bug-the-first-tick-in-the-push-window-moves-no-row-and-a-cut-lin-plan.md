@@ -3,7 +3,7 @@ title: 'The Push window says only what happens to a deleted bookmark, and a long
 type: bugfix
 ticket: '124'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '3de304e9d71538f47a1fec118bd491d87e6ad5d0'
 route: full
 route_source: auto
