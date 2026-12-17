@@ -1148,6 +1148,46 @@ void main() {
       rig.dispose();
     });
 
+    testWidgets('the line of a remote that has the ref already gets "not sent" with the dry runs; no row moves', (
+      tester,
+    ) async {
+      await loadAppFonts(tester);
+      final _Rig rig = await opening(
+        tester,
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream']
+          ..bookmarkRows = <Bookmark>[
+            for (final Bookmark row in sync.bookmarkRows)
+              if (row.name == 'zeta' || row.name == 'docs') row,
+          ]
+          // As jj: a remote that has the ref already is not named for it.
+          ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[
+              if (request.mode != PushMode.deleted && request.changes.isEmpty) pushRef('zeta'),
+              if (request.mode == PushMode.all) pushRef('v1', kind: PushRefKind.tag),
+            ],
+            'upstream': <PushRef>[
+              if (request.mode == PushMode.all) ...<PushRef>[pushRef('docs'), pushRef('v1', kind: PushRefKind.tag)],
+            ],
+          }),
+      );
+      await tester.tap(_id('push-remote-upstream'));
+      await tester.pump();
+      expect(rows(tester), <String>[early[0], early[1], early[4]]);
+      List<Rect> rects() => <Rect>[for (final String id in rows(tester)) tester.getRect(_id(id))];
+      final List<Rect> before = rects();
+
+      await answer(tester, rig);
+      expect(rows(tester), <String>['push-row-bookmark-zeta', 'push-row-bookmark-docs', 'push-row-tag-v1']);
+      expect(textOf(tester, 'push-row-bookmark-zeta'), endsWith('upstream\n\nnot sent'));
+      expect(textOf(tester, 'push-row-bookmark-docs'), startsWith('docs\norigin\n\nnot sent\nupstream\n'));
+      expect(rects(), before);
+      expect(tester.widget<Text>(find.text('not sent').first).style!.fontVariations, const <FontVariation>[
+        FontVariation.weight(500),
+      ]);
+      rig.dispose();
+    });
+
     testWidgets(
       "the mode's dry run ticks what it sends, every other row stays empty; the last one brings the rows, their "
       'refusals and the choice',

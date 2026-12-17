@@ -2017,9 +2017,10 @@ class _RemoteLine extends StatelessWidget {
         if (pill != null)
           Text(
             pill.$1,
-            style: ZsType.body.copyWith(
-              fontSize: ZsType.fsSm,
+            // As high a line as the ids': a pill that comes with the dry runs must not make the row taller.
+            style: ZsType.meta.copyWith(
               fontWeight: FontWeight.w500,
+              fontVariations: const <FontVariation>[FontVariation.weight(500)],
               color: _toneColor(colors, pill.$2),
             ),
           ),
