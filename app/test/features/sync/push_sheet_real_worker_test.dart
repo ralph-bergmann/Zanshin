@@ -153,6 +153,83 @@ void main() {
     expect(await tester.runAsync(rig.originBranches), <String>['fresh', 'main']);
     await rig.close();
   });
+
+  testWidgets('a bookmark and a tag deleted here: in every mode, also where jj skips them with a warning, their rows '
+      'have the name and what the push does; ticked by hand, they are deleted', (tester) async {
+    final rig = _Rig(tester);
+    // `topic` is not jj's default, the bookmark the bare push would send.
+    await rig.open(
+      const <String, String>{},
+      waitsForPlans: false,
+      prepare: (repo) async {
+        final String? target = (await repo.bookmarks()).first.target;
+        await repo.bookmarkCreate(<String>['topic'], revision: target);
+        await repo.tagSet(<String>['v0'], revision: target);
+        await RepoRemoteSync(() => repo, config: (_) async => null).push(const PushRequest(mode: PushMode.all)).result;
+        await repo.bookmarkDelete(<String>['topic']);
+        await repo.tagDelete(<String>['v0']);
+      },
+    );
+    final PushSheetModel model = rig.model;
+    await rig.until(() => model.ready);
+
+    /// What jj plans for [request], ref by ref.
+    Future<Map<String, String>> planOf(PushRequest request) async => <String, String>{
+      for (final PushRef ref in (await tester.runAsync(() => rig.push(request)))!.remotes.single.refs)
+        ref.name: '${ref.path.name} ${ref.actionKind?.name} ${ref.refusal?.kind.name}',
+    };
+    final jj = <PushMode, Map<String, String>>{};
+    for (final mode in <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted]) {
+      await tester.tap(find.bySemanticsIdentifier('push-mode-${mode.name}'));
+      await rig.until(() => !model.checking);
+      await tester.pump();
+      jj[mode] = await planOf(PushRequest(mode: mode, dryRun: true));
+      final Matcher line = matches(RegExp(r'^delete on origin, was at [k-z]{8}\s[0-9a-f]{12}$'));
+      for (final (String id, List<Matcher> texts) in <(String, List<Matcher>)>[
+        ('bookmark-topic', <Matcher>[equals('topic'), line]),
+        ('tag-v0', <Matcher>[equals('v0'), equals('TAG'), line]),
+      ]) {
+        expect(
+          tester
+              .widgetList<RichText>(
+                find.descendant(of: find.bySemanticsIdentifier('push-row-$id'), matching: find.byType(RichText)),
+              )
+              .map((text) => text.text.toPlainText()),
+          texts,
+          reason: '${mode.name}: $id',
+        );
+      }
+    }
+    const skipped = <String, String>{'topic': 'skip delete deleted', 'v0': 'skip delete deleted'};
+    const deleted = <String, String>{'topic': 'push delete null', 'v0': 'push delete null'};
+    expect(jj, <PushMode, Map<String, String>>{
+      PushMode.bare: const <String, String>{},
+      PushMode.tracked: skipped,
+      PushMode.all: skipped,
+      PushMode.deleted: deleted,
+    }, reason: 'the stand-in of push_sheet_test.dart follows these plans');
+
+    await tester.tap(find.bySemanticsIdentifier('push-mode-bare'));
+    await tester.pump();
+    for (final id in <String>['bookmark-topic', 'tag-v0']) {
+      await tester.tap(find.bySemanticsIdentifier('push-row-$id-check'));
+      await tester.pump();
+    }
+    await rig.until(() => !model.checking);
+    expect(model.request.command, 'jj git push --bookmark topic --tag v0');
+    expect(
+      await planOf(
+        const PushRequest(
+          mode: PushMode.custom,
+          bookmarks: <String>['topic'],
+          tags: <String>['v0'],
+          dryRun: true,
+        ),
+      ),
+      deleted,
+    );
+    await rig.close();
+  });
 }
 
 /// The sheet of a new repository with one described commit on `main` and the remote `origin`.
@@ -220,6 +297,10 @@ class _Rig {
     }
     expect(done(), isTrue);
   }
+
+  /// What jj answers to [request], past the sheet.
+  Future<GitPushResult> push(PushRequest request) =>
+      RepoRemoteSync(() => _repo, config: (_) async => null).push(request).result;
 
   /// The commit of `main` here and on origin.
   Future<List<String>> mains() async => <String>[

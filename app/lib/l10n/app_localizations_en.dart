@@ -4459,9 +4459,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushSheetNotSent => 'not sent';
 
   @override
-  String get pushSheetSkipped => 'skipped';
-
-  @override
   String get pushSheetRefused => 'refused';
 
   @override
@@ -4788,11 +4785,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushSheetNotReached => 'not pushed';
 
   @override
-  String pushSheetSkipTick(String refusal) {
-    return '$refusal — tick it to push it anyway';
-  }
-
-  @override
   String pushHelpLocalConflicted(String name) {
     return 'Your $name points at more than one commit — like a branch that moved two ways. Point it at one commit first.';
   }
@@ -4820,11 +4812,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String pushHelpNewRemoteTag(String remote) {
     return 'jj git push only moves tags that track $remote; naming the tag creates it there.';
-  }
-
-  @override
-  String pushHelpDeleted(String name) {
-    return 'You deleted $name here. jj pushes a deletion only when asked (--deleted), so a remote branch never disappears by accident.';
   }
 
   @override
@@ -4856,9 +4843,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushFixFetch => 'Fetch';
-
-  @override
-  String get pushFixDeleted => 'Push with --deleted';
 
   @override
   String toastOpenedUntrackedOne(String name) {
@@ -4988,9 +4972,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tipPushFixFetch => 'Downloads the remote’s current state, so jj sees what changed there.';
-
-  @override
-  String get tipPushFixDeleted => 'Deletes on the remote the bookmarks you deleted here.';
 
   @override
   String tipPushRemoteDefault(String remote) {

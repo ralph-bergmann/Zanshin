@@ -33,7 +33,6 @@ void main() {
       expect(model.sent(_main), isTrue);
       expect(model.sent(_v1), isTrue, reason: 'a tag row');
       expect(model.sent(_wip), isFalse);
-      expect(model.skippedOn(_wip, 'origin'), isNull, reason: 'a commit-check skip carries no refusal');
       expect(model.rejectionOf(_wip)?.reasonKinds, <PushRejectReason>[PushRejectReason.noDescription]);
       expect(model.request.command, 'jj git push');
       expect(model.canPush, isTrue, reason: 'the dry run of the command passed');
@@ -74,7 +73,7 @@ void main() {
     expect((model.checking, model.canPush), (false, true));
   });
 
-  test('two remotes: one line each; a new remote ref the bare plan leaves out is no skip', () async {
+  test('two remotes: one line each', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
       configure: (sync) => sync.names = <String>['origin', 'upstream'],
     );
@@ -85,8 +84,6 @@ void main() {
     expect(model.request.command, 'jj git push --remote origin --remote upstream');
     expect(model.refOn(_main, 'origin'), isNotNull);
     expect(model.refOn(_main, 'upstream'), isNotNull);
-    expect(model.skippedOn(_feature, 'upstream'), isNull, reason: 'naming a new remote ref pushes it');
-    expect(model.skippedOn(_feature, 'origin'), isNull);
     expect(sync.log, contains('jj git push --remote origin --remote upstream --dry-run'));
   });
 
@@ -1683,7 +1680,6 @@ void main() {
       final (PushSheetModel model, _, _) = await _sheet(configure: (sync) => sync.pushAnswer = plan);
       expect(model.untrackedOf(side), <String, PushUntracked>{'origin': PushUntracked.equal});
       expect(model.explicitRefusalOf(side), isNull, reason: 'a classified untracked ref is no refusal');
-      expect(model.skippedOn(side, 'origin'), isNull);
       expect(model.tickable(side), isTrue);
       expect(model.blockedOf(docs), (untracked: PushUntracked.remoteAhead, remote: 'origin'));
       expect(model.tickable(docs), isFalse);
@@ -1714,7 +1710,6 @@ void main() {
             ],
           }),
         );
-        expect(model.skippedOn(side, 'origin'), isNull, reason: "the mode's new-remote skip is no line of its own");
         expect(model.explicitRefusalOf(side), (refusal: newRemote, remote: 'origin'));
         expect(model.tickable(side), isFalse);
       },

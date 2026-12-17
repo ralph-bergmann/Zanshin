@@ -3057,8 +3057,6 @@
   },
   "pushSheetNotSent": "not sent",
   "@pushSheetNotSent": {"description": "A ref's line for a remote it does not go to."},
-  "pushSheetSkipped": "skipped",
-  "@pushSheetSkipped": {"description": "A ref the chosen mode skips; jj's reason follows."},
   "pushSheetRefused": "refused",
   "@pushSheetRefused": {"description": "A ref that cannot be named by hand; jj's reason follows."},
   "pushSheetAllowedWith": "Allowed · pushed with {flags}",
@@ -3231,11 +3229,6 @@
   "@pushSheetRejected": {"description": "A ref's result: the remote rejected the update."},
   "pushSheetNotReached": "not pushed",
   "@pushSheetNotReached": {"description": "A ref's result: the push did not reach it."},
-  "pushSheetSkipTick": "{refusal} — tick it to push it anyway",
-  "@pushSheetSkipTick": {
-    "description": "Story 11.22: the bare or bulk mode's quiet skip line when ticking the row would still push it; refusal is jj's text verbatim.",
-    "placeholders": {"refusal": {"type": "String", "example": "Refusing to create new remote bookmark fresh@origin"}}
-  },
   "pushHelpLocalConflicted": "Your {name} points at more than one commit — like a branch that moved two ways. Point it at one commit first.",
   "@pushHelpLocalConflicted": {
     "description": "Story 11.22: plain explanation under jj's refusal of a conflicted local bookmark or tag.",
@@ -3266,11 +3259,6 @@
     "description": "Story 11.22: plain explanation under jj's refusal 'Refusing to create new remote tag …'.",
     "placeholders": {"remote": {"type": "String", "example": "origin"}}
   },
-  "pushHelpDeleted": "You deleted {name} here. jj pushes a deletion only when asked (--deleted), so a remote branch never disappears by accident.",
-  "@pushHelpDeleted": {
-    "description": "Story 11.22: plain explanation under jj's refusal 'Refusing to push deleted bookmark …'.",
-    "placeholders": {"name": {"type": "String", "example": "old"}}
-  },
   "pushHelpNoDescription": "jj won't push a commit without a message. Describe it first, or allow it.",
   "@pushHelpNoDescription": {"description": "Story 11.22: plain explanation under jj's 'has no description' commit check."},
   "pushHelpNoDescriptionWorkingCopy": "jj won't push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.",
@@ -3290,8 +3278,6 @@
   },
   "pushFixFetch": "Fetch",
   "@pushFixFetch": {"description": "Story 11.22: fix-it chip that runs jj git fetch."},
-  "pushFixDeleted": "Push with --deleted",
-  "@pushFixDeleted": {"description": "Story 11.22: fix-it chip that switches the sheet to the --deleted mode."},
   "toastOpenedUntrackedOne": "{name} isn't tracked",
   "@toastOpenedUntrackedOne": {
     "description": "Story 11.22: clause of the Opened toast after a conversion left one remote bookmark untracked.",
@@ -3373,8 +3359,6 @@
   },
   "tipPushFixFetch": "Downloads the remote’s current state, so jj sees what changed there.",
   "@tipPushFixFetch": {"description": "Tooltip of the Push sheet's Fetch fix-it, above jj git fetch."},
-  "tipPushFixDeleted": "Deletes on the remote the bookmarks you deleted here.",
-  "@tipPushFixDeleted": {"description": "Tooltip of the Push sheet's Push with --deleted fix-it, above jj git push --deleted."},
   "tipPushRemoteDefault": "Pushes to {remote}, a default remote.",
   "@tipPushRemoteDefault": {
     "description": "Tooltip of a Push sheet remote chip jj git push uses without --remote.",

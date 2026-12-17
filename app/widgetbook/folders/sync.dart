@@ -31,11 +31,11 @@ import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused and of a
 /// push that skipped 42 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
-/// preselection with a skipped ref and a tag, the window before its dry runs answer and once the first one did, two
-/// remotes, the change row with its inline Allow, a push that failed in part, a plan refused with jj's hints or with a
-/// diagram of jj's, a push that runs (Stop), and one the user stopped with its note; and the leave sheet asking about a
-/// push, about a push and a fetch, waiting, and after a failed push, and closing Projects or quitting during a clone or
-/// a creation, with a push too, waiting for them and after they failed.
+/// preselection with a deleted bookmark, a bookmark whose commit jj refuses and a tag, the window before its dry runs
+/// answer and once the first one did, two remotes, the change row with its inline Allow, a push that failed in part, a
+/// plan refused with jj's hints or with a diagram of jj's, a push that runs (Stop), and one the user stopped with its
+/// note; and the leave sheet asking about a push, about a push and a fetch, waiting, and after a failed push, and closing
+/// Projects or quitting during a clone or a creation, with a push too, waiting for them and after they failed.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -275,13 +275,13 @@ const _Commit _currentCommit = (
 
 typedef _Commit = ({String change, String commit});
 
-/// The bookmark [name] on the commit [at]: the local one, or the tracked one on [remote], which has [ahead] commits that
-/// the local one lacks and lacks one of its own.
-Bookmark _bookmark(String name, _Commit at, {String? remote, int ahead = 0}) => Bookmark(
+/// The bookmark [name] on the commit [at], null for one that is deleted: the local one, or the tracked one on [remote],
+/// which has [ahead] commits that the local one lacks and lacks one of its own.
+Bookmark _bookmark(String name, _Commit? at, {String? remote, int ahead = 0}) => Bookmark(
   name: name,
-  target: at.change,
-  targetCommitId: at.commit,
-  targetPrefixLen: 2,
+  target: at?.change,
+  targetCommitId: at?.commit,
+  targetPrefixLen: at == null ? 0 : 2,
   kind: remote == null
       ? const LocalBookmark()
       : RemoteBookmark(
@@ -397,6 +397,26 @@ PushRef _fresh({required bool skipped}) => _ref(
       : null,
 );
 
+/// `docs/setup`, deleted here: the bare push does not name it, `--tracked` and `--all` skip it, `--deleted` and
+/// `--bookmark` delete it.
+PushRef? _deleted(PushRequest request) => switch (request.mode) {
+  PushMode.bare => null,
+  PushMode.custom when !request.bookmarks.contains('docs/setup') => null,
+  PushMode.deleted || PushMode.custom => _ref('docs/setup', actionKind: PushActionKind.delete),
+  PushMode.tracked || PushMode.all => _ref(
+    'docs/setup',
+    actionKind: PushActionKind.delete,
+    path: PushPath.skip,
+    refusal: const PushRefusal(
+      kind: PushRefusalKind.deleted,
+      message: 'Refusing to push deleted bookmark docs/setup', // l10n-ignore: jj's text
+      hint:
+          'Push deleted bookmarks with --deleted or forget the bookmark to suppress this '
+          'warning.', // l10n-ignore: jj's text
+    ),
+  ),
+};
+
 GitPushResult _result(
   Map<String, List<PushRef>> remotes, {
   List<PushCreatedBookmark> created = const [],
@@ -497,8 +517,8 @@ GitPushResult _pushedSkipping() {
   );
 }
 
-/// Demo plans: `main` forward, `wip` skipped for its empty description, `feature/ZAN-412` sideways and the tag `nightly`
-/// forward, both new on upstream, and the tag `v1.5.0` new.
+/// Demo plans: `docs/setup` deleted, `main` forward, `wip` skipped for its empty description, `feature/ZAN-412` sideways
+/// and the tag `nightly` forward, both new on upstream, and the tag `v1.5.0` new.
 class _DemoSync implements RemoteSync {
   _DemoSync({
     this.names = const <String>['origin'],
@@ -571,6 +591,8 @@ class _DemoSync implements RemoteSync {
   /// The bookmarks [_plan] pushes or skips, in the order jj lists them.
   @override
   Future<List<Bookmark>> bookmarks() async => <Bookmark>[
+    _bookmark('docs/setup', null),
+    for (final String remote in names) _bookmark('docs/setup', _oldCommit, remote: remote),
     _bookmark('feature/ZAN-412', _newCommit),
     _bookmark('feature/ZAN-412', _asideCommit, remote: 'origin', ahead: 1),
     _bookmark('main', _newCommit),
@@ -759,9 +781,10 @@ class _DemoSync implements RemoteSync {
   GitPushResult _plan(PushRequest request, List<String> remotes) => _result(<String, List<PushRef>>{
     for (final String remote in remotes)
       remote: switch (request.mode) {
-        PushMode.deleted => const <PushRef>[],
-        PushMode.tracked => <PushRef>[_main()],
+        PushMode.deleted => <PushRef>[?_deleted(request)],
+        PushMode.tracked => <PushRef>[?_deleted(request), _main()],
         _ => <PushRef>[
+          ?_deleted(request),
           _main(),
           _ref(
             'wip',

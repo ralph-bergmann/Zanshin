@@ -771,7 +771,9 @@ class _EarlyRowsState extends State<_EarlyRows> {
 /// A row before all dry runs have answered: the name and, per chosen remote, the line as far as jj's lists tell it. It
 /// claims nothing that only a dry run knows: the checkbox is an open place until the mode's dry run says whether it
 /// sends the row, and then disabled; a direction that no list tells stays an open place. An open place shows a Skeleton
-/// once [skeletons] is set. It takes the same room in both states and as what comes there, so no row changes its height.
+/// once [skeletons] is set. It takes the same room in both states and as what comes there, so no row changes its height;
+/// only where the line has room for "forward" but not for the one letter more of "backward" and "sideways" does it break
+/// with the answer.
 class _EarlyRow extends StatelessWidget {
   const _EarlyRow({required this.model, required this.row, required this.skeletons});
 
@@ -830,8 +832,7 @@ class _Row extends StatelessWidget {
         ? null
         : strings.pushSheetSplitNote(row.name, split.fresh, shownRefName(row.name, split.tracked));
     final bool multi = model.chosen.length > 1;
-    // Story 11.22 (I3): why naming the row is refused shows in every mode; the mode's own skip (the same on every remote
-    // it skips on) is a quieter line, only while ticking would still push the row.
+    // Shows in every mode. What the mode alone leaves out has no reason: ticking it pushes it.
     final bool refused = !sent && explicit != null;
     final id = 'push-row-${row.kind.name}-${row.name}';
     final PushAllow? inlineAllow = !multi && rejection != null ? _inlineAllow(rejection) : null;
@@ -887,8 +888,8 @@ String? _disabledReason(
     splitNote ??
     rejection?.message;
 
-/// The lines under [row]'s name: the refusal of naming it ([refusedBy]) or else the mode's skip, the untracked ref
-/// that blocks it, the split note, the commit check, and the failed fix-it.
+/// The lines under [row]'s name: the refusal of naming it ([refusedBy]), the untracked ref that blocks it, the split
+/// note, the commit check, and the failed fix-it.
 List<Widget> _rowSubs(
   PushSheetModel model,
   PushRowKey row, {
@@ -899,32 +900,25 @@ List<Widget> _rowSubs(
   required String? splitNote,
   required bool multi,
   required VoidCallback onRename,
-}) {
-  final String? skipRemote = model.chosen.where((remote) => model.skippedOn(row, remote) != null).firstOrNull;
-  final PushRefusal? skipped = skipRemote == null ? null : model.skippedOn(row, skipRemote);
-  return <Widget>[
-    if (refusedBy != null)
-      _Refused(model: model, row: row, refusal: refusedBy.refusal, remote: refusedBy.remote, identifier: '$id-refused')
-    else if (skipped != null && rejection == null)
-      _Refused(model: model, row: row, refusal: skipped, remote: skipRemote!, identifier: '$id-skipped', skip: true),
-    if (blocked != null)
-      _Blocked(model: model, row: row, block: blocked, onRename: onRename, identifier: '$id-untracked'),
-    if (splitNote != null) _Sub(text: splitNote, tone: _Tone.warn, identifier: '$id-split'),
-    if (rejection != null)
-      _Rejection(
-        model: model,
-        rejection: rejection,
-        inline: !multi,
-        identifier: '$id-help',
-        spacing: 3,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-      ),
-    if (model.fixErrorOf(row) case final String error)
-      _Sub(text: error, tone: _Tone.error, identifier: '$id-fix-error'),
-  ];
-}
+}) => <Widget>[
+  if (refusedBy != null)
+    _Refused(model: model, row: row, refusal: refusedBy.refusal, remote: refusedBy.remote, identifier: '$id-refused'),
+  if (blocked != null)
+    _Blocked(model: model, row: row, block: blocked, onRename: onRename, identifier: '$id-untracked'),
+  if (splitNote != null) _Sub(text: splitNote, tone: _Tone.warn, identifier: '$id-split'),
+  if (rejection != null)
+    _Rejection(
+      model: model,
+      rejection: rejection,
+      inline: !multi,
+      identifier: '$id-help',
+      spacing: 3,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+    ),
+  if (model.fixErrorOf(row) case final String error) _Sub(text: error, tone: _Tone.error, identifier: '$id-fix-error'),
+];
 
-/// [row]'s line per chosen remote, each with its pill: not sent, refused, behind, diverged or skipped.
+/// [row]'s line per chosen remote, each with its pill: not sent, refused, behind or diverged.
 List<Widget> _remoteLines(
   AppLocalizations strings,
   PushSheetModel model,
@@ -947,16 +941,14 @@ List<Widget> _remoteLines(
           _ when refused => (strings.pushSheetRefused, _Tone.warn),
           _ when untracked[remote] == PushUntracked.remoteAhead => (strings.pushSheetBehind, _Tone.none),
           _ when untracked[remote] == PushUntracked.diverged => (strings.pushSheetDiverged, _Tone.warn),
-          _ when model.skippedOn(row, remote) != null => (strings.pushSheetSkipped, _Tone.warn),
           _ => null,
         },
       ),
   ];
 }
 
-/// A refusal's lines (Story 11.22): jj's text and hint verbatim — the warn line, or for the mode's [skip] the quiet
-/// "tick it to push it anyway" line — then the plain explanation of its kind and, where jj's hint names a command,
-/// the fix-it chip.
+/// A refusal's lines: jj's text and hint verbatim, then the plain explanation of its kind and, where jj's hint names a
+/// command, the fix-it chip.
 ///
 /// The lines sit in a column with the row's spacing, so they lay out as if they were the row's own lines.
 class _Refused extends StatelessWidget {
@@ -966,7 +958,6 @@ class _Refused extends StatelessWidget {
     required this.refusal,
     required this.remote,
     required this.identifier,
-    this.skip = false,
   });
 
   final PushSheetModel model;
@@ -974,7 +965,6 @@ class _Refused extends StatelessWidget {
   final PushRefusal refusal;
   final String remote;
   final String identifier;
-  final bool skip;
 
   @override
   Widget build(BuildContext context) {
@@ -985,14 +975,9 @@ class _Refused extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 3,
       children: <Widget>[
-        if (skip)
-          _Sub(
-            text: <String>[strings.pushSheetSkipTick(refusal.message), ?refusal.hint].join('\n'),
-            identifier: identifier,
-          )
-        else
-          _Sub.refusal(refusal, identifier: identifier),
-        _Sub(text: _refusalHelp(strings, refusal.kind, row, remote), tone: _Tone.quiet, identifier: '$identifier-help'),
+        _Sub.refusal(refusal, identifier: identifier),
+        if (_refusalHelp(strings, refusal.kind, row, remote) case final String help)
+          _Sub(text: help, tone: _Tone.quiet, identifier: '$identifier-help'),
         if (fix != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
@@ -1018,9 +1003,9 @@ class _Refused extends StatelessWidget {
 /// A fix-it chip's label, its tooltip's sentence and command, and what it runs.
 typedef _Fix = ({String label, String tip, String command, VoidCallback run});
 
-/// The fix-it for a refusal of [kind] on [remote] (Story 11.22; DS PushDialog.prompt.md "Help for Git switchers"):
-/// Track for a non-tracking or new remote bookmark, Fetch for a conflicted remote ref, Push with --deleted for a deleted
-/// ref the mode skips; none otherwise. Its tooltip says what it does over the command it runs.
+/// The fix-it for a refusal of [kind] on [remote] (DS PushDialog.prompt.md "Help for Git switchers"): Track for a
+/// non-tracking or new remote bookmark, Fetch for a conflicted remote ref; none otherwise. Its tooltip says what it does
+/// over the command it runs.
 _Fix? _fixFor(AppLocalizations strings, PushSheetModel model, PushRowKey row, PushRefusalKind kind, String remote) {
   final String symbol = remoteBookmarkSymbol(row.name, remote);
   final String shown = shownRefName(row.name, remote);
@@ -1037,12 +1022,6 @@ _Fix? _fixFor(AppLocalizations strings, PushSheetModel model, PushRowKey row, Pu
       tip: strings.tipPushFixFetch,
       command: jjCommand(<String>['git', 'fetch']), // l10n-ignore: jj command
       run: () => unawaited(model.fetchAndReplan(row)),
-    ),
-    PushRefusalKind.deleted when model.mode != PushMode.deleted => (
-      label: strings.pushFixDeleted,
-      tip: strings.tipPushFixDeleted,
-      command: jjCommand(<String>['git', 'push', '--deleted']), // l10n-ignore: jj command
-      run: () => model.setMode(PushMode.deleted),
     ),
     _ => null,
   };
@@ -1689,9 +1668,9 @@ Color _toneColor(ZsColors colors, _Tone tone) => switch (tone) {
   _Tone.none => colors.textDim,
 };
 
-/// The plain explanation of a refusal of [kind] for [key] on [remote] (Story 11.22): chosen by the bridge's kind,
-/// never by jj's text.
-String _refusalHelp(AppLocalizations strings, PushRefusalKind kind, PushRowKey key, String remote) {
+/// The plain explanation of a refusal of [kind] for [key] on [remote]: chosen by the bridge's kind, never by jj's text.
+/// A deleted ref has none, as jj refuses none that is named by hand.
+String? _refusalHelp(AppLocalizations strings, PushRefusalKind kind, PushRowKey key, String remote) {
   final tag = key.kind == PushRefKind.tag;
   return switch (kind) {
     PushRefusalKind.localConflicted => strings.pushHelpLocalConflicted(key.name),
@@ -1704,7 +1683,7 @@ String _refusalHelp(AppLocalizations strings, PushRefusalKind kind, PushRowKey k
     ),
     PushRefusalKind.newRemote when tag => strings.pushHelpNewRemoteTag(remote),
     PushRefusalKind.newRemote => strings.pushHelpNewRemote(shownRefName(key.name, remote)),
-    PushRefusalKind.deleted => strings.pushHelpDeleted(key.name),
+    PushRefusalKind.deleted => null,
   };
 }
 
@@ -1757,8 +1736,11 @@ List<InlineSpan> _sentenceSpans(String text, PushLineTarget at, TextStyle style,
   ];
 }
 
-/// jj's words for the move of [line]. Two commits without a kind are a move whose direction is open: its place shows a
-/// Skeleton with [skeleton].
+/// A no-break space: what it joins stays in one row when a line breaks.
+const _glue = '\u{A0}';
+
+/// jj's words for the move of [line], which breaks only between its two commits. Two commits without a kind are a move
+/// whose direction is open: its place shows a Skeleton with [skeleton].
 List<InlineSpan> _moveSpans(
   PushLine line, {
   required bool skeleton,
@@ -1769,22 +1751,22 @@ List<InlineSpan> _moveSpans(
   final bool both = from != null && to != null;
   return <InlineSpan>[
     if (kind != null)
-      TextSpan(text: 'move ${kind.name} ') // l10n-ignore: jj's words
+      TextSpan(text: 'move$_glue${kind.name}$_glue') // l10n-ignore: jj's words
     else if (both && from.commit != to.commit) ...<InlineSpan>[
-      const TextSpan(text: 'move '), // l10n-ignore: jj's word
+      const TextSpan(text: 'move$_glue'), // l10n-ignore: jj's word
       WidgetSpan(
         alignment: PlaceholderAlignment.middle,
         child: SizedBox(width: _directionWidth, height: 10, child: skeleton ? const ZsSkeleton(waits: false) : null),
       ),
-      const TextSpan(text: ' '),
+      const TextSpan(text: _glue),
     ],
     if (from != null) ...<InlineSpan>[
-      const TextSpan(text: 'from '), // l10n-ignore: jj's word
+      const TextSpan(text: 'from$_glue'), // l10n-ignore: jj's word
       ..._idSpans(from.change, from.commit, style, colors),
     ],
     if (both) const TextSpan(text: ' '),
     if (to != null) ...<InlineSpan>[
-      const TextSpan(text: 'to '), // l10n-ignore: jj's word
+      const TextSpan(text: 'to$_glue'), // l10n-ignore: jj's word
       ..._idSpans(to.change, to.commit, style, colors),
     ],
   ];
@@ -1795,17 +1777,31 @@ List<InlineSpan> _moveSpans(
 const double _directionWidth = 7 * .6 * ZsType.fsSm;
 
 /// The text of [_idSpans] for [at].
-String _idText(PushLineTarget at) => '${at.change.short()} ${_shortCommit(at.commit)}';
+String _idText(PushLineTarget at) => '${_joined(at.change.short())}$_glue${_shortCommit(at.commit)}';
 
-/// A commit as the sheet names it: its [change] id, then the [commit] id's first 12 hex digits dimmed.
+/// [id] with a joiner, which has no width, after the "/" of a divergent change's `/n`: a line may break there too. Of
+/// the two joiners Unicode has, JetBrains Mono knows this one, so no other font comes in and changes the row's height.
+String _joined(String id) => id.replaceAll('/', '/\u{FEFF}');
+
+/// A commit as the sheet names it: its [change] id, then the [commit] id's first 12 hex digits dimmed. Both stay in one
+/// row.
 List<InlineSpan> _idSpans(ZsChangeId change, String commit, TextStyle style, ZsColors colors) => <InlineSpan>[
-  change.span(style, strong: style.color ?? colors.text),
-  const TextSpan(text: ' '),
+  _joinedSpan(change.span(style, strong: style.color ?? colors.text)),
+  const TextSpan(text: _glue),
   TextSpan(
     text: _shortCommit(commit),
     style: style.copyWith(color: colors.textDim),
   ),
 ];
+
+/// [id] with every text of it [_joined].
+TextSpan _joinedSpan(TextSpan id) => TextSpan(
+  text: id.text == null ? null : _joined(id.text!),
+  style: id.style,
+  children: <InlineSpan>[
+    for (final InlineSpan part in id.children ?? const <InlineSpan>[]) _joinedSpan(part as TextSpan),
+  ],
+);
 
 // change-id-ignore: a commit id
 String _shortCommit(String commit) => commit.substring(0, math.min(12, commit.length));
@@ -1983,6 +1979,8 @@ class _Name extends StatelessWidget {
 /// One remote's line under a row, before the dry runs answer, after them and after the push: what the push does to the
 /// ref there, as far as [line] tells it, and a pill. The remote stands in the sentence of a ref that is new or deleted
 /// there; with [several] it stands before every line instead.
+///
+/// A line that does not fit in one row breaks at its spaces, except at a [_glue].
 class _RemoteLine extends StatelessWidget {
   const _RemoteLine({
     required this.remote,
@@ -2006,43 +2004,98 @@ class _RemoteLine extends StatelessWidget {
     final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm);
     final PushLine? line = this.line;
     final TextStyle style = mono.copyWith(color: _toneColor(colors, _actionTone(line?.kind)));
-    final (String, _Tone)? pill = this.pill;
-    return Row(
-      spacing: 10,
-      children: <Widget>[
-        if (several) Text(remote, style: mono.copyWith(color: colors.textDim)),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: line == null
-                  ? null
-                  : _lineSpans(
-                      line,
-                      remote: several ? null : remote,
-                      skeleton: skeleton,
-                      strings: context.l10n,
-                      style: style,
-                      colors: colors,
-                    ),
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
+    return _Beside(
+      before: several ? Text(remote, style: mono.copyWith(color: colors.textDim)) : null,
+      line: Text.rich(
+        TextSpan(
+          children: line == null
+              ? null
+              : _lineSpans(
+                  line,
+                  remote: several ? null : remote,
+                  skeleton: skeleton,
+                  strings: context.l10n,
+                  style: style,
+                  colors: colors,
+                ),
+        ),
+        style: style,
+      ),
+      after: switch (pill) {
+        null => null,
+        (final String label, final _Tone tone) => Text(
+          label,
+          // As high a line as the ids': a pill that comes with the dry runs must not make the row taller.
+          style: ZsType.meta.copyWith(
+            fontWeight: FontWeight.w500,
+            fontVariations: const <FontVariation>[FontVariation.weight(500)],
+            color: _toneColor(colors, tone),
           ),
         ),
-        if (pill != null)
-          Text(
-            pill.$1,
-            // As high a line as the ids': a pill that comes with the dry runs must not make the row taller.
-            style: ZsType.meta.copyWith(
-              fontWeight: FontWeight.w500,
-              fontVariations: const <FontVariation>[FontVariation.weight(500)],
-              color: _toneColor(colors, pill.$2),
-            ),
-          ),
-      ],
+      },
     );
   }
+}
+
+/// [line] between [before] and [after], which stand on its first row. Where they leave less room than the line's widest
+/// part needs, as beside a long remote name, [after] goes below the line, and [before] above it if it alone takes too
+/// much.
+class _Beside extends StatelessWidget {
+  const _Beside({required this.before, required this.line, required this.after});
+
+  static const double _gap = 10;
+
+  final Text? before;
+  final Text line;
+  final Text? after;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final Text? before = this.before;
+      final Text? after = this.after;
+      final double part = _widthsOf(context, line).part;
+      final double left = before == null ? 0 : _widthsOf(context, before).row + _gap;
+      final double right = after == null ? 0 : _gap + _widthsOf(context, after).row;
+      final bool above = left + part > box.maxWidth;
+      final bool below = (above ? 0 : left) + part + right > box.maxWidth;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (above) ?before,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: _gap,
+            children: <Widget>[
+              if (!above) ?before,
+              Expanded(child: line),
+              if (!below) ?after,
+            ],
+          ),
+          if (below && after != null) Align(alignment: AlignmentDirectional.centerEnd, child: after),
+        ],
+      );
+    },
+  );
+}
+
+/// How wide [text] is in one row, and its widest part that no row breaks.
+({double row, double part}) _widthsOf(BuildContext context, Text text) {
+  final painter = TextPainter(
+    text: TextSpan(
+      // The text engine takes an open direction for a word of its own; its place is as wide as "forward".
+      text: (text.data ?? text.textSpan!.toPlainText()).replaceAll(
+        String.fromCharCode(PlaceholderSpan.placeholderCodeUnit),
+        PushActionKind.forward.name,
+      ),
+      style: DefaultTextStyle.of(context).style.merge(text.style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final ({double part, double row}) widths = (row: painter.width, part: painter.minIntrinsicWidth);
+  painter.dispose();
+  return widths;
 }
 
 /// A note line under a row's name.

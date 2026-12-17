@@ -31,11 +31,11 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 ///   no refusal, and the dry runs' rows replace them. Their ticks ([tickOf]) come with the dry run of the mode.
 /// - **Rows** are the union of the dry runs bare, `--tracked`, `--all` and `--deleted` for the chosen remotes, keyed by
 ///   kind and name: bookmarks before tags, each in the order `jj bookmark list` and `jj tag list` print them. The mode's
-///   plan is its selection: a row it pushes is ticked, one it skips shows "skipped" with jj's reason and hint and never
-///   changes the command — unless the skip is a commit check the user allowed, which the flag then sends. A hand toggle
-///   switches to the custom mode with the ticked set; a row is tickable by hand only while naming it is not refused on
-///   any chosen remote ([PushRef.explicitRefusal]) and every reason jj refuses its commit for is allowed. A new remote
-///   ref is no refusal: `--bookmark` / `--tag` tracks it.
+///   plan is its selection: a row it pushes is ticked, one it skips is not and never changes the command — unless the
+///   skip is a commit check the user allowed, which the flag then sends. A hand toggle switches to the custom mode with
+///   the ticked set; a row is tickable by hand only while naming it is not refused on any chosen remote
+///   ([PushRef.explicitRefusal]) and every reason jj refuses its commit for is allowed. A new or a deleted ref is no
+///   refusal: `--bookmark` / `--tag` tracks the one and deletes the other.
 /// - **Untracked same-name refs** ([PushRef.untracked]): one that is equal or behind the local ref ticks, and [push]
 ///   tracks it first ([tracks], one `jj bookmark track` / `jj tag track` per remote); one the remote is ahead of, or
 ///   that diverged, cannot be ticked ([blockedOf]) and offers its actions.
@@ -453,17 +453,6 @@ class PushSheetModel extends ChangeNotifier {
   PushRef? refOn(PushRowKey key, String remote) {
     final PushRef? own = _mode == PushMode.custom ? null : _refsIn(_plans[_mode], key, remote: remote).firstOrNull;
     return own ?? _modes.map((mode) => _refsIn(_plans[mode], key, remote: remote).firstOrNull).nonNulls.firstOrNull;
-  }
-
-  /// The skip refusal of [key] on [remote] in the current bulk mode, when its plan skips it — but not a new remote ref
-  /// (naming it pushes it) or an untracked same-name ref the bridge classified (its own note says what happens).
-  PushRefusal? skippedOn(PushRowKey key, String remote) {
-    if (_mode == PushMode.custom) {
-      return null;
-    }
-    final PushRef? ref = _refsIn(_plans[_mode], key, remote: remote).firstOrNull;
-    final PushRefusal? refusal = ref != null && ref.path != PushPath.push && !sent(key) ? ref.refusal : null;
-    return refusal == null || refusal.kind == PushRefusalKind.newRemote || _classified(ref!, refusal) ? null : refusal;
   }
 
   /// The commit check's rejection of [key], when one plan reports it.

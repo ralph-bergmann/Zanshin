@@ -6394,12 +6394,6 @@ abstract class AppLocalizations {
   /// **'not sent'**
   String get pushSheetNotSent;
 
-  /// A ref the chosen mode skips; jj's reason follows.
-  ///
-  /// In en, this message translates to:
-  /// **'skipped'**
-  String get pushSheetSkipped;
-
   /// A ref that cannot be named by hand; jj's reason follows.
   ///
   /// In en, this message translates to:
@@ -6718,12 +6712,6 @@ abstract class AppLocalizations {
   /// **'not pushed'**
   String get pushSheetNotReached;
 
-  /// Story 11.22: the bare or bulk mode's quiet skip line when ticking the row would still push it; refusal is jj's text verbatim.
-  ///
-  /// In en, this message translates to:
-  /// **'{refusal} — tick it to push it anyway'**
-  String pushSheetSkipTick(String refusal);
-
   /// Story 11.22: plain explanation under jj's refusal of a conflicted local bookmark or tag.
   ///
   /// In en, this message translates to:
@@ -6759,12 +6747,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'jj git push only moves tags that track {remote}; naming the tag creates it there.'**
   String pushHelpNewRemoteTag(String remote);
-
-  /// Story 11.22: plain explanation under jj's refusal 'Refusing to push deleted bookmark …'.
-  ///
-  /// In en, this message translates to:
-  /// **'You deleted {name} here. jj pushes a deletion only when asked (--deleted), so a remote branch never disappears by accident.'**
-  String pushHelpDeleted(String name);
 
   /// Story 11.22: plain explanation under jj's 'has no description' commit check.
   ///
@@ -6813,12 +6795,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fetch'**
   String get pushFixFetch;
-
-  /// Story 11.22: fix-it chip that switches the sheet to the --deleted mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Push with --deleted'**
-  String get pushFixDeleted;
 
   /// Story 11.22: clause of the Opened toast after a conversion left one remote bookmark untracked.
   ///
@@ -7023,12 +6999,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downloads the remote’s current state, so jj sees what changed there.'**
   String get tipPushFixFetch;
-
-  /// Tooltip of the Push sheet's Push with --deleted fix-it, above jj git push --deleted.
-  ///
-  /// In en, this message translates to:
-  /// **'Deletes on the remote the bookmarks you deleted here.'**
-  String get tipPushFixDeleted;
 
   /// Tooltip of a Push sheet remote chip jj git push uses without --remote.
   ///
