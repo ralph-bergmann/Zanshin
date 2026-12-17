@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerScrollEvent, kSecondaryMouseButton;
 import 'package:flutter/rendering.dart' show RenderEditable, RenderParagraph;
 import 'package:flutter/services.dart';
@@ -161,14 +163,26 @@ extension on SettingsRig {
   /// Two fingers on the trackpad over the editor, which scroll by [delta] and then rest, so nothing rolls on;
   /// [whileDown] runs before they lift.
   Future<void> trackpad(double delta, {VoidCallback? whileDown}) async {
+    await pull(area.intersect(room).center, Offset(0, delta), whileDown: whileDown);
+    await tester.pumpAndSettle();
+  }
+
+  /// A flick on the trackpad over the editor: two fingers scroll by [delta] and lift while they move.
+  Future<void> flick(double delta) async {
+    await fling(area.intersect(room).center, Offset(0, delta), 4000);
+    await tester.pumpAndSettle();
+  }
+
+  /// [trackpad] at [at], up to the lift of the fingers.
+  Future<void> pull(Offset at, Offset delta, {VoidCallback? whileDown}) async {
+    await _pointAt(at);
     final pointer = TestPointer(9, PointerDeviceKind.trackpad);
-    final Offset at = area.intersect(room).center;
     await tester.sendEventToBinding(pointer.panZoomStart(at));
     for (var i = 1; i <= 10; i++) {
       await tester.sendEventToBinding(
         pointer.panZoomUpdate(
           at,
-          pan: Offset(0, -delta * i / 10),
+          pan: -delta * (i / 10),
           timeStamp: Duration(milliseconds: 100 * i),
         ),
       );
@@ -176,13 +190,45 @@ extension on SettingsRig {
     }
     whileDown?.call();
     await tester.sendEventToBinding(pointer.panZoomEnd(timeStamp: const Duration(seconds: 3)));
-    await tester.pumpAndSettle();
   }
 
-  /// A flick on the trackpad over the editor: two fingers scroll by [delta] and lift while they move.
-  Future<void> flick(double delta) async {
-    await tester.trackpadFlingFrom(area.intersect(room).center, Offset(0, -delta), 4000);
-    await tester.pumpAndSettle();
+  /// [flick] at [at] with [speed], up to the lift of the fingers.
+  Future<void> fling(Offset at, Offset delta, double speed) async {
+    await _pointAt(at);
+    await tester.trackpadFlingFrom(at, -delta, speed);
+  }
+
+  /// Runs [gesture] with the text at one of its ends, and checks how the text springs back, in frames at 60 Hz from the
+  /// end of [gesture]: it has one peak, and from there it falls to its place without a jump.
+  Future<void> expectSmoothBounce(String reason, AsyncCallback gesture) async {
+    final Offset rest = caretAt(0).topLeft;
+    double overscroll() => (caretAt(0).topLeft - rest).distance;
+    await gesture();
+    final frames = <double>[overscroll()];
+    while (tester.binding.hasScheduledFrame && frames.length < 300) {
+      await tester.pump(const Duration(microseconds: 16667));
+      frames.add(overscroll());
+    }
+    final double peak = frames.reduce(math.max);
+    final all = '$reason:${frames.map((frame) => frame.round()).join(', ')}';
+    expect(peak, greaterThan(20), reason: 'the text leaves its end, $all');
+    for (final (int i, double frame) in frames.indexed.skip(1)) {
+      final double before = frames[i - 1];
+      if (i <= frames.indexOf(peak)) {
+        expect(frame, greaterThanOrEqualTo(before), reason: 'rising, $all');
+      } else {
+        expect(frame, inInclusiveRange(before - peak / 4, before), reason: 'falling, $all');
+      }
+    }
+    expect(frames.last, 0, reason: all);
+  }
+
+  /// Rests the mouse pointer at [at], where it is on a Mac while the fingers scroll.
+  Future<void> _pointAt(Offset at) async {
+    final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(at);
+    await tester.pump();
   }
 
   Future<void> _wheel(Offset at, double delta) async {
@@ -1439,6 +1485,65 @@ void main() {
         }
       }, variant: mac);
     }
+
+    for (final (double way, String end) in <(double, String)>[(1, 'end'), (-1, 'start')]) {
+      for (final (Size size, bool refused) in <(Size, bool)>[
+        (const Size(620, 420), false),
+        (const Size(620, 420), true),
+        (const Size(620, 740), false),
+        (const Size(620, 740), true),
+        (const Size(821, 841), false),
+      ]) {
+        testWidgets('at ${size.width.toInt()} × ${size.height.toInt()} ${refused ? 'with' : 'without'} a refusal the '
+            'text springs back smoothly from its $end', (tester) async {
+          final rig = SettingsRig(tester);
+          await rig.openConfigIn(size);
+          if (refused) {
+            rig.refuse(spot: 0);
+            await rig.editLong();
+            await rig.click('settings-config-save');
+          }
+          await rig.scrollEditor(way * 5000);
+          await rig.scrollPage(way * 5000);
+          final Rect shown = rig.area.intersect(rig.room);
+          final near = Offset(shown.center.dx, way > 0 ? shown.bottom - 16 : shown.top + 16);
+          final strong = Offset(0, way * 100);
+          await rig.expectSmoothBounce('a strong flick near the $end', () => rig.fling(near, strong, 4000));
+          await rig.expectSmoothBounce('a strong flick', () => rig.fling(shown.center, strong, 4000));
+          await rig.expectSmoothBounce('a weak flick', () => rig.fling(near, Offset(0, way * 60), 1500));
+          await rig.expectSmoothBounce('a pull', () => rig.pull(near, Offset(0, way * 200)));
+        }, variant: mac);
+      }
+
+      testWidgets('sideways the text springs back smoothly from the $end of a long line', (tester) async {
+        final rig = SettingsRig(tester);
+        rig.env.configFileTexts[_userPath] = 'a = "${'long' * 100}"\n$_longText';
+        await rig.openConfig();
+        tester.view.physicalSize = const Size(620, 740);
+        await tester.pumpAndSettle();
+        final Offset at = way > 0
+            ? rig.area.centerRight - const Offset(16, 0)
+            : rig.area.centerLeft + const Offset(60, 0);
+        await rig.pull(at, Offset(way * 9000, 0));
+        await tester.pumpAndSettle();
+        await rig.expectSmoothBounce('a flick', () => rig.fling(at, Offset(way * 100, 0), 4000));
+        await rig.expectSmoothBounce('a pull', () => rig.pull(at, Offset(way * 200, 0)));
+      }, variant: mac);
+    }
+
+    testWidgets('the text springs back smoothly while the editor loses the focus', (tester) async {
+      final rig = SettingsRig(tester);
+      await rig.openConfigIn(const Size(620, 740));
+      await rig.editLong();
+      await rig.scrollEditor(5000);
+      await rig.expectSmoothBounce('a flick', () async {
+        // Without a mouse pointer, which would rebuild the editor too.
+        await tester.trackpadFlingFrom(rig.area.center, const Offset(0, -100), 4000);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(focusedIdentifier(), 'settings-config-editor');
+        FocusManager.instance.primaryFocus!.unfocus();
+      });
+    }, variant: mac);
 
     testWidgets('Tab goes editor → Show → Revert → Save with the page at its start; ⌘[ works on Revert', (
       tester,

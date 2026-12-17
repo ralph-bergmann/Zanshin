@@ -1021,6 +1021,10 @@ class _EditorField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
+    // A scroll view that is past its end jumps back when its content is laid out. At the normal text size Flutter's
+    // text field takes the system's text scaler for a new one and asks for a layout at every rebuild; the mouse pointer
+    // leaving the text is enough. It recognizes a linear scaler of the same size.
+    final scaler = TextScaler.linear(MediaQuery.textScalerOf(context).scale(1));
     return SingleChildScrollView(
       controller: page.horizontal,
       scrollDirection: Axis.horizontal,
@@ -1040,23 +1044,26 @@ class _EditorField extends StatelessWidget {
                   skipTraversal: true,
                   includeSemantics: false,
                   onKeyEvent: (_, event) => zsTextMenuKey(event) ?? KeyEventResult.ignored,
-                  child: TextField(
-                    controller: page.text,
-                    focusNode: page.focus,
-                    decoration: null,
-                    style: style,
-                    strutStyle: strut,
-                    maxLines: null,
-                    keyboardType: TextInputType.multiline,
-                    textInputAction: TextInputAction.newline,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    smartDashesType: SmartDashesType.disabled,
-                    smartQuotesType: SmartQuotesType.disabled,
-                    cursorColor: ZsColors.of(context).text,
-                    undoController: page.undo,
-                    // The DS text menu (TextField.prompt.md:11).
-                    contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, page.undo),
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(textScaler: scaler),
+                    child: TextField(
+                      controller: page.text,
+                      focusNode: page.focus,
+                      decoration: null,
+                      style: style,
+                      strutStyle: strut,
+                      maxLines: null,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      smartDashesType: SmartDashesType.disabled,
+                      smartQuotesType: SmartQuotesType.disabled,
+                      cursorColor: ZsColors.of(context).text,
+                      undoController: page.undo,
+                      // The DS text menu (TextField.prompt.md:11).
+                      contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, page.undo),
+                    ),
                   ),
                 ),
               ),
