@@ -318,6 +318,54 @@ void main() {
       );
     }
 
+    testWidgets("upstream refuses the change's new bookmark in the first of two pushes: Push again sends the bookmark "
+        'that exists here now, then the second push', (tester) async {
+      final rig = _Rig(tester);
+      await rig.openTwoRemotes();
+      final PushSheetModel model = rig.model;
+      Finder id(String identifier) => find.bySemanticsIdentifier(identifier);
+      await tester.tap(id('push-row-bookmark-docs-check'));
+      await tester.tap(id('push-change-check'));
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(of: id('push-change-name'), matching: find.byType(EditableText)),
+        'mine',
+      );
+      await rig.until(() => !model.checking);
+      const second = 'jj git push --remote origin --bookmark beta --tag v2';
+      expect(model.command, 'jj git push --bookmark main --named mine=@-\n$second');
+      final File hook = (await tester.runAsync(() => rig.refuseMine('upstream')))!;
+      await tester.tap(id('push-submit'));
+      await rig.until(() => model.phase == PushSheetPhase.done);
+      expect(rig.pushed, isEmpty);
+      final GitPushResult first = model.outcome!.ran.single;
+      expect((first.recorded, first.failure?.kind), (true, PushFailureKind.someRefsFailed));
+      expect(await tester.runAsync(() => rig.refs('upstream', commit: rig.commits.last)), <String>{'heads/main'});
+
+      hook.deleteSync();
+      final commands = <String>{};
+      model.addListener(() {
+        if (model.phase == PushSheetPhase.pushing) {
+          commands.add(<String>[...model.tracks.map((track) => track.command), model.command].join('\n'));
+        }
+      });
+      await tester.tap(id('push-again'));
+      await rig.until(() => model.closing || model.pushError != null);
+      expect(model.pushError, isNull);
+      expect(commands.first, 'jj bookmark track mine@upstream\njj git push --bookmark mine\n$second');
+      expect(rig.pushed.map((result) => result.failure?.kind), <PushFailureKind?>[
+        PushFailureKind.someRefsFailed,
+        null,
+        null,
+      ]);
+      await tester.runAsync(() async {
+        final String pushed = rig.commits.last;
+        expect(await rig.refs('origin', commit: pushed), <String>{'heads/beta', 'heads/main', 'heads/mine', 'tags/v2'});
+        expect(await rig.refs('upstream', commit: pushed), <String>{'heads/main', 'heads/mine'});
+      });
+      await rig.close();
+    });
+
     testWidgets('Undo in the toast takes back both pushes, Redo brings both back', (tester) async {
       final rig = _Rig(tester);
       await rig.openTwoRemotes();
@@ -474,6 +522,15 @@ class _Rig {
     '--format=%(refname:lstrip=1)',
     if (commit != null) '--points-at=$commit',
   ])).trim().split('\n').toSet();
+
+  /// Makes [remote] refuse the bookmark `mine` and take every other, until the returned hook is deleted.
+  Future<File> refuseMine(String remote) async {
+    final hook = File('${_dir.path}/$remote.git/hooks/update')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('#!/bin/sh\n[ "\$1" != refs/heads/mine ]\n');
+    expect((await Process.run('chmod', <String>['+x', hook.path])).exitCode, 0);
+    return hook;
+  }
 
   /// What jj answers to [request], past the sheet.
   Future<GitPushResult> push(PushRequest request) =>

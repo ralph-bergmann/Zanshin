@@ -123,6 +123,8 @@ void main() {
         ],
       );
       expect(_box(tester, _betaUpstream), (value: false, enabled: false));
+      expect(tester.widget<ZsCheckbox>(_checkbox(_betaUpstream)).disabledReason, _undescribed.message);
+      expect(_tip(tester, find.text(_off)), (_undescribed.message, null), reason: 'no tooltip asks for a tick');
       await _tap(tester, 'push-allow-emptyDescription');
       expect(_box(tester, _betaUpstream), (value: false, enabled: true));
       await _tap(tester, _betaUpstream);
@@ -220,6 +222,111 @@ void main() {
       _command(tester),
       'jj git push --bookmark main\njj git push --remote origin --bookmark beta --allow-empty-description',
     );
+    await rig.close();
+  });
+
+  testWidgets(
+    'the note names a remote that a push sends nothing to, though another push does, and none that a push does '
+    'not go to',
+    (tester) async {
+      final _Rig one = await _open(tester);
+      await _tap(tester, 'push-row-bookmark-docs-check');
+      await _tap(tester, 'push-row-bookmark-main-check');
+      expect(_command(tester), 'jj git push --remote origin --bookmark beta');
+      expect(_id('push-empty-remotes'), findsNothing, reason: 'the push does not go to upstream');
+      await one.close();
+
+      final _Rig two = await _open(
+        tester,
+        refs: <RepoRef>[
+          RepoRef(
+            'loose',
+            on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.untrackedEqual},
+          ),
+          RepoRef('zeta', on: const <String, OnRemote>{'upstream': OnRemote.older}),
+        ],
+      );
+      for (var i = 0; i < 2; i++) {
+        await _tap(tester, 'push-row-bookmark-zeta-check');
+      }
+      expect(
+        _command(tester),
+        'jj bookmark track loose@upstream\njj git push --bookmark loose\njj git push --remote upstream --bookmark zeta',
+      );
+      expect(
+        tester.widget<Text>(find.descendant(of: _id('push-empty-remotes'), matching: find.byType(Text))).data,
+        'One of the pushes sends nothing to upstream. jj still runs git push there, which fails, and then that push is '
+        'not recorded.',
+        reason: 'zeta goes there',
+      );
+      await two.close();
+    },
+  );
+
+  testWidgets('a bookmark that only its second remote takes: unticking that one, or taking back the Allow that let the '
+      'other one take it, unticks the row', (tester) async {
+    for (final throughAllow in <bool>[false, true]) {
+      final _Rig rig = await _open(
+        tester,
+        refs: <RepoRef>[
+          RepoRef('beta', on: _onOrigin, rejection: _undescribed, rejectedOn: const <String>{'origin'}),
+          RepoRef('main', on: _onBoth),
+        ],
+      );
+      await _tap(tester, 'push-mode-all');
+      expect((_box(tester, _beta).value, _box(tester, _betaUpstream).value), (true, true));
+      if (throughAllow) {
+        // By hand before Allow: the row then keeps that origin does not take it.
+        for (final box in <String>['push-row-bookmark-main-check', 'push-row-bookmark-main-check']) {
+          await _tap(tester, box);
+        }
+        await _tap(tester, 'push-allow-emptyDescription');
+      }
+      await _tap(tester, _betaUpstream);
+      if (throughAllow) {
+        expect(
+          (_box(tester, _beta).value, _box(tester, _betaUpstream).value),
+          (true, false),
+          reason: 'origin takes it',
+        );
+        await _tap(tester, 'push-allow-emptyDescription');
+      }
+      expect(_box(tester, _beta), (value: false, enabled: false), reason: 'through Allow: $throughAllow');
+      expect(_box(tester, _betaUpstream), (value: false, enabled: false));
+      expect(_command(tester), 'jj git push --bookmark main');
+      await rig.close();
+    }
+  });
+
+  testWidgets('three remotes, two of them the default ones: a small checkbox for each second one; a push names its '
+      'remotes unless they are the default ones', (tester) async {
+    final _Rig rig = await _open(
+      tester,
+      remotes: <String>['origin', 'upstream', 'mirror'],
+      configure: (repo) => repo.pushRemoteNames = <String>['origin', 'upstream'],
+      refs: <RepoRef>[
+        RepoRef('beta', on: _onOrigin),
+        RepoRef('main', on: const <String, OnRemote>{..._onBoth, 'mirror': OnRemote.older}),
+      ],
+    );
+    await _tap(tester, 'push-remote-mirror');
+    await tester.pump(const Duration(seconds: 1));
+    await _tap(tester, _betaUpstream);
+    expect(_box(tester, _betaUpstream).value, isTrue);
+    expect(_box(tester, 'push-row-bookmark-beta-mirror-check'), (value: false, enabled: true));
+    const pushes = <String>[
+      'jj git push --remote origin --remote upstream --remote mirror --bookmark main',
+      'jj git push --bookmark beta',
+    ];
+    expect(_command(tester), <String>['jj bookmark track beta@upstream', ...pushes].join('\n'));
+    await _tap(tester, 'push-submit');
+    await tester.pump(const Duration(seconds: 1));
+    expect(rig.ran, <String>['track beta@upstream', ...pushes]);
+    expect(rig.repo.onRemotes, <String>{
+      for (final remote in <String>['origin', 'upstream', 'mirror']) '$remote main',
+      'origin beta',
+      'upstream beta',
+    });
     await rig.close();
   });
 
@@ -568,9 +675,9 @@ void main() {
       await rig.close();
     });
 
-    /// [twoPushes], the first of which goes through although the user stopped it.
-    Future<_Rig> stopTooLate(WidgetTester tester) async {
-      final _Rig rig = await twoPushes(tester);
+    /// [over], or [twoPushes], whose first push goes through although the user stopped it.
+    Future<_Rig> stopTooLate(WidgetTester tester, {_Rig? over}) async {
+      final _Rig rig = over ?? await twoPushes(tester);
       final first = Completer<void>();
       rig.repo
         ..pushGate = first
@@ -590,9 +697,31 @@ void main() {
       expect(rig.ran, <String>['jj git push --bookmark main']);
       expect(_result(tester), <String>['beta | origin: not pushed', 'main | origin: pushed | upstream: pushed']);
       expect(_note(tester), 'Push stopped. Nothing more was sent.');
+      expect(_command(tester), 'jj git push --bookmark main', reason: 'the footer lists what ran');
       await _tap(tester, 'push-again');
       await tester.pump(const Duration(seconds: 1));
       expect(rig.ran.skip(1), <String>['jj git push --remote origin --bookmark beta']);
+      await rig.close();
+    });
+
+    testWidgets('a Stop after a first push that had nothing to send: the note says that nothing was sent', (
+      tester,
+    ) async {
+      final _Rig rig = await _open(
+        tester,
+        refs: <RepoRef>[
+          RepoRef('beta', on: _onOrigin),
+          RepoRef(
+            'even',
+            on: const <String, OnRemote>{'origin': OnRemote.untrackedEqual, 'upstream': OnRemote.untrackedEqual},
+          ),
+        ],
+      );
+      await _tap(tester, 'push-row-bookmark-even-check');
+      await stopTooLate(tester, over: rig);
+      expect(rig.ran.last, 'jj git push --bookmark even');
+      expect(rig.model.phase, PushSheetPhase.done);
+      expect(_note(tester), 'Push stopped. Nothing was sent.');
       await rig.close();
     });
 
@@ -733,6 +862,23 @@ void main() {
       },
     );
 
+    testWidgets('jj refuses the first one, which takes the change: the result has the change under its name, and Push '
+        'again sends it as the change', (tester) async {
+      final _Rig rig = await withName(tester);
+      rig.repo.answerPush = (_, _) => throw const ZanshinFfiException('jj.git_push_failed', 'remote hung up');
+      await _tap(tester, 'push-submit');
+      await tester.pump(const Duration(seconds: 1));
+      expect(_result(tester), contains('mine | origin: not pushed | upstream: not pushed'));
+      rig.repo.answerPush = (_, result) => result;
+      await _tap(tester, 'push-again');
+      await tester.pump(const Duration(seconds: 1));
+      expect(rig.ran.skip(1), <String>[
+        'jj git push --bookmark main --named mine=@',
+        'jj git push --remote origin --bookmark beta',
+      ], reason: 'jj recorded nothing, so the bookmark does not exist here');
+      await rig.close();
+    });
+
     testWidgets('jj refuses the dry run of the second: its reason stands once, in the footer, not under the name', (
       tester,
     ) async {
@@ -837,6 +983,10 @@ void main() {
       final Map<String, Rect> before = _rows(tester);
       await _tap(tester, '$row-check');
       expect(_box(tester, '$row-check'), (value: false, enabled: false));
+      expect(
+        tester.widget<ZsCheckbox>(_checkbox('$row-check')).disabledReason,
+        "upstream's fix moved two ways since your last fetch. Fetching brings it up to date.",
+      );
       expect(_rows(tester), before);
 
       final int sent = rig.repo.log.length;
@@ -1018,7 +1168,7 @@ String? _pill(WidgetTester tester, String row, String remote) {
 
 /// The result view, a row per bookmark: `<name> | <remote>: <what became of it> | …`.
 List<String> _result(WidgetTester tester) => <String>[
-  for (final name in <String>['beta', 'docs', 'main', 'push-ovknlmro'])
+  for (final name in <String>['beta', 'docs', 'main', 'mine', 'push-ovknlmro'])
     if (_id('push-result-bookmark-$name').evaluate().isNotEmpty)
       <String>[
         name,

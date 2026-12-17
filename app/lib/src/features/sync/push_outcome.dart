@@ -110,8 +110,8 @@ class PushOutcome {
   /// The answer of the push that did not succeed in full; null when it did not start.
   final GitPushResult? failed;
 
-  /// Whether an earlier push of the click went through before the one that did not.
-  bool get later => ran.any((result) => result.failure == null);
+  /// Whether an earlier push of the click sent something before the one that did not go through.
+  bool get later => ran.any((result) => result.failure == null && !result.nothingChanged);
 
   /// How many of the pushes jj was asked for: those that ran, and the one it refused before the network.
   int get started => failed == null && failure?.kind != PushFailureKind.cancelled ? ran.length + 1 : ran.length;

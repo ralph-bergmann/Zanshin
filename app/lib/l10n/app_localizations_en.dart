@@ -4509,6 +4509,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String pushSheetEmptyPush(String remotes) {
+    return 'One of the pushes sends nothing to $remotes. jj still runs git push there, which fails, and then that push is not recorded.';
+  }
+
+  @override
   String get pushSheetSigning =>
       'revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.';
 

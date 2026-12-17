@@ -3095,6 +3095,11 @@
     "description": "Warning when one of several chosen remotes gets nothing.",
     "placeholders": {"remotes": {"type": "String", "example": "upstream"}}
   },
+  "pushSheetEmptyPush": "One of the pushes sends nothing to {remotes}. jj still runs git push there, which fails, and then that push is not recorded.",
+  "@pushSheetEmptyPush": {
+    "description": "pushSheetEmptyRemotes with several jj git push in a row: another one can send something there.",
+    "placeholders": {"remotes": {"type": "String", "example": "upstream"}}
+  },
   "pushSheetSigning": "revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.",
   "@pushSheetSigning": {"description": "Note while revsets.git-sign-on-push is not none(), before the dry run tells what the push signs."},
   "pushSheetSigningPlan": "{count, plural, =0{Signs nothing: revsets.git-sign-on-push names no mutable commit to push.} =1{Signs 1 commit: revsets.git-sign-on-push names it, so the push signs it and rebases its descendants, and the pushed ids can differ from this preview.} other{Signs {count} commits: revsets.git-sign-on-push names them, so the push signs them and rebases their descendants, and the pushed ids can differ from this preview.}}",

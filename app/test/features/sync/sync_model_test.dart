@@ -1822,6 +1822,9 @@ void main() {
       await tester.pump();
       expect(repo.pushes, hasLength(2));
       expect((rig.model.operations.single, push.ended), (push, false), reason: 'the second one runs');
+      repo.emitProgress(const ProgressEvent(1, 'push', 0.5, ''));
+      await tester.pump();
+      expect(push.progress, 0.75, reason: 'the second one goes on where the first ended');
 
       repo.pushGate!.complete();
       await tester.pump();

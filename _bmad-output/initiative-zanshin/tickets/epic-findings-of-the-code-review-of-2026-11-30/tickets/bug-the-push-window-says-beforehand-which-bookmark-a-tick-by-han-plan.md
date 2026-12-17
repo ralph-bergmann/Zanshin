@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/project-context.md
   - _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/bug-the-push-window-says-beforehand-which-bookmark-a-tick-by-han.md
@@ -187,7 +187,8 @@ Decisions that the plan left open:
 
 - **Other remotes:** a newly chosen remote gets the answer "no" for a ticked row that another chosen remote already has. A "no" counts while it is unknown whether the ref is new there. A row that is on no remote yet still goes wherever it is new (BUG-07).
 - **A commit that jj refuses on one remote only:** jj checks only the commits that a push adds to a remote, so a mode can send a row to origin and skip it on upstream. A tick in another row keeps that: the mode's "no" is written down where jj refuses the commit, as where it refuses the name, and counts until Allow takes the reason away.
-- **Nothing to push** in a choice by hand needs a row that goes somewhere.
+- **Nothing to push** in a choice by hand needs a row that goes somewhere. A row that goes nowhere loses its tick.
+- **The note about a remote that gets nothing** is about each push with its own remotes. With several pushes it needs one more string, `pushSheetEmptyPush`: "One of the pushes sends nothing to upstream. jj still runs git push there, which fails, and then that push is not recorded." "Nothing goes to upstream." would be untrue where another push sends something there.
 - **Push again and the change:** once jj recorded the first push, which carries the change, its bookmark exists here, and jj refuses to create it again. *Push again* therefore unticks the change and ticks the row of that bookmark for every chosen remote. A remote that has it gets nothing.
 - **Push again and the remotes:** when another program changes the remotes while the pushes run or their result shows, *Push again* reads them first. If others are chosen then, the window waits for the user instead of pushing.
 - **Failed dry runs:** before the old plans go, the window writes down which second remotes a ticked row was not picked for. While one of several dry runs has no plan, the window shows no sign note and no note on a remote that gets nothing.
@@ -272,6 +273,68 @@ Found and left alone: when git fails at a remote, the note in the result view sh
     - `[low]` `[patch]` A test title says that the Fetch ends the conflict — title corrected.
     - `[false]` `[reject]` The gate does not run the render checks (BUG-32) — so by design; they ran here.
     - `[low]` `[patch]` `PushDialog.prompt.md` on Undo — same as the blind hunter's.
+
+### 2026-12-17 — Review pass (follow-up)
+
+- verdicts: 52 findings — high 0, medium 9, low 31, false 12, maybe-false 0
+- findings:
+  - Blind hunter:
+    - `[low]` `[reject]` "Nothing was recorded." although a track ran before the push that failed — the sentence is about the push, and it stood there after a tracked single push before this change too. A truer text needs a string of its own for a rare case.
+    - `[false]` `[reject]` Nothing says that the tracking outlives a failed push and Undo — the ticket accepts that: "Undo takes back the pushes, not the tracking, as today".
+    - `[low]` `[reject]` The default remotes are checked only before the first push — the intent contract says so: "The defaults are checked once, before the first push runs."
+    - `[low]` `[reject]` Push again sends nothing and says nothing when the remotes changed while the result shows — decided so (Implementation Notes). It needs another program; the window then shows the new remotes and an enabled Push. A message needs a state of its own.
+    - `[low]` `[reject]` After an early push the window reads its command and remotes from the current choice — carried: only if the preview and the dry runs disagree about a row.
+    - `[low]` `[reject]` Each line of a second remote works out the tracks of all rows — true, but it costs something only with very many second remotes; a lookup for one row is one more method on the model without a measurement that asks for it.
+    - `[low]` `[patch]` No test has three remotes — added: a small checkbox for each second remote, and a set of remotes that equals the defaults has no `--remote`.
+    - `[medium]` `[patch]` Push again never runs against a real worker — added: upstream refuses the change's new bookmark in the first of two pushes, jj records the rest, and Push again sends what is left. jj does what `PushRepo` does.
+    - `[low]` `[reject]` `undoSteps` compares jj's "sign commits before push" with a copy that no Dart test pins — the string is Zanshin's own and a Rust test pins it. If it ever differed, Undo would refuse, not undo too much.
+    - `[low]` `[reject]` An Undo of several steps loses the count of those done when a later one throws — carried: needs another program between the read of the op log and the step.
+    - `[low]` `[reject]` A disabled small checkbox can show the reason of the other remote — needs two bad commits of which each remote has the other; the same cause as the logged row about two remotes that refuse different commits.
+    - `[false]` `[reject]` "not sent", "will not be pushed" and "not pushed" for one thing — they are three things, and the table *Texts* and the plan name them: a mode leaves the ref out, the small checkbox is off, the push did not get to it.
+    - `[low]` `[reject]` `toastPushedMore` is a part of a sentence, which some languages cannot join — the app is English only.
+    - `[false]` `[reject]` The design system text names jj v0.46.0 — carried: it says at which version the parameters of `jj git push` were read.
+  - Edge case hunter:
+    - `[low]` `[patch]` Unticking the small checkbox of a row that goes nowhere else leaves the row ticked — `toggleCreate` now unticks the row.
+    - `[low]` `[patch]` Taking back Allow leaves such a row ticked — `setAllow` now unticks it; same cause as the row above.
+    - `[low]` `[reject]` After an early push the footer can list other commands than ran — carried.
+    - `[low]` `[reject]` A later step of Undo or Redo throws — carried.
+    - `[low]` `[reject]` "Only the first push is recorded" can name the wrong one — carried: only when the first push finds nothing to send although its dry run did.
+    - `[low]` `[patch]` "Nothing more was sent." after a first push that had nothing to send — `PushOutcome.later` now counts only a push that sent something, so the note reads "Nothing was sent."
+    - `[low]` `[reject]` No Fetch button after a stop among several pushes — carried: the project window's Fetch does it.
+    - `[low]` `[reject]` `git.push` changes while the first of several pushes runs — same as the blind hunter's third finding.
+    - `[low]` `[reject]` The project is left while the second push starts, jj refuses it, and only the log says so — leaving cancels the push first, and a single push behaves the same.
+    - `[false]` `[reject]` `jj bookmark track fresh@origin` for a bookmark that is on no remote but already tracks upstream (BUG-16) — jj refuses the push by name without it, so BUG-15 covers it; the ticket's notes say the same.
+  - Verification gap reviewer (each gap closed with the test it names):
+    - `[medium]` `[patch]` The progress of the second push.
+    - `[medium]` `[patch]` The note about a remote that gets nothing, with several pushes — two tests; they showed the defect in the last row of this list.
+    - `[medium]` `[patch]` The footer after a Stop that comes too late.
+    - `[medium]` `[patch]` The change ticked, and jj refuses the first of two pushes: its row in the result, and Push again.
+    - `[low]` `[patch]` The result of a push that was sent before the dry runs answered.
+    - `[medium]` `[patch]` The tracks before the dry runs answered: a ref that tracks another remote, one that will, and jj's own `@git`.
+    - `[medium]` `[patch]` Why the checkbox of an untracked conflicted row is disabled.
+    - `[low]` `[patch]` The tooltip of a disabled small checkbox.
+    - `[low]` `[patch]` A test title still speaks of the Track chip, which is gone — the test checks the fix-it's plan afterwards, and its title says so now.
+    - `[medium]` `[patch]` Other: `emptyRemotes` compares the chosen remotes with everything the pushes send — with both remotes chosen and only `beta` ticked the window said "Nothing goes to upstream. jj still runs git push there, which fails …", though no push goes there. And where one push does fail that way, the window said nothing if another one sends something there. Each push now counts with its own remotes, as the plan says; with several pushes the note reads "One of the pushes sends nothing to upstream. …", because another one can send something there.
+  - Intent alignment auditor:
+    - `[false]` `[reject]` Push again names `main` for both remotes after a failure jj did not record (BUG-22) — carried: jj knows of no push then, and git sends nothing to the remote that has it already.
+    - `[low]` `[patch]` `PushDialog.prompt.md` says a pick goes to no remote it was not picked for, but a ref that is only new goes to a remote chosen later too — the behaviour is the one of BUG-07; the text now says both.
+    - `[false]` `[reject]` An Undo that is running cannot be taken as one step (BUG-25) — it stops where another operation came in, and its toast says after which step.
+    - `[false]` `[reject]` A refused or stopped track before several pushes shows no result per row (BUG-21) — nothing was sent then, and the plan decided it: the window is ready again with jj's text.
+    - `[false]` `[reject]` The tooltip of a disabled small checkbox is the row's reason (BUG-03) — carried.
+    - `[low]` `[reject]` One sentence for two conflicted remotes (BUG-29) — carried.
+    - `[false]` `[reject]` Texts that the ticket does not have — carried: BUG-20 to BUG-22 need them.
+    - `[low]` `[patch]` The design system quotes "Pushed 2 of 3 — …" for the result, and the app shows jj's words there (BUG-32) — older than this change; `PushDialog.prompt.md` now names the difference.
+    - `[low]` `[reject]` The test of the conflicted row's Fetch shows that the rows are read again, not that the conflict is gone (BUG-30) — BUG-30 asks for the first; what `jj git fetch` does to the conflict is jj's.
+    - `[false]` `[reject]` A long move breaks up to a width of 655 instead of 596 (BUG-12) — decided and written down: the room keeps the rows still.
+    - `[low]` `[patch]` No test for a set of remotes that equals the defaults, beside others — same as the test with three remotes.
+    - `[low]` `[reject]` The notes about signing with two pushes are tested at the model only (BUG-19) — the widgets read one merged plan and have their own tests.
+    - `[medium]` `[patch]` BUG-20 to BUG-22 ran only against the stand-in — same as the test of Push again against a real worker.
+    - `[false]` `[reject]` Redo is not clicked in the toast of the test against a real worker (BUG-26) — carried.
+    - `[low]` `[reject]` Another program's signing between the two pushes counts as this click's own (BUG-25) — its description is the same, so nothing tells them apart; it needs a second program that signs and then records no push within that moment.
+    - `[low]` `[reject]` The conformance test leaves out refs that are conflicted on a remote or tracked before they exist there — the Rust test pins the first, and the plans by name after their tracks cover the second.
+    - `[false]` `[reject]` Tests read tooltips from the widget, not with a hover — `ZsTooltip` shows the message it has; its own tests hover.
+  - Witness entries read against their tests (the dispatch asked for it). Every named test can fail on the change it is listed for. Changes of behaviour without an entry: those of the gap list above, and one more:
+    - `[low]` `[patch]` A push tells a running Reload check only the remotes it goes to, no longer every chosen one, and no test says so — added.
 
 ## Design Notes
 
@@ -398,6 +461,34 @@ Witnesses of the cases that had no test. Each passed at once and failed with the
 
 No reproduction passed on the old code, so there is no proof to record for BUG-34.
 
+**Follow-up review** (2026-12-17). Checks run on the tree that is committed:
+
+- `cargo make test-app`: `test/features/sync` 722 passed; `test/features/sync`, `test/conformance/remote_sync_conformance_test.dart` and `test/widgetbook` together 1512; none failed.
+- `cargo make --allow-private test-dart-analyze`: 0 findings. `dart format --output=none --set-exit-if-changed .` in `app`: 0 changed. `flutter test test/design` in `packages/zanshin_ui`: 83 passed.
+- Not repeated, because nothing they read has changed since their run above: the Rust checks, the parity oracle, `test-core-analyze`, `test/features/graph`, `test/features/undo_timeline`, `test/app/menu`, `bundle_check.js` and `render_check.js`. Of the design system only `PushDialog.prompt.md` changed.
+
+Witnesses of its fixes, seen before each fix:
+
+- `push_two_remotes_test.dart`:
+  - the note names a remote that a push sends nothing to: `Expected: no matching candidates Actual: Found 1 widget with … "push-empty-remotes"`; its text: `Expected: 'One of the pushes sends nothing to upstream. …' Actual: 'Nothing goes to upstream. …'`;
+  - a bookmark that only its second remote takes, through the small checkbox and, in a second run, through Allow: `Expected: (enabled: false, value: false) Actual: (enabled: true, value: true)`;
+  - a Stop after a first push that had nothing to send: `Expected: 'Push stopped. Nothing was sent.' Actual: 'Push stopped. Nothing more was sent.'`.
+
+Witnesses of the cases that had no test. Each passed at once and failed with the named line changed for one run:
+
+- `push_two_remotes_test.dart`:
+  - a Stop that comes too late, `started` without the stop: `Expected: 'jj git push --bookmark main'`, and the command of `beta` follows;
+  - jj refuses the first one, which takes the change, `planned` without the change: `does not contain 'mine | origin: not pushed | upstream: not pushed'`; `replanFailed` that turns the change into a row always: Push again starts with `'jj git push --bookmark main'` instead of `'jj git push --bookmark main --named mine=@'`;
+  - three remotes, `_argOf` that compares with the chosen remotes instead of the defaults: the command differs;
+  - a commit jj refuses, the text's tooltip without the reason: `Expected: (Won't push commit cccccccccccc since it has no description, null) Actual: (beta isn't on upstream yet, …)`;
+  - an untracked bookmark or tag that is conflicted on upstream, `_disabledReason` without that case: `Actual: 'Non-tracking remote bookmark fix@upstream exists'`.
+- `push_sheet_model_test.dart`:
+  - jj refuses a push sent before the check answered, `_unsentOn` without the early line: `upstream main` is missing; without its comparison of the commits: one more row, `next` on upstream;
+  - a remote chosen while its dry runs are out, `_refusesNew` without `_tracksAny`: `topic@upstream` is missing; without `merging`: `even@upstream` is missing; `_tracksAny` that counts `@git`: `plain@upstream` is there;
+  - each push tells the remotes it goes to, `onPush` with the chosen ones: `Expected: [[origin, upstream], [origin]] Actual: [[origin, upstream], [origin, upstream]]`.
+- `sync_model_test.dart`, one progress, `_send` without the pushes before: `Expected: <0.75> Actual: <0.25>`.
+- `push_sheet_real_worker_test.dart`, upstream refuses the change's new bookmark, without `_changeBecomesRow()`: the window does not finish (`Expected: true Actual: <false>` while it waits), as jj refuses `--named` for a bookmark that exists.
+
 ## Auto Run Result
 
 Status: built
@@ -421,14 +512,26 @@ Status: built
 - `_bmad-output/implementation-artifacts/design_system/`: the component, its cards, its texts, the bundle and the manifest.
 - `.claude/skills/design-artifacts/render_check.js`, `SKILL.md`: 36 new render checks and their number.
 
-**Review.** 58 findings: 18 medium, 29 low, 11 false. After grouping by cause, the patched entries are 14 medium and 12 low ones, none high. One defect from before this change is deferred (git's error text stands twice in the result note). The rejected findings, with their reasons in the triage log:
+**First review.** 58 findings: 18 medium, 29 low, 11 false. After grouping by cause, the patched entries are 14 medium and 12 low ones, none high. One defect from before this change is deferred (git's error text stands twice in the result note). The rejected findings, with their reasons in the triage log:
 
 - Low, and the fix costs more than the defect: a second undo step that throws; "Only the first push is recorded" when the first found nothing to send; one `jj undo` in the tooltip; repeated measuring of short texts; two remotes that refuse different commits of one row; no Fetch button after a stop among several pushes; the footer after an early push; a project left while the result shows; a tick that shows for a moment after the remotes changed elsewhere; one sentence for two conflicted remotes.
 - False: Push again during a fetch; the jj version in the design system; Push again after a push jj did not record; Undo with another operation in between; jj's refusal text that goes with the next choice; the tooltip of a disabled small checkbox; "not sent" where there is nothing to send; texts the ticket does not have; BUG-12 with a short list; Redo in the test against a real worker; the render checks outside the gate.
 
-**Follow-up review recommended: true.** More than one medium entry was patched, and one risk is open: the fixes to *Push again* came after the review, and no test runs *Push again* against a real worker. The case to look at: the push takes a new bookmark of the change along, one remote refuses it, jj records the other; *Push again* then tracks the bookmark on the refusing remote and pushes it as a row. The fake follows jj's rules there, and the conformance test holds it against real plans, but the sequence as a whole ran only against the fake.
+**Follow-up review** (2026-12-17). 52 findings: 9 medium, 31 low, 12 false. After grouping by cause, the patched entries are 7 medium and 9 low ones, none high; nothing is deferred. What changed in the app:
 
-**Verification.** See "Checks run": all targeted checks pass. The full gate and coverage were not run, as the gate rule for this run says; the story loop runs them at its end.
+- The note about a remote that gets nothing looks at each push with its own remotes. Before, it warned of a push to upstream that the window does not run, and it kept silent where one of several pushes does fail that way. With several pushes it has a text of its own (`pushSheetEmptyPush`).
+- A row that goes nowhere loses its tick: when the user unticks the small checkbox of its only remote, or takes back the Allow that its other remote needs.
+- The note after a stop says "Nothing was sent." if the pushes before had nothing to send.
+
+The other patches are tests and a few sentences of `PushDialog.prompt.md`. *Push again* now runs against a real worker, in the case the first review left open: upstream refuses the change's new bookmark, jj records the rest, and *Push again* tracks the bookmark there, pushes it as a row, and then sends the second push. The rejected findings, with their reasons in the triage log:
+
+- Low, and the fix costs more than the defect: "Nothing was recorded." after a track; *Push again* after the remotes changed; the footer and the remotes after an early push; the tracks worked out for each line; the copied text "sign commits before push"; a second undo step that throws; a disabled small checkbox with the other remote's reason; a part of a sentence as a string; "Only the first push is recorded" when the first found nothing to send; no Fetch button after a stop; a project left while jj refuses the second push; one sentence for two conflicted remotes; another program's signing between the two pushes; and three wishes for more tests (the conflict after the Fetch, the sign notes with two pushes in the window, two states in the conformance test).
+- Low, and the intent contract decides it: the default remotes are checked once, before the first push.
+- False: the tracking that stays after a failed push or Undo; three texts for three states; the jj version in the design system; the track on origin for a bookmark that tracks upstream already; `main` in *Push again* after a push jj did not record; an Undo that stops halfway; a refused track without a result per row; the tooltip of a disabled small checkbox; texts the ticket does not have; the room at the right of a line; Redo in the test against a real worker; tooltips read without a hover.
+
+**Follow-up review recommended: false.** This pass patched no high finding.
+
+**Verification.** See "Checks run" and "Follow-up review" under Verification: all targeted checks pass. The full gate and coverage were not run, as the gate rule for this run says; the story loop runs them at its end.
 
 **BUG-34.** No reproduction passed on the code before this change, so there is no proof to record.
 

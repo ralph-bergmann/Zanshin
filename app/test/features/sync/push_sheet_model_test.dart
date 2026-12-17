@@ -904,7 +904,7 @@ void main() {
     /// tracked state never comes.
     PushAnswer neverTracked() => ralphUnclassified(FakeRemoteSync());
 
-    test('Track runs jj bookmark track on the refusal\'s remote, then re-plans', () async {
+    test('a fix-it that tracks plans again: the conflict it merged into the bookmark refuses the row', () async {
       final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
         configure: (sync) => sync.pushAnswer = ralphUnclassified(sync),
       );
@@ -1659,7 +1659,10 @@ void main() {
 
     /// `docs` unticked: `main` goes to both remotes and `beta`, which upstream does not have, to origin alone, as do
     /// [more].
-    Future<(PushSheetModel, PushRepo)> twoPushes({List<RepoRef> more = const <RepoRef>[]}) async {
+    Future<(PushSheetModel, PushRepo)> twoPushes({
+      List<RepoRef> more = const <RepoRef>[],
+      ValueChanged<List<String>>? onPush,
+    }) async {
       const onBoth = <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.older};
       final repo = PushRepo(<RepoRef>[
         RepoRef('beta', on: const <String, OnRemote>{'origin': OnRemote.older}),
@@ -1668,7 +1671,11 @@ void main() {
         ...more,
       ]);
       final PushAnswer planned = repo.pushAnswer;
-      final (PushSheetModel model, _, _) = await _sheet(over: repo, configure: (sync) => sync.pushAnswer = planned);
+      final (PushSheetModel model, _, _) = await _sheet(
+        over: repo,
+        configure: (sync) => sync.pushAnswer = planned,
+        onPush: onPush,
+      );
       model.toggle(docs);
       await pumpEventQueue();
       expect(model.requests, hasLength(2));
@@ -1804,6 +1811,60 @@ void main() {
       final List<String> ran = repo.log.where((call) => !call.endsWith('--dry-run')).toList();
       expect(ran, <String>['track beta@upstream', 'jj git push --bookmark beta --bookmark main']);
       expect(repo.onRemotes, containsAll(<String>['origin beta', 'upstream beta']));
+    });
+
+    test(
+      'jj refuses a push sent before the check answered: the result has the row with each remote it was to go to, as '
+      'the lists tell it',
+      () async {
+        final (PushSheetModel model, PushRepo repo) = await twoPushes(
+          more: <RepoRef>[
+            RepoRef(
+              'next',
+              on: const <String, OnRemote>{'origin': OnRemote.older, 'upstream': OnRemote.untrackedEqual},
+            ),
+          ],
+        );
+        model.toggleRemote('upstream');
+        await pumpEventQueue();
+        repo
+          ..answerPush = ((_, _) => throw const ZanshinFfiException('jj.git_push_failed', 'remote hung up'))
+          ..dryRunGate = Completer<void>();
+        model.toggleRemote('upstream');
+        await pumpEventQueue();
+        expect(
+          (model.checking, model.command),
+          (true, 'jj git push --bookmark main --bookmark next\njj git push --remote origin --bookmark beta'),
+        );
+        final Future<void> push = model.push();
+        await _answer(repo);
+        await push;
+        expect(model.phase, PushSheetPhase.done);
+        expect(
+          <String>[
+            for (final PushRemote remote in model.outcome!.remotes)
+              for (final PushRef ref in remote.refs)
+                '${remote.name} ${ref.name} ${ref.before?[0]} ${ref.after?[0]} ${ref.status.name}',
+          ],
+          <String>[
+            'origin main a b notReached',
+            'origin next a b notReached',
+            'origin beta a b notReached',
+            'upstream main a b notReached',
+          ],
+          reason: 'next has nothing to send to upstream',
+        );
+      },
+    );
+
+    test('each push tells the remotes it goes to as it is sent, and none that is only chosen', () async {
+      final told = <List<String>>[];
+      final (PushSheetModel model, _) = await twoPushes(onPush: told.add);
+      await model.push();
+      expect(told, <List<String>>[
+        <String>['origin', 'upstream'],
+        <String>['origin'],
+      ]);
     });
 
     test('another program changes the remotes: a bookmark that goes to none of them loses its tick, and is created on '
@@ -1949,6 +2010,57 @@ void main() {
         expect(model.tracks.map((track) => track.command), <String>['jj bookmark track side@origin']);
       },
     );
+
+    test('a remote chosen while its dry runs are out: a new ref is tracked there first if it tracks another remote, or '
+        'will; jj\'s own @git is none', () async {
+      const newRemote = PushRefusal(
+        kind: PushRefusalKind.newRemote,
+        message: 'Refusing to create new remote bookmark topic@origin',
+      );
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync
+          ..names = <String>['origin', 'upstream', 'mirror']
+          ..bookmarkRows = <Bookmark>[
+            localRow('even', 'new'),
+            remoteRow('even', 'origin', 'new', tracked: false),
+            localRow('plain', 'new'),
+            remoteRow('plain', 'git', 'new'),
+            localRow('topic', 'new'),
+            remoteRow('topic', 'mirror', 'new'),
+          ]
+          ..pushAnswer = (_) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[
+              untracked('even', PushUntracked.equal),
+              pushRef('plain', actionKind: PushActionKind.add, path: PushPath.skip),
+              pushRef(
+                'topic',
+                actionKind: PushActionKind.add,
+                path: PushPath.skip,
+                refusal: newRemote,
+                explicitRefusal: newRemote,
+              ),
+            ],
+          }),
+      );
+      for (final name in <String>['even', 'plain', 'topic']) {
+        model.toggle((kind: PushRefKind.bookmark, name: name));
+      }
+      await pumpEventQueue();
+      sync.dryRunGate = Completer<void>();
+      model.toggleRemote('upstream');
+      await pumpEventQueue();
+      expect(model.checking, isTrue);
+      expect(
+        model.command,
+        'jj git push --remote origin --remote upstream --bookmark even --bookmark plain --bookmark topic',
+      );
+      expect(model.tracks.map((track) => track.symbol), <String>[
+        'even@origin',
+        'even@upstream',
+        'topic@origin',
+        'topic@upstream',
+      ]);
+    });
 
     test('only to-track rows: one check dry run tracks both; Push tracks each, then pushes', () async {
       final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet(
@@ -2330,11 +2442,12 @@ class _MovingPushSync extends FakeRemoteSync {
 }
 
 /// The sheet over a fake port answering [_plans], with @ as its change row. With [dryRunsOut] it comes back while its
-/// first dry runs are held. [over] replaces the fake port.
+/// first dry runs are held. [over] replaces the fake port; [onPush] hears the remotes of each push.
 Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
   ValueChanged<FakeRemoteSync>? configure,
   bool dryRunsOut = false,
   FakeRemoteSync? over,
+  ValueChanged<List<String>>? onPush,
 }) async {
   final FakeRemoteSync sync = (over ?? FakeRemoteSync())..pushAnswer = _plans;
   if (dryRunsOut) {
@@ -2348,6 +2461,7 @@ Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
     onPushed: pushed.addAll,
     // The project's fetch, as `SyncModel.fetch` runs it.
     fetch: ({remotes}) => sync.fetch(remotes: remotes).result,
+    onPush: onPush,
   );
   addTearDown(model.dispose);
   final Future<void> load = model.load();

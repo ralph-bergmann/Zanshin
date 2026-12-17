@@ -327,19 +327,18 @@ class PushSheetModel extends ChangeNotifier {
   /// [checkError] without [changeCheckError].
   String? get refsCheckError => _errorOf(_currentChecks.skip(_changeOn ? 1 : 0));
 
-  /// The chosen remotes that no current command sends anything to, from the dry runs; empty with one remote.
+  /// The chosen remotes that a current command goes to and sends nothing to, while it sends something to another one, from
+  /// the dry runs: what the other commands send there does not save that one.
   List<String> get emptyRemotes {
-    final List<GitPushResult> results = _currentResults;
-    if (results.isEmpty || _chosen.length < 2) {
-      return const <String>[];
-    }
-    final filled = <String>{
-      for (final result in results)
-        for (final PushRemote remote in result.remotes)
-          if (remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
+    bool gets(PushRemote remote) => remote.refs.any((ref) => ref.path == PushPath.push);
+    final empty = <String>{
+      for (final GitPushResult result in _currentResults)
+        // With nothing to push anywhere jj pushes nothing and fails nowhere.
+        if (result.remotes.any(gets))
+          for (final PushRemote remote in result.remotes)
+            if (!gets(remote)) remote.name,
     };
-    // With nothing to push anywhere jj pushes nothing and fails nowhere.
-    return filled.isEmpty ? const <String>[] : _chosen.where((remote) => !filled.contains(remote)).toList();
+    return _chosen.where(empty.contains).toList();
   }
 
   /// What the pushes would sign and skip, from the current commands' dry runs; null while they are still out, or when
@@ -624,7 +623,8 @@ class PushSheetModel extends ChangeNotifier {
     _chose();
   }
 
-  /// Chooses whether the push creates [key] on its second remote [remote]; choosing it ticks the row too.
+  /// Chooses whether the push creates [key] on its second remote [remote]; choosing it ticks the row too, and a row that
+  /// goes nowhere without it is unticked.
   void toggleCreate(PushRowKey key, String remote) {
     final bool on = goesTo(key, remote);
     if (_busy || !on && !creatable(key, remote)) {
@@ -632,6 +632,9 @@ class PushSheetModel extends ChangeNotifier {
     }
     _toCustom();
     (_custom[key] ??= _picksOf(key))[remote] = !on;
+    if (_remotesOf(key).isEmpty) {
+      _custom.remove(key);
+    }
     _chose();
   }
 
@@ -666,7 +669,7 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   /// Allows or disallows [allow] for every commit; a disallow takes back what it freed: the creation on a second remote,
-  /// the row where its own tick needs it, and the change.
+  /// the row where its own tick needs it or which goes nowhere without it, and the change.
   void setAllow(PushAllow allow, bool on) {
     if (_busy) {
       return;
@@ -678,7 +681,7 @@ class PushSheetModel extends ChangeNotifier {
       _custom.removeWhere((key, picks) {
         bool needs(String remote) => _goes(key, remote) && _needs(_rejectionOn(key, remote), allow);
         _chosen.where((remote) => isSecond(key, remote) && needs(remote)).toList().forEach((r) => picks[r] = false);
-        return _chosen.any(needs);
+        return _chosen.any(needs) || _remotesOf(key).isEmpty;
       });
       _changeOn = _changeOn && (changeTickable || !_needs(changeRejection, allow));
     }

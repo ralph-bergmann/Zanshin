@@ -475,12 +475,17 @@ class _NotesBelow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final done = model.phase == PushSheetPhase.done;
-    final List<String> emptyRemotes = model.emptyRemotes;
+    final String emptyRemotes = model.emptyRemotes.join(', ');
     final PushSignPlan? signPlan = model.signPlan;
     final List<UnsignedCommit> skipped = signPlan?.skipped ?? const <UnsignedCommit>[];
     final notes = <Widget>[
       if (!done && emptyRemotes.isNotEmpty)
-        _Note(text: strings.pushSheetEmptyRemotes(emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
+        _Note(
+          text: model.requests.length > 1
+              ? strings.pushSheetEmptyPush(emptyRemotes)
+              : strings.pushSheetEmptyRemotes(emptyRemotes),
+          identifier: 'push-empty-remotes',
+        ),
       if (model.phase == PushSheetPhase.ready && model.empty && model.chosen.isNotEmpty)
         _NothingToPush(model: model, hasTags: hasTags),
       if (model.config.signOnPush) ...<Widget>[

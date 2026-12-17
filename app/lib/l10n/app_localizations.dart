@@ -6472,6 +6472,12 @@ abstract class AppLocalizations {
   /// **'Nothing goes to {remotes}. jj still runs git push there, which fails, and then the push is not recorded.'**
   String pushSheetEmptyRemotes(String remotes);
 
+  /// pushSheetEmptyRemotes with several jj git push in a row: another one can send something there.
+  ///
+  /// In en, this message translates to:
+  /// **'One of the pushes sends nothing to {remotes}. jj still runs git push there, which fails, and then that push is not recorded.'**
+  String pushSheetEmptyPush(String remotes);
+
   /// Note while revsets.git-sign-on-push is not none(), before the dry run tells what the push signs.
   ///
   /// In en, this message translates to:
