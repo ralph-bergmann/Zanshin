@@ -222,6 +222,13 @@ void main() {
       expect((result.failure?.kind, result.recorded), (PushFailureKind.cancelled, false));
       expect(reachedRemotes(result), <String>['origin']);
     },
+    "git fails at a remote: that remote's error is the text of the push's failure": (s) async {
+      s.breakOrigin();
+      final GitPushResult result = await s.sync.push(const PushRequest(mode: PushMode.all)).result;
+      expect((result.failure?.kind, result.recorded), (PushFailureKind.pushError, false));
+      final PushRemote origin = result.remotes.single;
+      expect((origin.finished, origin.error), (false, result.failure?.message));
+    },
     'a dry run and a push answer beside a running check': (s) async {
       await s.holdGit(checksOnly: true);
       final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
@@ -436,7 +443,18 @@ void main() {
           ..fetchGate = checksOnly ? null : Completer<void>()
           ..changesGate = Completer<void>(),
         gitRuns: pumpEventQueue,
-        breakOrigin: () => fake.changesErrors['origin'] = gitRefusal("fatal: '/srv/origin.git' does not exist\n"),
+        breakOrigin: () => fake
+          ..changesErrors['origin'] = gitRefusal("fatal: '/srv/origin.git' does not exist\n")
+          ..pushAnswer = (_) => pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[pushRef('main')],
+            },
+            failure: const PushFailure(
+              kind: PushFailureKind.pushError,
+              message: "Could not find repository at '/srv/origin.git'",
+            ),
+            stoppedAt: 'origin',
+          ),
         wait: pumpEventQueue,
         holdHandle: () => fake.trackGate = fake.dryRunGate = Completer<void>(),
         release: () {

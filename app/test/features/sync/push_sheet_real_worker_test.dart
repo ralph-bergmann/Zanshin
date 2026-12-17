@@ -366,6 +366,31 @@ void main() {
       await rig.close();
     });
 
+    for (final (String gone, String others) in <(String, String)>[
+      ('origin', 'No remote got its refs.'),
+      ('upstream', 'origin already got their refs.'),
+    ]) {
+      testWidgets('git fails at $gone: the note has the error text once, then where the push stopped', (tester) async {
+        final rig = _Rig(tester);
+        await rig.openTwoRemotes();
+        final PushSheetModel model = rig.model;
+        Directory('${rig._dir.path}/$gone.git').deleteSync(recursive: true);
+        await tester.tap(find.bySemanticsIdentifier('push-submit'));
+        await rig.until(() => model.phase == PushSheetPhase.done);
+        final String failure = model.outcome!.failure!.message;
+        expect(failure, contains('$gone.git'), reason: 'the push failed because the remote is gone');
+        expect(
+          tester
+              .widget<Text>(
+                find.descendant(of: find.bySemanticsIdentifier('push-done-note'), matching: find.byType(Text)),
+              )
+              .data,
+          '$failure\nThe push stopped at $gone. $others\nNothing was recorded.',
+        );
+        await rig.close();
+      });
+    }
+
     testWidgets('Undo in the toast takes back both pushes, Redo brings both back', (tester) async {
       final rig = _Rig(tester);
       await rig.openTwoRemotes();

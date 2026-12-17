@@ -1543,8 +1543,8 @@ class _DoneNote extends StatelessWidget {
     final String text = <String>[
       ?failure?.message,
       ?failure?.hint,
+      // The remote's error would repeat the failure's message: they differ only after a cancel, which is not shown here.
       if (stopped != null) _stoppedAtText(strings, stopped, remotes, later: outcome.later),
-      if (stopped?.error case final String error) error,
       _recordedText(strings, outcome),
     ].join('\n');
     return _Note(

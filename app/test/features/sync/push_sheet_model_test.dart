@@ -373,8 +373,8 @@ void main() {
               'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
               'upstream': <PushRef>[pushRef('main')],
             },
-            failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push some bookmarks'),
-            errors: <String, String>{'upstream': 'Could not resolve host'},
+            failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
+            stoppedAt: 'upstream',
             finished: <String>{'origin'},
           );
     await model.push();
@@ -594,9 +594,8 @@ void main() {
                   'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
                   'upstream': <PushRef>[pushRef('main')],
                 },
-                recorded: true,
-                failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push some bookmarks'),
-                errors: <String, String>{'upstream': 'Could not resolve host'},
+                failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
+                stoppedAt: 'upstream',
                 finished: <String>{'origin'},
               );
       model.cancel();
@@ -701,9 +700,8 @@ void main() {
                   'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
                   'upstream': <PushRef>[pushRef('main')],
                 },
-                recorded: true,
-                failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push some bookmarks'),
-                errors: <String, String>{'upstream': 'Could not resolve host'},
+                failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
+                stoppedAt: 'upstream',
                 finished: <String>{'origin'},
               );
       final Future<void> push = model.push();

@@ -721,8 +721,8 @@ void main() {
               'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
               'upstream': <PushRef>[pushRef('main', actionKind: PushActionKind.add)],
             },
-            failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push to upstream'),
-            errors: <String, String>{'upstream': 'Could not resolve host'},
+            failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
+            stoppedAt: 'upstream',
             finished: <String>{'origin'},
           );
     await tester.tap(_id('push-submit'));

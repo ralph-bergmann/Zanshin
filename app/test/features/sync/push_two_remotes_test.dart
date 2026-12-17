@@ -571,8 +571,8 @@ void main() {
             ],
         },
         finished: <String>{'origin'},
-        errors: <String, String>{'upstream': 'Could not resolve host'},
-        failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push to upstream'),
+        stoppedAt: 'upstream',
+        failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
       );
       await _tap(tester, 'push-submit');
       await tester.pump(const Duration(seconds: 1));
@@ -583,9 +583,8 @@ void main() {
       ]);
       expect(
         _note(tester),
-        'Failed to push to upstream\n'
-        'The push stopped at upstream. origin already got their refs.\n'
         'Could not resolve host\n'
+        'The push stopped at upstream. origin already got their refs.\n'
         'Nothing was recorded.',
       );
 
@@ -609,17 +608,16 @@ void main() {
                   for (final PushRef ref in result.remotes.single.refs) withStatus(ref, PushRefStatus.notReached),
                 ],
               },
-              errors: <String, String>{'origin': 'Could not resolve host'},
-              failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push to origin'),
+              stoppedAt: 'origin',
+              failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Could not resolve host'),
             );
       await _tap(tester, 'push-submit');
       await tester.pump(const Duration(seconds: 1));
       expect(_result(tester), <String>['beta | origin: not pushed', 'main | origin: pushed | upstream: pushed']);
       expect(
         _note(tester),
-        'Failed to push to origin\n'
-        'The push stopped at origin.\n'
         'Could not resolve host\n'
+        'The push stopped at origin.\n'
         'Only the first push is recorded.',
       );
       expect(_focused(tester), 'push-done', reason: 'Done keeps the focus and ↩');

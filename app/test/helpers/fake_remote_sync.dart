@@ -500,14 +500,15 @@ GitFetchResult fetchResult({
   numRewritten: 0,
 );
 
-/// A push result: each remote's [remotes] rows.
+/// A push result: each remote's [remotes] rows. If git failed at [stoppedAt], that remote's error is [failure]'s text, as
+/// the bridge has it.
 GitPushResult pushResult(
   Map<String, List<PushRef>> remotes, {
   bool nothingChanged = false,
   bool recorded = false,
   PushFailure? failure,
   List<PushCreatedBookmark> created = const <PushCreatedBookmark>[],
-  Map<String, String> errors = const <String, String>{},
+  String? stoppedAt,
   Set<String> finished = const <String>{},
   PushSignPlan? signPlan,
   List<ZanshinWarning> warnings = const <ZanshinWarning>[],
@@ -522,7 +523,7 @@ GitPushResult pushResult(
         refs: remote.value,
         alreadyMatches: const <PushRefName>[],
         finished: finished.contains(remote.key),
-        error: errors[remote.key],
+        error: remote.key == stoppedAt ? failure!.message : null,
       ),
   ],
   createdBookmarks: created,
