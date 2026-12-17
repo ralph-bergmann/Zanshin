@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1800x3550" name="Push dialog — Paper" subtitle="The same states on paper" -->
+<!-- @dsCard group="Components" viewport="1800x3850" name="Push dialog — Paper" subtitle="The same states on paper" -->
 <!doctype html>
 <html lang="en" data-theme="paper">
 <head>
@@ -16,34 +16,44 @@
 (() => {
   const { PushDialog, Window } = window.ZanshinDesignSystem_a33847;
   const noop = () => {};
+  // each change with its commit; tnrkslqw is divergent and has two, told apart by /n
+  const at = (id, commit) => ({ id, commit });
+  const C = {
+    swipe0: at("xyzrmwpo", "3b4c5d6e7f80"), swipe: at("plkmnvxo", "3c4d5e6f7081"), docs0: at("tzkvmrls", "91d2c3b4a5f6"), docs: at("mrplxqwv", "a7f30b2c9d1e"),
+    exp0: { ...at("tnrkslqw", "708192a3b4c5"), prefix: 2, offset: 1 }, exp: { ...at("tnrkslqw", "a1b2c3d4e5f6"), prefix: 2, offset: 0 },
+    spike: at("qrvtmkxl", "5d0e9f8a7b6c"), wip: at("mxnztwqp", "e2f1a0b9c8d7"), back0: at("vkxnrslp", "c8d9e0f1a2b3"), back: at("pnwqxrtk", "4f5a6b7c8d9e"),
+    two: at("kqwtlmzr", "b6c7d8e9f0a1"), author: at("zzpqmwkr", "0d1c2b3a4958"), main0: at("wqzkmtrl", "6a7b8c9d0e1f"),
+  };
   const B = {
-    swipe: { name: "feature/ZAN-412_swipe", tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "forward", inDefault: true },
-    docs: { name: "docs/api-reference", tracked: true, from: "tzkvmrls", to: "mrplxqwv", kind: "forward", inDefault: true },
-    tag: { name: "v1.5.0", type: "tag", tracked: true, from: null, to: "plkmnvxo", kind: "new", inDefault: true },
-    tagRc: { name: "v1.6.0-rc1", type: "tag", from: null, to: "mrplxqwv", kind: "new" },
-    review: { name: "review/ZAN-412-v2", from: null, to: "plkmnvxo", kind: "new" },
-    // a divergent change: the bookmark moves from one of its commits to the other, told apart by /n
-    exp: { name: "exp/riverpod", tracked: true, from: { id: "tnrkslqw", prefix: 2, offset: 1 }, to: { id: "tnrkslqw", prefix: 2, offset: 0 }, kind: "sideways" },
-    spike: { name: "old/spike-cache", tracked: true, from: "qrvtmkxl", to: null, kind: "delete" },
-    wip: { name: "wip/offline", from: null, to: "mxnztwqp", kind: "new", refused: "empty-description" },
-    back: { name: "release/1.5", tracked: true, from: "vkxnrslp", to: "pnwqxrtk", kind: "backward" },
+    swipe: { name: "feature/ZAN-412_swipe", tracked: true, from: C.swipe0, to: C.swipe, kind: "forward", inDefault: true },
+    docs: { name: "docs/api-reference", tracked: true, from: C.docs0, to: C.docs, kind: "forward", inDefault: true },
+    tag: { name: "v1.5.0", type: "tag", tracked: true, from: null, to: C.swipe, kind: "new", inDefault: true },
+    tagRc: { name: "v1.6.0-rc1", type: "tag", from: null, to: C.docs, kind: "new" },
+    // a moved tag: jj's lists do not tell in which direction
+    nightly: { name: "nightly", type: "tag", tracked: true, from: C.docs0, to: C.swipe, kind: "forward", inDefault: true },
+    review: { name: "review/ZAN-412-v2", from: null, to: C.swipe, kind: "new" },
+    exp: { name: "exp/riverpod", tracked: true, from: C.exp0, to: C.exp, kind: "sideways" },
+    spike: { name: "old/spike-cache", tracked: true, from: C.spike, to: null, kind: "delete" },
+    wip: { name: "wip/offline", from: null, to: C.wip, kind: "new", refused: "empty-description" },
+    back: { name: "release/1.5", tracked: true, from: C.back0, to: C.back, kind: "backward" },
   };
   const R = {
-    two: { name: "wip/sync-engine", from: null, to: "kqwtlmzr", kind: "new", refused: ["empty-description", "conflicts"], refusedAt: "kqwtlmzr" },
-    author: { name: "import/legacy", from: null, to: "zzpqmwkr", kind: "new", refused: "no-author" },
-    conflicted: { name: "main", tracked: true, from: "wqzkmtrl", to: "pnwqxrtk", kind: "forward", inDefault: true, refused: "conflicted" },
+    two: { name: "wip/sync-engine", from: null, to: C.two, kind: "new", refused: ["empty-description", "conflicts"], refusedAt: "kqwtlmzr" },
+    author: { name: "import/legacy", from: null, to: C.author, kind: "new", refused: "no-author" },
+    conflicted: { name: "main", tracked: true, from: C.main0, to: C.back, kind: "forward", inDefault: true, refused: "conflicted" },
   };
   // sync #35: origin has a bookmark of the same name you don't track — by ancestry of yours to origin's
   const T = {
-    main: { name: "main", from: "pzoqtwuv", to: "ovknlmro", kind: "forward", untracked: "ahead" },
+    main: { name: "main", from: at("pzoqtwuv", "f0e1d2c3b4a5"), to: at("ovknlmro", "4d5e6f708192"), kind: "forward", untracked: "ahead" },
     docs: { name: "docs", from: "srkvzmop", to: "lmnuoyrw", kind: "forward", untracked: "behind" },
     fix: { name: "fix", from: "wqzrtsko", to: "qyxnrkpt", kind: "forward", untracked: "diverged" },
   };
   const M = {
-    main: { name: "main", remotes: { origin: { tracked: true, from: "wqzkmtrl", to: "plkmnvxo", kind: "forward", inDefault: true }, upstream: { tracked: true, from: "vkxnrslp", to: "plkmnvxo", kind: "forward", inDefault: true } } },
-    swipe: { name: "feature/ZAN-412_swipe", remotes: { origin: { tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "forward", inDefault: true }, upstream: { from: null, to: "plkmnvxo", kind: "new" } } },
-    docs: { name: "docs/api-reference", remotes: { origin: { tracked: true, from: "tzkvmrls", to: "mrplxqwv", kind: "forward", inDefault: true }, upstream: { tracked: true, from: "mrplxqwv", to: "mrplxqwv", kind: "none" } } },
-    tag: { name: "v1.5.0", type: "tag", remotes: { origin: { tracked: true, from: null, to: "plkmnvxo", kind: "new", inDefault: true }, upstream: { tracked: true, from: null, to: "plkmnvxo", kind: "new", inDefault: true } } },
+    main: { name: "main", remotes: { origin: { tracked: true, from: C.main0, to: C.swipe, kind: "forward", inDefault: true }, upstream: { tracked: true, from: C.back0, to: C.swipe, kind: "forward", inDefault: true } } },
+    swipe: { name: "feature/ZAN-412_swipe", remotes: { origin: { tracked: true, from: C.swipe0, to: C.swipe, kind: "forward", inDefault: true }, upstream: { from: null, to: C.swipe, kind: "new" } } },
+    docs: { name: "docs/api-reference", remotes: { origin: { tracked: true, from: C.docs0, to: C.docs, kind: "forward", inDefault: true }, upstream: { tracked: true, from: C.docs, to: C.docs, kind: "none" } } },
+    nightly: { name: "nightly", type: "tag", remotes: { origin: { tracked: true, from: C.docs0, to: C.swipe, kind: "forward", inDefault: true }, upstream: { tracked: true, from: null, to: C.swipe, kind: "new", inDefault: true } } },
+    tag: { name: "v1.5.0", type: "tag", remotes: { origin: { tracked: true, from: null, to: C.swipe, kind: "new", inDefault: true }, upstream: { tracked: true, from: null, to: C.swipe, kind: "new", inDefault: true } } },
   };
   const change = { id: "ovknlmro", generated: "push-ovknlmro" };
   // Push is a window of its own since sync #35: 560 × 640 at first, its last size afterwards, resizable to 560 × 360, zoom. Its content never
@@ -66,12 +76,12 @@
     const [c10, setC10] = React.useState({ ...change, on: true, refused: "empty-description" });
     return (
       <div className="grid">
-        <div className="cell"><span className="cap"><b>Just opened</b>, at its first size 560 × 640 · the dry runs are out: the early rows are a preview, the dry run’s rows count · for 300 ms the places of the checkbox and the kind are empty · Push runs jj git push at once</span>
-          {P({ bookmarks: [B.docs, B.swipe, B.review, B.tag], change, preview: true, skeletons: false }, 640)}</div>
-        <div className="cell"><span className="cap"><b>After 300 ms</b> · the Skeleton in every place at once, no row moves · two remotes: upstream already has docs/… · remotes and modes can be chosen, the footer follows at once</span>
-          {P({ bookmarks: [M.docs, M.swipe, M.main, B.review, M.tag], defaultRemotes: ["origin", "upstream"], change, preview: true, skeletons: true }, 640)}</div>
-        <div className="cell"><span className="cap"><b>The first dry run answered</b> · what jj git push alone sends is ticked, the new review/… is not · disabled until all dry runs are in, the kinds keep their Skeleton · no row moves</span>
-          {P({ bookmarks: [M.docs, M.swipe, M.main, B.review, M.tag], defaultRemotes: ["origin", "upstream"], change, preview: true, ticks: true, skeletons: true }, 640)}</div>
+        <div className="cell"><span className="cap"><b>Just opened</b>, at its first size 560 × 640 · the dry runs are out: the early rows are a preview, the dry run’s rows count · each line says what jj’s lists tell; they do not tell in which direction the tag nightly moves · for 300 ms the places of the checkboxes and of that direction are empty · Push runs jj git push at once</span>
+          {P({ bookmarks: [B.docs, B.swipe, B.spike, B.nightly, B.tag], change, preview: true, skeletons: false }, 640)}</div>
+        <div className="cell"><span className="cap"><b>After 300 ms</b> · the Skeleton in every place at once, no row moves · two remotes: each line starts with its remote, upstream already has docs/… · remotes and modes can be chosen, the footer follows at once</span>
+          {P({ bookmarks: [M.docs, M.swipe, B.spike, B.review, M.nightly], defaultRemotes: ["origin", "upstream"], change, preview: true, skeletons: true }, 640)}</div>
+        <div className="cell"><span className="cap"><b>The first dry run answered</b> · what jj git push alone sends is ticked, the new review/… and the deleted old/… are not · disabled until all dry runs are in, the open direction keeps its Skeleton · no row moves</span>
+          {P({ bookmarks: [M.docs, M.swipe, B.spike, B.review, M.nightly], defaultRemotes: ["origin", "upstream"], change, preview: true, ticks: true, skeletons: true }, 640)}</div>
         <div className="cell"><span className="cap"><b>Ready</b> · the preselection is what jj git push alone sends — tracked bookmarks and tracked tags; the new review/… is not ticked, and has no refusal · @ has no description: refused until allowed</span>
           {P({ bookmarks: [B.docs, B.swipe, B.review, B.tag], change: c1, onChange: setC1, allow: a1, onAllow: setA1 })}</div>
         <div className="cell"><span className="cap"><b>Hand-picked</b> · a change under its own name · a tag by hand (--tag) · warnings, one between two commits of a divergent change (/n) · a refusal with Allow</span>

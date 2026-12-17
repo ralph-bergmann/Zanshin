@@ -420,10 +420,12 @@ function ZKApp() {
   };
   // Push… — the window shows what jj git push would send; the kit maps each bookmark's sync state to the --dry-run kind, in the order of
   // jj bookmark list. It opens with the early rows, and another choice of remotes starts them again. The bare dry run answers after 700 ms, so that
-  // both the empty places and the Skeleton show before its ticks; the others answer 700 ms later, and the rows come
+  // both the empty places and the Skeleton show before its ticks; the others answer 700 ms later, and the rows come. The sample's commit ids have
+  // 8 digits, the app's lines show 12
   const pushRows = () => repo.changes.flatMap((c) => c.bookmarks.map((b) => {
     const kind = { ahead: "forward", local: "new", diverged: "sideways", behind: "backward", remote: "delete" }[b.state] || "none";
-    return { name: b.name, tracked: b.state !== "local", kind, inDefault: kind === "forward", from: kind === "new" || !c.parents[0] ? null : cidOf(c.parents[0]), to: kind === "delete" ? null : window.zkCid(c),
+    const at = (x) => ({ ...window.zkCid(x), commit: x.commit }), old = kind === "delete" ? c : byId(c.parents[0]);
+    return { name: b.name, tracked: b.state !== "local", kind, inDefault: kind === "forward", from: kind === "new" || !old ? null : at(old), to: kind === "delete" ? null : at(c),
       refused: !c.subject && kind !== "delete" ? "empty-description" : undefined, refusedAt: window.zkCid(c) };
   })).sort((a, b) => (a.name < b.name ? -1 : 1));
   const pushTo = push && push.remote;

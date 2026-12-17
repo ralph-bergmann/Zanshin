@@ -17,10 +17,9 @@
 .zs-option,.zs-option-link{min-height:calc(36px + var(--row-step))}
 .zs-gs-row,.zs-gs-srow{min-height:calc(34px + var(--row-step))}
 .zs-gs-row.is-more{min-height:calc(30px + var(--row-step))}
-.zs-push-row{min-height:calc(var(--control-lg) + var(--row-step))}
 /* rows sized by their padding: half the step above, half below (settings rows also keep their minimum + the step, so a
    one-line row and a row with a hint both grow) */
 .zs-setrow,.zs-rsd-opt{min-height:calc(46px + var(--row-step));padding-top:calc(8px + var(--row-step) / 2);padding-bottom:calc(8px + var(--row-step) / 2)}
 .zs-setrow.is-stack{padding-top:calc(10px + var(--row-step) / 2);padding-bottom:calc(10px + var(--row-step) / 2)}
 .zs-file,.zs-proj{padding-top:calc(6px + var(--row-step) / 2);padding-bottom:calc(6px + var(--row-step) / 2)}
-.zs-push-row.is-multi{padding-top:calc(7px + var(--row-step) / 2);padding-bottom:calc(7px + var(--row-step) / 2)}
+.zs-push-row{padding-top:calc(7px + var(--row-step) / 2);padding-bottom:calc(7px + var(--row-step) / 2)}

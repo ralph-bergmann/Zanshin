@@ -122,6 +122,26 @@ const components = async () => {
     is("Push: plain strings", ids(".zs-push"), ["*pl*kmnvxo", "*xy*zrmwpo", "*pl*kmnvxo", "*ov*knlmro"]);
     is("Push: the command names no id", Z.PushDialog.command({ bookmarks: rows, selected: ["exp"], allow: { emptyDescription: true }, change: { ...change, on: true } }), "jj git push --bookmark exp --change @ --allow-empty-description");
   });
+  await step("Push, what it does to each ref", () => {
+    const A = { id: "xyzrmwpo", commit: "3b4c5d6e7f80" }, B = { id: "plkmnvxo", commit: "3c4d5e6f7081" }, from = "xyzrmwpo 3b4c5d6e7f80", to = "plkmnvxo 3c4d5e6f7081";
+    const moves = ["forward", "backward", "sideways"].map((kind) => ({ name: kind, tracked: true, from: A, to: B, kind }));
+    const bookmarks = [{ name: "fresh", from: null, to: B, kind: "new" }, { name: "gone", tracked: true, from: A, to: null, kind: "delete" }, ...moves, { ...moves[0], name: "v1", type: "tag" }];
+    const lines = () => $$(".zs-push-move").map((m) => [m.textContent, m.className.slice(13)]);
+    const places = () => $$(".zs-push-row, .zs-push-move .zs-cid").map((x) => { const b = x.getBoundingClientRect(); return [b.left, b.top, b.height].map(Math.round); });
+    const move = (kind) => "move " + kind + " from " + from + " to " + to;
+    const told = [["new on origin, at " + to, "is-new"], ["delete on origin, was at " + from, "is-warn"], [move("forward"), ""], [move("backward"), "is-warn"], [move("sideways"), "is-warn"]];
+    draw(Z.PushDialog, { bookmarks, preview: true, skeletons: true });
+    is("Push: an early line, its open direction a place", lines(), [...told, [move(""), ""]]);
+    is("Push: only the checkboxes and that place wait", $$(".zs-push-row").map((r) => r.querySelectorAll(".zs-skel").length), [1, 1, 1, 1, 1, 2]);
+    const before = places();
+    draw(Z.PushDialog, { bookmarks });
+    is("Push: the dry run's line, no pill beside it", [lines(), $$(".zs-push-kind").length], [[...told, [move("forward"), ""]], 0]);
+    is("Push: it moves no row and no id", places(), before);
+    draw(Z.PushDialog, { remotes: ["origin", "upstream"], remote: ["origin", "upstream"], bookmarks: bookmarks.slice(0, 2) });
+    is("Push: several remotes stand before their lines", $$(".zs-push-dest").map((d) => d.textContent), ["originnew, at " + to, "upstreamnew, at " + to, "origindelete, was at " + from, "upstreamdelete, was at " + from]);
+    draw(Z.PushDialog, { bookmarks: [{ ...moves[0], refused: "conflicted" }, { ...moves[0], name: "docs", tracked: false, untracked: "behind" }, { ...moves[0], name: "fix", tracked: false, untracked: "diverged" }] });
+    is("Push: a pill alone where the push does nothing", $$(".zs-push-dest").map((d) => d.textContent), ["refused", "behind", "diverged"]);
+  });
   await step("Push, before the dry runs answer", async () => {
     const two = ["origin", "upstream"], same = { tracked: true, from: "plkmnvxo", to: "plkmnvxo", kind: "none" };
     const bookmarks = [{ name: "docs", remotes: { origin: { tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "sideways", inDefault: true }, upstream: same } }, { name: "old", remotes: { origin: { tracked: true, from: "qrvtmkxl", to: null, kind: "delete" }, upstream: same } }, { name: "v1", type: "tag", remotes: { origin: { from: null, to: "plkmnvxo", kind: "new", refused: "conflicted" }, upstream: { from: null, to: "plkmnvxo", kind: "new" } } }];
@@ -130,19 +150,19 @@ const components = async () => {
     const tops = () => $$(".zs-push-row, .zs-push-change").map((r) => { const b = r.getBoundingClientRect(); return [b.top, b.height]; });
     const push = () => $$(".zs-push-btns button").find((b) => b.textContent === "Push");
     draw(Z.PushDialog, props);
-    is("Push: early rows name the refs and their commits", $$(".zs-push-row").map((r) => r.textContent), ["docsoriginxyzrmwpo→plkmnvxoupstream", "oldoriginqrvtmkxlupstream", "v1tagorigin→plkmnvxoupstream→plkmnvxo"]);
-    is("Push: an early row claims nothing", $$(".zs-push-row .zs-check, .zs-push-row .zs-push-kind, .zs-push .is-refused, .zs-push-note").length, 0);
+    is("Push: early rows say what the lists tell", $$(".zs-push-row").map((r) => r.textContent), ["docsoriginmove sideways from xyzrmwpo to plkmnvxoupstream", "oldorigindelete, was at qrvtmkxlupstream", "v1tagoriginto plkmnvxoupstreamnew, at plkmnvxo"]);
+    is("Push: an early row has no checkbox, pill or refusal", $$(".zs-push-row .zs-check, .zs-push-row .zs-push-kind, .zs-push .is-refused, .zs-push-note").length, 0);
     is("Push: its places are empty at first", $$(".zs-push .zs-skel").length, 0);
     is("Push: the remotes and the modes can be chosen, @ not yet", $$(".zs-push-to button, .zs-push-bk, .zs-push-change .zs-check, .zs-push-change-in").map((b) => b.disabled), [...Array(6).fill(false), true, true]);
     is("Push: the command, its check, Push on", [$(".zs-push-cmd").textContent, $(".zs-push-hint").textContent, push().disabled], ["jj git push", "Checking…", false]);
     push().click(); is("Push: it runs the shown command", ran, "jj git push");
     const before = tops(); await wait(1500);
-    is("Push: then a Skeleton in each place with a move", $$(".zs-push-row").map((r) => r.querySelectorAll(".zs-skel").length), [2, 2, 3]);
+    is("Push: then a Skeleton for each checkbox", $$(".zs-push-row").map((r) => r.querySelectorAll(".zs-skel").length), [1, 1, 1]);
     is("Push: no row moves", tops(), before);
     const ticks = () => $$(".zs-push-row .zs-check").map((c) => [c.getAttribute("aria-checked"), c.disabled]);
     draw(Z.PushDialog, { ...props, ticks: true, skeletons: true });
     is("Push: the shown command's dry run ticks what it sends", ticks(), [["true", true], ["false", true], ["false", true]]);
-    is("Push: the kinds wait on, no row moves", [$$(".zs-push-row").map((r) => r.querySelectorAll(".zs-skel").length), tops()], [[1, 1, 2], before]);
+    is("Push: no row moves with the ticks", [$$(".zs-push .zs-skel").length, tops()], [0, before]);
     draw(Z.PushDialog, { ...props, ticks: true, bulk: "deleted" });
     is("Push: another mode's ticks", ticks(), [["false", true], ["true", true], ["false", true]]);
     draw(Z.PushDialog, { ...props, preview: false, bulk: "deleted" });
@@ -162,7 +182,7 @@ const components = async () => {
     is("Push: the footer follows the remote and the mode, and Push runs it", [$(".zs-push-cmd").textContent, ran, ticks()], [...Array(2).fill("jj git push --remote origin --remote upstream --all"), []]);
     await wait(1500); const skeletons = () => $$(".zs-push .zs-skel").length;
     const filled = skeletons(); await pick("origin"); const anew = skeletons(); await wait(1500);
-    is("Push: another remote starts the 300 ms anew", [filled, anew, skeletons()], [7, 0, 2]);
+    is("Push: another remote starts the 300 ms anew", [filled, anew, skeletons()], [3, 0, 1]);
     const keys = []; let at = true;
     draw(Z.PushDialog, { ...props, preview: false, onSelect: (k) => keys.push(k) });
     await pick("All"); await pick("Deleted"); await pick("As jj git push");
@@ -426,8 +446,8 @@ const kit = async () => {
     await down(win);
     is("push: the graph stays usable beside it", [win.dataset.window, !!$(".zs-push"), !!$('.zs-win[aria-label="Push"].is-inactive')], [undefined, true, true]);
     await down($(".zs-push")); is("push: a click makes it key again", win.dataset.window, "inactive");
-    // All sends every row but the deleted ones: an early one has no arrow, one of the dry run says it
-    const n = $$(".zs-push-row").filter((r) => r.textContent.includes("→") && !r.textContent.includes("deleted")).length;
+    // All sends every row but the deleted ones
+    const n = $$(".zs-push-row").filter((r) => !r.textContent.includes("delete on ")).length;
     await pick("All"); pushButton("Push").click(); await wait(1600);
     is("push: closed when done, the project window is key", [!!$(".zs-push"), win.dataset.window], [false, undefined]);
     is("push: the toast counts what the mode sent before its dry run answered", $$(".zk-toast").some((t) => t.textContent.includes("Pushed " + n + " bookmarks to origin")), true);

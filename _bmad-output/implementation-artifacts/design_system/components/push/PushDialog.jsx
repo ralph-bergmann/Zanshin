@@ -9,7 +9,8 @@ import { ChangeId } from "../graph/ChangeId.jsx";
 import { Tooltip } from "../controls/Tooltip.jsx";
 import { useSheetFocus } from "../surfaces/Dialog.jsx";
 
-const ZS_KIND = { new: ["new", "new"], forward: ["forward", ""], backward: ["backwards", "warn"], sideways: ["sideways", "warn"], delete: ["delete", "warn"], none: ["up to date", "none"] };
+// the colour of a line by its kind; a forward move is quiet
+const ZS_TONE = { new: "new", backward: "warn", sideways: "warn", delete: "warn" };
 // commit checks (jj checks every commit a ref or change would send) — three can be allowed by a flag: [reason, flag, chip, allow key, what allowing does]
 const ZS_ALLOW = {
   "empty-description": ["has no description", "--allow-empty-description", "Allow empty descriptions", "emptyDescription", "Pushes commits without a description too."],
@@ -45,6 +46,7 @@ const zsAt = (b, r) => (b.remotes ? b.remotes[r] || { kind: "none" } : b);
 const zsSends = (b, r, byDefault) => { const t = zsAt(b, r); return t.kind !== "none" && (!byDefault || !!t.inDefault); };
 // a change as a ref names it: its id alone, or { id, prefix, offset } — one ref can move between two commits of a divergent change
 const zsCid = (c) => <ChangeId {...(typeof c === "string" ? { id: c } : c)} length={8}/>;
+const zsCommit = (c) => <>{zsCid(c)}{c.commit && <> <span className="zs-push-commit">{c.commit}</span></>}</>;
 // why jj would refuse a ref (or the change) on the remotes it goes to: commit reasons (some allowable), the local ref, each remote
 function zsRefusal(b, to, allow, byDefault) {
   const top = zsList(b.refused);
@@ -74,19 +76,22 @@ const zsRemotes = (to, defs) => (to.length === defs.length && to.every((r) => de
 // project window (in a Window: 560 × 640 at first, its last size afterwards, resizable to 560 × 360, zoom), not modal; the content never
 // sizes it, the body scrolls. scrim keeps the old sheet for specimens.
 // · preview — until all dry runs have answered, after the opening and after another choice of remotes: bookmarks and tags that differ from a
-//   chosen remote, from what jj lists. THE EARLY ROWS ARE A PREVIEW, THE DRY RUN'S ROWS COUNT. An early row has its name and its commits; a
-//   tick, a kind and a refusal only the dry run knows, so their places stay empty for 300 ms, then show a Skeleton, all at once. Remotes and
-//   modes can be chosen, the footer follows, and Push runs the shown command.
+//   chosen remote, from what jj lists. THE EARLY ROWS ARE A PREVIEW, THE DRY RUN'S ROWS COUNT. An early row has its name and the same lines as
+//   the dry run's, as far as the lists tell them; a tick and a refusal only the dry run knows, and the direction of a moved tag or of an untracked
+//   bookmark. The places of the checkbox and of such a direction stay empty for 300 ms, then show a Skeleton, all at once. Remotes and modes
+//   can be chosen, the footer follows, and Push runs the shown command.
 // · ticks — the shown command's dry run has answered, others are out: each early row has a disabled checkbox, ticked where the command sends
-//   the ref. A set picked by hand is the user's own answer and shows its ticks at once. The kinds, the refusals and the choice of rows wait.
+//   the ref. A set picked by hand is the user's own answer and shows its ticks at once. Open directions, refusals and the choice of rows wait.
 // · checking — the dry run of the shown command is out: the footer says so, and Push stays on (on the console a push needs no dry run).
 // · Row order: as jj lists them, bookmarks (jj bookmark list), then tags (jj tag list). Choosing never moves a row.
 // · Preselection = what `jj git push` alone sends, per remote: tracked bookmarks in remote_bookmarks(remote=<r>)..@ (revsets.git-push)
 //   and the tracked tags. Remotes: git.push (one name, a list or a pattern) — without it the only remote, else origin; no flag for those.
 // · Rows: bookmarks and tags (TAG) — tick one → --bookmark <name> / --tag <name>. Bulk: Tracked (--tracked) · All (--all) · Deleted
-//   (--deleted) — tags included. With more than one remote each row lists every remote: what happens there, or "not sent".
+//   (--deleted) — tags included. Under the name one line per chosen remote says what happens there, in the colour of its kind; a pill beside it
+//   only for what is no kind: "not sent", "up to date", "refused", "behind", "diverged", and what became of the push.
 // · Push a change (@): --change @ → templates.git_push_bookmark ("push-" + short id), shown in advance; an edited name → --named <name>=@.
-// · Kinds (--dry-run, per remote): new · forward · backwards · sideways · delete — the last three warn.
+// · Kinds (--dry-run, per remote): "new on origin, at …" · "delete on origin, was at …", without the remote where it stands before the line ·
+//   "move forward | backward | sideways from … to …", jj's words. Backward, sideways and delete warn.
 // · Refusals: jj refuses the WHOLE push while one refused commit or ref is in it, so a refused row can't be ticked. Commit reasons
 //   (several at once: "has no description and has conflicts") — three with an Allow chip (--allow-empty-description / --allow-private /
 //   --allow-conflicts), "no author" without; the ref itself (conflicted) or one remote (conflicted there) — no chip, jj's hint command
@@ -118,14 +123,14 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const byDefault = selDefault && rows.every((b) => !defKeys.includes(zsKey(b)) || !zsRefusal(b, to, allow, true).blocked);
   const done = state === "done", busy = state === "pushing", fixed = busy || done || preview;
   const ref = (b) => zsRefusal(b, to, allow, byDefault);
-  // the change's one allowable reason: a short "Allow" at the end of its label line, the reason right below it (as a row's kind column)
+  // the change's one allowable reason: a short "Allow" at the end of its label line, the reason right below it (as in a row)
   const chgInline = !!(chg && chg.commit.length === 1 && chg.allowable.length === 1 && !chg.hard.length && !done);
   const pushSet = rows.filter((b) => sel.has(zsKey(b)) && !ref(b).blocked);
   // a set picked by hand (@ counts) needs no dry run: the command names it, in the preview too. A mode goes out as it is, and jj checks it when it runs
   const byHand = withChange || (selected != null && !bulk), mode = preview && !byHand;
   const cmd = mode ? ["jj git push", ...zsRemotes(to, defs), ...(bulk ? ["--" + bulk] : [])].join(" ")
     : PushDialog.command({ bookmarks, selected: [...sel], bulk, remotes: to, defaultRemotes: defs, change, allow });
-  const warnN = preview ? 0 : pushSet.filter((b) => to.some((r) => (!byDefault || zsAt(b, r).inDefault) && ZS_KIND[zsAt(b, r).kind][1] === "warn")).length;
+  const warnN = preview ? 0 : pushSet.filter((b) => to.some((r) => (!byDefault || zsAt(b, r).inDefault) && ZS_TONE[zsAt(b, r).kind] === "warn")).length;
   const empty = !mode && !pushSet.length && !withChange;
   const res = (b, r) => results.find((x) => x.ref === zsKey(b) && x.remote === r);
   const okN = results.filter((x) => x.status === "pushed").length, leases = [...new Set(results.filter((x) => x.status === "lease").map((x) => x.remote))];
@@ -142,7 +147,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); !busy && close && close(); }
     else if (e.key === "Enter" && !e.target.matches("input,textarea")) { e.preventDefault(); if (done) close && close(); else if (!empty && !busy) onPush && onPush(cmd); }
   };
-  // inline (the kind column, one reason): "Allow" — the reason stands beside it; in the chip row under several reasons: the long label.
+  // inline (the end of the name's line, one reason): "Allow" — the reason stands below it; in the chip row under several reasons: the long label.
   // On while allowed; a second tap takes it back (the refusal returns, a checkbox only it freed turns off)
   const allowChip = (id, short) => { const k = ZS_ALLOW[id][3];
     return <Tooltip key={id} label={ZS_ALLOW[id][4]} cmd={ZS_ALLOW[id][1]}><Chip kind="toggle" size="sm" on={!!allow[k]} onChange={() => onAllow && onAllow({ ...allow, [k]: !allow[k] })} onClick={(e) => e.stopPropagation()}>{short ? "Allow" : ZS_ALLOW[id][2]}</Chip></Tooltip>; };
@@ -169,7 +174,8 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
       out.push(<span key={"r" + r} className={"zs-push-sub " + (x.status === "lease" ? "is-refused" : "is-error")}>{PushDialog.outcomes[x.status].text(n, r, x.message)}</span>); });
     return out;
   };
-  const kindOf = (b, r, rf) => {
+  // what is no kind: the result of a push, or why the ref does not go to this remote
+  const pillOf = (b, r, rf) => {
     const t = zsAt(b, r), x = done && res(b, r);
     if (x) { const o = PushDialog.outcomes[x.status]; return <span className={"zs-push-kind is-" + o.tone} title={x.message || undefined}>{o.icon && <Icon name={o.icon} size="sm"/>}{o.label(r)}</span>; }
     if (t.kind === "none") return <span className="zs-push-kind is-none">up to date</span>;
@@ -177,21 +183,28 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
     const u = rf.ask.find((a) => a.remote === r);
     if (u) { const k = ZS_UNTRACKED[u.kind].kind; return <span className={"zs-push-kind is-" + k[1]}>{k[1] === "warn" && <Icon name="conflict" size="sm"/>}{k[0]}</span>; }
     if (byDefault && !t.inDefault && to.some((x) => zsAt(b, x).inDefault)) return <span className="zs-push-kind is-none" title={"not in remote_bookmarks(remote=" + r + ")..@"}>not sent</span>;
-    const k = ZS_KIND[t.kind] || ZS_KIND.forward;
-    return <span className={"zs-push-kind" + (k[1] ? " is-" + k[1] : "")}>{k[1] === "warn" && <Icon name="conflict" size="sm"/>}{k[0]}</span>;
+    return null;
   };
-  const move = (t) => <span className="zs-push-move">{t.from ? zsCid(t.from) : <span className="zs-push-none">—</span>}<span className="zs-push-arrow">→</span>{t.to ? zsCid(t.to) : <span className="zs-push-none">{t.kind === "none" ? "—" : "deleted"}</span>}</span>;
-  // an early row: the name and the commits; the places of the checkbox and the kind claim nothing until a dry run fills them. Where a remote
-  // already has the ref, its line keeps its height, without commits or a place to fill
-  const earlyMove = (t) => (t.kind === "none" ? <span></span> : <span className="zs-push-move">{t.from && zsCid(t.from)}{t.to && <><span className="zs-push-arrow">→</span>{zsCid(t.to)}</>}</span>);
-  const earlyKind = (t) => <span className="zs-push-place is-kind">{filled && t.kind !== "none" && <Skeleton/>}</span>;
+  // what the push does to the ref there, before the dry runs answer as after them. A remote that has the ref already gets no text, nor does a
+  // ref that a dry run leaves where it is (conflicted, or untracked unless yours is ahead). Early a conflicted ref has no kind, and only the
+  // list of a tracked bookmark tells the direction of a move: else it is a place as wide as "forward", so that the ids stay where they are
+  const move = (b, r) => {
+    const t = zsAt(b, r), conflicted = [...zsList(b.refused), ...zsList(t.refused)].includes("conflicted"), on = multi ? "" : " on " + r;
+    const text = (kind, line) => <span className={"zs-push-move" + (ZS_TONE[kind] ? " is-" + ZS_TONE[kind] : "")}>{line}</span>;
+    if (t.kind === "none" || (!preview && (conflicted || (t.untracked && t.untracked !== "ahead")))) return text();
+    if (!conflicted && t.kind === "new") return text("new", <>new{on}, at {zsCommit(t.to)}</>);
+    if (!conflicted && t.kind === "delete") return text("delete", <>delete{on}, was at {zsCommit(t.from)}</>);
+    const kind = conflicted || (preview && (!t.tracked || b.type === "tag")) ? null : t.kind;
+    const open = !kind && !conflicted && t.untracked !== "equal" && <>move <span className="zs-push-place is-direction">{filled && <Skeleton/>}</span> </>;
+    return text(kind, <>{kind ? "move " + kind + " " : open}{t.from && <>from {zsCommit(t.from)}</>}{t.from && t.to && " "}{t.to && <>to {zsCommit(t.to)}</>}</>);
+  };
+  const name = (b, chip) => <span className="zs-push-l1"><span className="zs-push-name">{b.name}</span>{b.type === "tag" && <span className="zs-push-type" title="--tag">tag</span>}{chip}</span>;
+  const lines = (b, rf) => <span className="zs-push-dests">{to.map((r) => <span key={r} className="zs-push-dest">{multi && <span className="zs-push-remote">{r}</span>}{move(b, r)}{rf && pillOf(b, r, rf)}</span>)}</span>;
   const earlyRow = (b) => (
-    <div key={zsKey(b)} className={"zs-push-row is-preview" + (multi ? " is-multi" : "")}>
+    <div key={zsKey(b)} className="zs-push-row is-preview">
       {ticks || byHand ? <Checkbox checked={pushSet.includes(b)} disabled label={zsLabel(b)}/> : <span className="zs-push-place is-check">{filled && <Skeleton height={15} radius={4.5}/>}</span>}
-      <span className="zs-push-what"><span className="zs-push-l1"><span className="zs-push-name">{b.name}</span>{b.type === "tag" && <span className="zs-push-type" title="--tag">tag</span>}</span></span>
-      {multi ? (
-        <span className="zs-push-dests">{to.map((r) => <span key={r} className="zs-push-dest"><span className="zs-push-remote">{r}</span>{earlyMove(zsAt(b, r))}{earlyKind(zsAt(b, r))}</span>)}</span>
-      ) : <>{earlyMove(zsAt(b, to[0]))}{earlyKind(zsAt(b, to[0]))}</>}
+      <span className="zs-push-what">{name(b)}</span>
+      {lines(b)}
     </div>
   );
   const err = error && PushDialog.errors[error.kind];
@@ -243,15 +256,13 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
                 const key = zsKey(b), rf = ref(b), blocked = rf.blocked, on = sel.has(key) && !blocked;
                 const chipInline = !multi && rf.commit.length === 1 && rf.allowable.length === 1 && !rf.hard.length && !done;
                 return (
-                  <div key={key} className={"zs-push-row" + (on ? " is-sel" : "") + (blocked ? " is-refused" : "") + (multi ? " is-multi" : "")} onClick={() => !blocked && !done && !busy && toggle(key)}>
+                  <div key={key} className={"zs-push-row" + (on ? " is-sel" : "") + (blocked ? " is-refused" : "")} onClick={() => !blocked && !done && !busy && toggle(key)}>
                     <Checkbox checked={on} disabled={blocked || done || busy} label={zsLabel(b)} onChange={() => toggle(key)} onClick={(e) => e.stopPropagation()}/>
                     <span className="zs-push-what">
-                      <span className="zs-push-l1"><span className="zs-push-name">{b.name}</span>{b.type === "tag" && <span className="zs-push-type" title="--tag">tag</span>}</span>
+                      {name(b, chipInline && allowChip(rf.allowable[0], true))}
                       {why(b, rf, b.refusedAt || (zsAt(b, to[0]).to || ""), chipInline)}
                     </span>
-                    {multi ? (
-                      <span className="zs-push-dests">{to.map((r) => <span key={r} className="zs-push-dest"><span className="zs-push-remote">{r}</span>{move(zsAt(b, r))}{kindOf(b, r, rf)}</span>)}</span>
-                    ) : <>{move(zsAt(b, to[0]))}{chipInline ? allowChip(rf.allowable[0], true) : kindOf(b, to[0], rf)}</>}
+                    {lines(b, rf)}
                   </div>
                 );
               })}

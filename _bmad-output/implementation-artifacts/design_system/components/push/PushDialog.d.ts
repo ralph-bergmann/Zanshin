@@ -10,8 +10,9 @@ export type PushRemoteRefusal = "conflicted";
  * behind (the remote is ahead) or diverged → the row can't be ticked; a note and Bring it in (· Rename mine… for a bookmark) */
 export type PushUntracked = "equal" | "ahead" | "behind" | "diverged";
 
-/** A change as the window names it: its id, or the id with its unique prefix's length and, for a divergent or hidden change, its `/n` (as ChangeId). */
-export type PushChange = string | { id: string; prefix?: number; offset?: number };
+/** A change as the window names it: its id, or the id with its unique prefix's length and, for a divergent or hidden change, its `/n` (as ChangeId).
+ * `commit`: the first 12 digits of its commit id, dimmed after the change id in a ref's line (`from`, `to`) */
+export type PushChange = string | { id: string; prefix?: number; offset?: number; commit?: string };
 
 /** What a ref does on one remote — the --dry-run result there. */
 export interface PushTarget {
@@ -20,7 +21,8 @@ export interface PushTarget {
   /** change the remote has now (null: not there) → the change it will have (null: deleted) */
   from?: PushChange | null;
   to?: PushChange | null;
-  /** new · forward · backward / sideways (rewrite history) · delete · none (up to date) */
+  /** the words and the colour of the ref's line: new ("new on origin, at …") · forward ("move forward from … to …") · backward / sideways
+   * (rewrite history) · delete ("delete on origin, was at …") · none (up to date, no text) */
   kind: "new" | "forward" | "backward" | "sideways" | "delete" | "none";
   /** part of what `jj git push` alone sends to this remote: a tracked bookmark in remote_bookmarks(remote=<remote>)..@, a tracked tag */
   inDefault?: boolean;
@@ -55,7 +57,7 @@ export interface PushResult {
   message?: string;
 }
 
-/** Push window (a sheet until sync #35) — a surface for exactly the parameters of jj git push (v0.46.0); the one sequence is tracking an untracked same-name ref first. States: preview (after the opening or another choice of remotes, dry runs are out: name and commits, the checkbox and the kind empty for 300 ms, then a Skeleton; remotes, modes and Push on) · ticks (the shown command's dry run has answered: disabled checkboxes, the kinds wait) · checking (the shown command's dry run is out; Push on) · ready (the default selection) · hand-picked · bulk (tracked / all / deleted; each chip's tooltip says what it picks, then the command) · with tags · several remotes (one line per remote) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · untracked same-name ref (tracked first, or asks: behind / diverged) · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected) · closing. */
+/** Push window (a sheet until sync #35) — a surface for exactly the parameters of jj git push (v0.46.0); the one sequence is tracking an untracked same-name ref first. States: preview (after the opening or another choice of remotes, dry runs are out: name and lines as far as jj's lists tell them, the checkbox and an open direction empty for 300 ms, then a Skeleton; remotes, modes and Push on) · ticks (the shown command's dry run has answered: disabled checkboxes, open directions wait) · checking (the shown command's dry run is out; Push on) · ready (the default selection) · hand-picked · bulk (tracked / all / deleted; each chip's tooltip says what it picks, then the command) · with tags · several remotes (one line per remote) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · untracked same-name ref (tracked first, or asks: behind / diverged) · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected) · closing. */
 export interface PushDialogProps {
   remotes?: string[];
   /** the remotes `jj git push` uses without --remote: git.push (a name, a list or a pattern, resolved), else the only remote, else origin */
@@ -84,14 +86,15 @@ export interface PushDialogProps {
   onAllow?: (allow: { emptyDescription?: boolean; private?: boolean; conflicts?: boolean }) => void;
   state?: "ready" | "pushing" | "done";
   /** not all dry runs for the chosen remotes have answered (the window opened, or `remote` changed): `bookmarks` are the refs that differ from a
-   * chosen remote, from jj's lists. Of a target only `from`, `to` (null: not there, or conflicted) and kind "none" (the remote has it already)
-   * count. A preview — the dry run's rows replace it. Remotes and modes can be chosen, rows and the change not; Push runs the shown command: the
-   * mode's, or the set picked by hand. Also with state "pushing" */
+   * chosen remote, from jj's lists. A line shows its kind where the lists know it: new, delete, and the direction of a tracked bookmark. Any
+   * other move has a place for its direction, a "conflicted" ref no kind and only the side that is not conflicted (the other one is null), an
+   * "equal" one only its commits. A preview — the dry run's rows replace it. Remotes and modes can be chosen, rows and the change not; Push runs
+   * the shown command: the mode's, or the set picked by hand. Also with state "pushing" */
   preview?: boolean;
   /** in the preview: the shown command's dry run has answered, so each early row shows a disabled checkbox, ticked where the command sends the
    * ref (from `kind`, `tracked`, `inDefault` and the refusals, as in a row). A set picked by hand shows its ticks without it */
   ticks?: boolean;
-  /** whether the preview's empty places show a Skeleton; default: 300 ms after the preview began (anew for other remotes), all at once */
+  /** whether the preview's empty places (the checkbox, an open direction) show a Skeleton; default: 300 ms after the preview began (anew for other remotes), all at once */
   skeletons?: boolean;
   /** the dry run of the shown command is out: the footer reads "Checking…" (nothing with state "pushing"); Push stays on */
   checking?: boolean;
