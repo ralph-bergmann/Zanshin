@@ -248,6 +248,8 @@ Stories und in den Notes des Epics.
   erreichbar, wenn jj das Speichern ablehnt. Nicht eilig.
 - [ ] **14.126** Bei zwei Remotes sagt das Push-Fenster vorher, welches Bookmark ein Häkchen von Hand aus dem Push nimmt.
   Dazu zwei ungenaue Tooltips und der „Track“-Knopf, den es laut Design-System nicht mehr gibt. Nicht eilig.
+- [ ] **14.127** In den Settings federt auf der Seite „Config file“ der Editor auch im niedrigen Fenster weich zurück, wenn
+  man über das Ende des Textes hinaus wischt. Bisher springt er. Nur optisch, nicht eilig.
 
 ### Block 4: Tests nachziehen
 
