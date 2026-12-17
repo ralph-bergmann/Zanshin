@@ -233,14 +233,14 @@ Stories und in den Notes des Epics.
   antwortet. Braucht 14.101. Am 2026-12-16 gemessen: keine Pause mehr.
 - [x] **14.119** Eine Commit-ID sieht überall gleich aus (eindeutiger Anfang fett), wie die Change-ID seit 14.53. In den
   Peeks an Karte, Stack-Liste und Parent-Link kopiert ein Klick auf eine ID sie; der Knopf „Copy change id“ entfällt.
-- [ ] **14.120** Das Settings-Fenster öffnet in der Größe, die es zuletzt hatte, und ändert sie nicht mehr von selbst,
+- [x] **14.120** Das Settings-Fenster öffnet in der Größe, die es zuletzt hatte, und ändert sie nicht mehr von selbst,
   wie das Push-Fenster ab 14.118. Nicht eilig. Braucht 14.118.
-- [ ] **14.121** Drei kleine Fehler: Beim Verlassen eines Projekts pusht „Retry“ wieder, auch nach einem Retry, der
+- [x] **14.121** Drei kleine Fehler: Beim Verlassen eines Projekts pusht „Retry“ wieder, auch nach einem Retry, der
   nicht pushen konnte; in den jj-log-Konfigurationen steht „Copied“ nur beim kopierten Befehl; im Push-Fenster
   springt die Liste nicht mehr, wenn der Trockenlauf antwortet. Nicht eilig.
-- [ ] **14.122** Im Push-Fenster sind Ziel und Modus sofort wählbar, und die Haken erscheinen mit dem ersten
+- [x] **14.122** Im Push-Fenster sind Ziel und Modus sofort wählbar, und die Haken erscheinen mit dem ersten
   Trockenlauf statt nach allen fünf. Nicht eilig. Braucht 14.118.
-- [ ] **14.123** Im Push-Fenster steht „new on origin, at …“ statt „add to …“ und „delete on origin, was at …“ statt
+- [x] **14.123** Im Push-Fenster steht „new on origin, at …“ statt „add to …“ und „delete on origin, was at …“ statt
   „delete from …“. Nicht eilig.
 
 ### Block 4: Tests nachziehen

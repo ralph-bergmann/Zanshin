@@ -3,7 +3,7 @@ title: 'The Push window takes the remote and the mode at once, and its ticks com
 type: feature
 ticket: '122'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '33fe4043d968739f81a9ad28cdcca043ce27435a'
 route: full
 route_source: auto

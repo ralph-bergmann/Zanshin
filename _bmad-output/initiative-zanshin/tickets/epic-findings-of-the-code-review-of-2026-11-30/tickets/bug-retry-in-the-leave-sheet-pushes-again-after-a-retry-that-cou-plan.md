@@ -3,7 +3,7 @@ title: 'Retry in the leave sheet pushes again after a Retry that could not; "Cop
 type: bugfix
 ticket: '121'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: 'a9b92b6b7f1b323bba328ea348bfdfd8463e6385'
 route: full
 route_source: auto

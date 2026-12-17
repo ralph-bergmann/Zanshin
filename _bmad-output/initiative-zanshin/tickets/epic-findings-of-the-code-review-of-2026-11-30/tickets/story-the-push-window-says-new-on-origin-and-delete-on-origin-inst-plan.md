@@ -3,7 +3,7 @@ title: 'The Push window says "new on origin" and "delete on origin" instead of "
 type: feature
 ticket: '123'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '1028234e87803385a6e742b8fc1cbf5e210ead52'
 route: full
 route_source: auto

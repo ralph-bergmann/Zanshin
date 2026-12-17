@@ -3,7 +3,7 @@ title: 'The Settings window opens at the size it last had [UI]'
 type: feature
 ticket: '120'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '3f9681d804dd36f3ca6d22b3d563a8e996bf3a9e'
 route: full
 route_source: auto
