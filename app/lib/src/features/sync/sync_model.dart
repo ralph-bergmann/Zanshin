@@ -542,7 +542,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _log.warning('the push failed: ${error.code}');
       failed = _failureOf(error);
       if (error.code != 'jj.stale_working_copy') {
-        _show(_pushFailedEntry((_) => <String>[error.context ?? error.code, ...error.hints].join('\n')));
+        _show(_pushFailedEntry((_) => _errorText(error)));
       }
       return false;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
@@ -1207,14 +1207,13 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     listenable: this,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
+      final String text = _errorText(error);
       return ZsToast(
         tone: ZsToastTone.error,
-        message: TextSpan(text: <String>[error.context ?? error.code, ...error.hints].join('\n')),
+        message: TextSpan(text: text),
         // The toast draws one line: jj's further lines (a `Caused by:` diagram, the hints) show in its tooltip, in
         // mono.
-        tooltip: error.hints.isEmpty && !(error.context ?? '').contains('\n')
-            ? null
-            : <String>[error.context ?? error.code, ...error.hints].join('\n'),
+        tooltip: text.contains('\n') ? text : null,
         tooltipMono: true,
         actions: <ZsToastAction>[
           if (_canFetch(remotes))
@@ -1513,9 +1512,13 @@ class SyncOperation extends LeaveOperation {
 }
 
 /// How [error] failed a fetch or push: jj's text, nothing recorded; null for a cancel, which is no failure.
-SyncFailure? _failureOf(ZanshinFfiException error) => error.code == 'jj.cancelled'
-    ? null
-    : (reason: <String>[error.context ?? error.code, ...error.hints].join('\n'), recorded: false);
+SyncFailure? _failureOf(ZanshinFfiException error) =>
+    error.code == 'jj.cancelled' ? null : (reason: _errorText(error), recorded: false);
+
+/// jj's text of [error]: its context, else its code, then its hints. Some of jj's texts end with a line break (git's
+/// lines, a config file that is no TOML), which would show as an empty line before whatever follows.
+String _errorText(ZanshinFfiException error) =>
+    <String>[(error.context ?? error.code).trimRight(), ...error.hints].join('\n');
 
 /// jj's line for a ref (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
 /// `<kind>: <symbol> <status>`, with one space where jj pads the symbols to one width: the list is too narrow for columns.

@@ -77,7 +77,8 @@ export interface PushDialogProps {
   /** null from a bulk chip: the selection then follows `bulk`; without `onBulk` the keys that the chip picks */
   onSelect?: (keys: string[] | null) => void;
   /** where the push creates a ticked ref that is new on a remote, as "<key>@<remote>" ("beta@upstream", "tag:v2@upstream"): the small checkboxes
-   * that are on. null: as the mode does it. Keep it beside `selected`; it counts only on a second remote */
+   * that are on; also where it sends a ref that another remote blocks by name ("fix@origin"). null: as the mode does it. Keep it beside
+   * `selected`; it counts only for these two */
   created?: string[] | null;
   /** null from a bulk chip, as onSelect. Comes after onRemote too: a ref goes to no remote that it was not picked for */
   onCreated?: (created: string[] | null) => void;

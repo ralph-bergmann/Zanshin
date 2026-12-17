@@ -345,9 +345,10 @@ void main() {
     _rigTest("a failure with hints shows jj's text, then each hint, and keeps Retry", (tester) async {
       final rig = _Rig();
       await tester.pump();
+      // jj's text for a file that is no TOML ends with a line break.
       rig.sync.fetchAnswer = () => throw const ZanshinFfiException.withReport(
         'jj.config_error',
-        'Config error',
+        'Config error\n',
         precondition: null,
         warnings: <ZanshinWarning>[],
         hints: <String>['Check the config file: /c.toml', 'second hint'],
@@ -376,6 +377,29 @@ void main() {
         reason: 'no context: the code, then the hints',
       );
     });
+
+    for (final (String what, String stderr, String said) in <(String, String, String)>[
+      ('nothing', '', 'Git process failed: External git program failed:'),
+      (
+        'two lines',
+        'ssh: Could not resolve host\nfatal: Could not read\n',
+        'Git process failed: External git program failed:\nssh: Could not resolve host\nfatal: Could not read',
+      ),
+    ]) {
+      _rigTest("git fails a fetch and says $what: the toast and its tooltip end with the text's last line", (
+        tester,
+      ) async {
+        final rig = _Rig();
+        await tester.pump();
+        rig.sync.fetchAnswer = () => throw gitFetchRefusal(stderr);
+        await rig.model.fetch();
+        final String text = await _toastText(tester, rig.toasts);
+        expect(
+          (text, tester.widget<ZsToast>(find.byType(ZsToast)).tooltip),
+          (said, said.contains('\n') ? said : null),
+        );
+      });
+    }
 
     _rigTest('no remote disables Fetch and Push; a stale working copy disables both', (tester) async {
       final rig = _Rig();
@@ -1589,9 +1613,10 @@ void main() {
         final ZsToast oneLineToast = tester.widget<ZsToast>(toast);
         expect(oneLineToast.tooltip, isNull, reason: 'one line: no tooltip');
 
+        // jj's text for a config file that is no TOML ends with a line break.
         rig.sync.pushAnswer = (_) => throw const ZanshinFfiException.withReport(
-          'jj.invalid_input',
-          'x',
+          'jj.config_error',
+          'x\n',
           precondition: null,
           warnings: <ZanshinWarning>[],
           hints: <String>['h1', 'h2'],

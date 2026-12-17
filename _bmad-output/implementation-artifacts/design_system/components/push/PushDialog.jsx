@@ -74,22 +74,26 @@ const zsCovers = (k, b, r) => { const t = zsAt(b, r); return t.kind !== "none" &
 const zsBulk = (rows, k, to) => rows.filter((b) => to.some((r) => zsCovers(k, b, r)));
 const zsSame = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 // a second remote: the ref does not exist there yet, while it has something to send to another chosen remote that has it. jj creates no ref
-// by name once it tracks a remote, so creating it there is a choice of its own, with a small checkbox. `early`: before the dry runs answer
-// nothing tells yet that the other remote's is ahead or diverged, which blocks the row by name; its line keeps the small checkbox then
-const zsSecond = (b, r, to, early) => zsAt(b, r).kind === "new" && to.some((x) => { const t = zsAt(b, x); return t.kind !== "none" && t.kind !== "new" && (early || !ZS_UNTRACKED[t.untracked]); });
+// by name once it tracks a remote, so creating it there is a choice of its own, with a small checkbox — also where that other remote's is ahead
+// or diverged, which blocks the row by name
+const zsSecond = (b, r, to) => zsAt(b, r).kind === "new" && to.some((x) => !["none", "new"].includes(zsAt(b, x).kind));
 const zsMade = (b, r) => zsKey(b) + "@" + r;
+// whether the remote blocks a push of the ref by name; the preselection still sends the ref to the others
+const zsBars = (b, r) => { const { hard, ask } = zsRefusal(b, [r], {}, false); return ask.length > 0 || hard.some((h) => h.remote); };
 // how a selection runs. runs: the mode it is, which is one push, and jj decides what goes where; null: the refs go by name, as they must
-// beside @ or a refused one. goes: whether a ticked ref goes to a remote — by name to every one, to a second one only if `created` says so
-// (null: as the mode does it)
+// beside @ or a refused one. goes: whether a ticked ref goes to a remote — by name to every one that does not block it, to a second one only if
+// `created` says so (null: as the mode does it). refusal: why jj would refuse it
 function zsPicked(rows, sel, created, bulk, to, allow, withChange) {
   const k = bulk || "default", picked = rows.filter((b) => sel.has(zsKey(b))), whole = zsSame(picked, zsBulk(rows, k, to));
-  // early: the preselection can create a ref that another remote's blocks by name, and unticking it there must end the mode
-  const second = picked.flatMap((b) => to.filter((r) => zsSecond(b, r, to, true)).map((r) => [b, r]));
+  const second = picked.flatMap((b) => to.filter((r) => zsSecond(b, r, to)).map((r) => [b, r]));
   const byMode = whole ? second.filter(([b, r]) => zsCovers(k, b, r)) : [];
   const made = created ? second.filter(([b, r]) => created.includes(zsMade(b, r))) : byMode;
-  const isMode = whole && !withChange && zsSame(made, byMode);
-  const runs = isMode && picked.length && !picked.some((b) => zsRefusal(b, to, allow, !bulk).blocked) ? k : null;
-  return { isMode, runs, goes: (b, r) => (runs ? zsCovers(runs, b, r) : !zsSecond(b, r, to) || made.some(([x, y]) => x === b && y === r)) };
+  const isMode = whole && !withChange && zsSame(made, byMode), refused = (b) => zsRefusal(b, to, allow, !bulk).blocked;
+  const runs = isMode && picked.length && !picked.some(refused) ? k : null;
+  // a ref that one remote blocks by name counts the others alone, once the mode or `created` sends it to one of them
+  const free = (b) => to.filter((r) => !zsBars(b, r)), kept = (b) => (created ? free(b).some((r) => created.includes(zsMade(b, r))) : whole && !refused(b));
+  return { isMode, runs, goes: (b, r) => (runs ? zsCovers(runs, b, r) : !zsBars(b, r) && (!zsSecond(b, r, to) || made.some(([x, y]) => x === b && y === r))),
+    refusal: (b) => zsRefusal(b, kept(b) ? free(b) : to, allow, runs === "default") };
 }
 // by name jj creates a ref only while it tracks no remote, chosen or not: one that does, or that this push tracks first, is tracked there too
 const zsTracksNew = (b, r, to) => zsAt(b, r).kind === "new" && !zsAt(b, r).tracked && Object.entries(b.remotes || {}).some(([x, t]) => x !== r && (t.tracked || (to.includes(x) && zsTracksFirst(t))));
@@ -129,7 +133,8 @@ const zsRemotes = (to, defs) => (zsSame(to, defs) ? [] : to.map((r) => "--remote
 //   small checkbox, off unless the mode or the user creates the ref there; the text at the right says which, its tooltip why. Ticking it ticks
 //   the row, unticking the row unticks it. In a row that can't be ticked it is off and disabled, also where that other remote's is ahead or
 //   diverged. Without a second remote the row's checkbox creates the ref wherever it is new.
-// · A tick changes only its own row. By hand, the refs that go to the same remotes are one jj git push, the one to every chosen remote first.
+// · A tick changes only its own row: a ref that the preselection sends to one remote while another one blocks it by name stays ticked and goes to
+//   every remote but the one that blocks it. By hand, the refs that go to the same remotes are one jj git push, the one to every chosen remote first.
 // · After: all pushed → the window closes, result toast. Some failed → state "done": per row and remote pushed · remote moved (the lease) ·
 //   rejected (permissions, hooks) · not pushed (the push before it failed); jj recorded the push (Undo works); Fetch where a lease failed;
 //   Push again when it was one of several; Done.
@@ -152,7 +157,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const picked = zsPicked(rows, sel, created, bulk, to, allow, withChange);
   const selDefault = !bulk && picked.isMode, byDefault = picked.runs === "default";
   const done = state === "done", busy = state === "pushing", fixed = busy || done || preview;
-  const ref = (b) => zsRefusal(b, to, allow, byDefault);
+  const ref = picked.refusal;
   // the change's one allowable reason: a short "Allow" at the end of its label line, the reason right below it (as in a row)
   const chgInline = !!(chg && chg.commit.length === 1 && chg.allowable.length === 1 && !chg.hard.length && !done);
   const pushSet = rows.filter((b) => sel.has(zsKey(b)) && !ref(b).blocked);
@@ -168,8 +173,9 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const empty = !mode && !pushSet.length && !withChange;
   const res = (b, r) => results.find((x) => x.ref === zsKey(b) && x.remote === r);
   const okN = results.filter((x) => x.status === "pushed").length, leases = [...new Set(results.filter((x) => x.status === "lease").map((x) => x.remote))];
-  // the new refs that the push creates on the remotes `at`: a choice by hand keeps them for every other row
-  const news = (set, at) => set.flatMap((b) => at.filter((r) => zsAt(b, r).kind === "new" && goes(b, r)).map((r) => zsMade(b, r)));
+  // what a choice by hand keeps for every other row, on the remotes `at`: the new refs that the push creates, and where it sends a ref that some
+  // remote, chosen or not, blocks by name
+  const news = (set, at) => set.flatMap((b) => at.filter((r) => (zsAt(b, r).kind === "new" || remotes.some((x) => zsBars(b, x))) && goes(b, r)).map((r) => zsMade(b, r)));
   const byHandNow = (keys, made) => { onSelect && onSelect(keys); onCreated && onCreated(made); onBulk && onBulk(null); };
   const toggle = (b) => { const k = zsKey(b); byHandNow(sel.has(k) ? [...sel].filter((x) => x !== k) : [...sel, k], news(pushSet.filter((x) => x !== b), to)); };
   const toggleMade = (b, r) => { const x = zsMade(b, r), made = news(pushSet, to); byHandNow([...new Set([...sel, zsKey(b)])], goes(b, r) ? made.filter((y) => y !== x) : [...made, x]); };
@@ -186,7 +192,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const pickBulk = (k) => {
     change && change.on && onChange && onChange({ ...change, on: false });
     onSelect && onSelect(onBulk || k === "default" ? null : zsBulk(rows, k, to).map(zsKey));
-    onCreated && onCreated(onBulk || k === "default" ? null : rows.flatMap((b) => to.filter((r) => zsSecond(b, r, to) && zsCovers(k, b, r)).map((r) => zsMade(b, r))));
+    onCreated && onCreated(onBulk || k === "default" ? null : rows.flatMap((b) => to.filter((r) => zsSecond(b, r, to) && zsCovers(k, b, r) && !to.some((x) => zsBars(b, x))).map((r) => zsMade(b, r))));
     onBulk && onBulk(k === "default" ? null : k);
   };
   const close = done ? onDone || onCancel : onCancel;
@@ -229,7 +235,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
     if (rf.hard.some((h) => !h.remote || h.remote === r)) return <span className="zs-push-kind is-warn"><Icon name="conflict" size="sm"/>refused</span>;
     const u = rf.ask.find((a) => a.remote === r);
     if (u) { const k = ZS_UNTRACKED[u.kind].kind; return <span className={"zs-push-kind is-" + k[1]}>{k[1] === "warn" && <Icon name="conflict" size="sm"/>}{k[0]}</span>; }
-    // only a mode leaves a remote out: by hand a ticked ref goes wherever it exists
+    // a mode leaves a remote out, and so does a push by name where the remote blocks the ref: else a ticked ref goes wherever it exists
     if (pushSet.includes(b) && !goes(b, r)) return <span className="zs-push-kind is-none" title={byDefault ? "not in remote_bookmarks(remote=" + r + ")..@" : undefined}>not sent</span>;
     return null;
   };
@@ -258,7 +264,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const name = (b, chip) => <span className="zs-push-l1"><span className="zs-push-name">{b.name}</span>{b.type === "tag" && <span className="zs-push-type" title="--tag">tag</span>}{chip}</span>;
   // after the push a remote that the ref was not for has no line, as a ref that was not ticked has no row
   const lines = (b, rf) => <span className="zs-push-dests">{(done ? to.filter((r) => res(b, r)) : to).map((r) => {
-    const place = !done && zsSecond(b, r, to, true), s = place && rf ? second(b, r) : null;
+    const place = !done && zsSecond(b, r, to), s = place && rf ? second(b, r) : null;
     return <span key={r} className={"zs-push-dest" + (s && !s.on ? " is-off" : "")}>{multi && <span className="zs-push-remote">{s ? s.box : place && <span className="zs-push-place is-small">{preview && filled && <Skeleton height={13} radius={3.5}/>}</span>}<span>{r}</span></span>}{move(b, r)}{s ? s.text : rf && pillOf(b, r, rf)}</span>;
   })}</span>;
   const earlyRow = (b) => (
@@ -376,9 +382,9 @@ PushDialog.command = ({ bookmarks = [], selected = [], created, bulk = null, rem
   const defs = defaultRemotes || [defaultRemote], to = remotes || defs;
   const rows = bookmarks.filter((b) => to.some((r) => zsSends(b, r, false)));
   const withChange = !!(change && change.on && !zsRefusal({ refused: change.refused }, to, allow, false).blocked);
-  const { runs, goes } = zsPicked(rows, new Set(selected), created, bulk, to, allow, withChange);
+  const { runs, goes, refusal } = zsPicked(rows, new Set(selected), created, bulk, to, allow, withChange);
   if (runs === "default") return ["jj git push", ...zsRemotes(to, defs)].join(" ");
-  const send = rows.filter((b) => selected.includes(zsKey(b)) && !zsRefusal(b, to, allow, false).blocked);
+  const send = rows.filter((b) => selected.includes(zsKey(b)) && !refusal(b).blocked);
   // one push: the remotes `at`, what it sends (`what`: the mode's flag or the names) and the switches its refs need
   const push = (at, refs, what, ch) => {
     const p = ["jj git push", ...zsRemotes(at, defs), ...what], reasons = new Set([...refs.flatMap((b) => zsList(b.refused)), ...(ch ? zsList(ch.refused) : [])]);

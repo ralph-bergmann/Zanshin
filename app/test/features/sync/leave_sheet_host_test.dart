@@ -263,6 +263,22 @@ void main() {
     expect(rig.answer, isFalse);
   });
 
+  _sheetTest("git's text of a failed fetch ends with a line break: the reason ends with its last line", (
+    tester,
+    rig,
+  ) async {
+    await rig.ask(tester);
+    await _click(tester, 'Wait and Close');
+    rig.sync.fetchAnswer = () => throw gitFetchRefusal('ssh: Could not resolve host\nfatal: Could not read\n');
+    await rig.endFetch(tester);
+    final List<String?> texts = tester.widgetList<Text>(find.byType(Text)).map((text) => text.data).toList();
+    final int question = texts.indexOf('The fetch failed. Close anyway?');
+    expect(texts.sublist(question + 1, question + 3), <String>[
+      'Git process failed: External git program failed:\nssh: Could not resolve host\nfatal: Could not read',
+      'jj recorded nothing.',
+    ]);
+  });
+
   _sheetTest('↩ on a failure keeps the project open', (tester, rig) async {
     await rig.ask(tester);
     await _click(tester, 'Wait and Close');

@@ -284,20 +284,29 @@ void main() {
       await check.cancel();
       await refused;
     },
-    "a check that fails refuses with jj.network_error: a wrapper line, then git's own lines": (s) async {
-      s.breakOrigin();
-      Object? refusal;
-      try {
-        await s.sync.remoteChanges('origin').result;
-      } on ZanshinFfiException catch (error) {
-        refusal = error;
-      }
-      expect(refusal, isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.network_error'));
-      final List<String> lines = (refusal! as ZanshinFfiException).context!.split('\n');
-      expect(lines.first, 'External git program failed:');
-      expect(lines.skip(1).first, startsWith('fatal: '));
-      expect(lines.last, isEmpty, reason: "git's last line break stays");
-    },
+    for (final (String what, String wrapper, AsyncValueSetter<RemoteSync> call)
+        in <(String, String, AsyncValueSetter<RemoteSync>)>[
+          ('a check', 'External git program failed:', (sync) => sync.remoteChanges('origin').result),
+          (
+            'a fetch',
+            'Git process failed: External git program failed:',
+            (sync) => sync.fetch(remotes: <String>['origin']).result,
+          ),
+        ])
+      "$what that fails refuses with jj.network_error: a wrapper line, then git's own lines": (s) async {
+        s.breakOrigin();
+        Object? refusal;
+        try {
+          await call(s.sync);
+        } on ZanshinFfiException catch (error) {
+          refusal = error;
+        }
+        expect(refusal, isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.network_error'));
+        final List<String> lines = (refusal! as ZanshinFfiException).context!.split('\n');
+        expect(lines.first, wrapper);
+        expect(lines.skip(1).first, startsWith('fatal: '));
+        expect(lines.last, isEmpty, reason: "git's last line break stays");
+      },
     'a fetch sent while a check runs waits for it, also once it is cancelled': (s) async {
       await s.holdGit();
       final NetworkOperation<Object?> check = s.sync.remoteChanges('origin');
@@ -443,18 +452,20 @@ void main() {
           ..fetchGate = checksOnly ? null : Completer<void>()
           ..changesGate = Completer<void>(),
         gitRuns: pumpEventQueue,
-        breakOrigin: () => fake
-          ..changesErrors['origin'] = gitRefusal("fatal: '/srv/origin.git' does not exist\n")
-          ..pushAnswer = (_) => pushResult(
-            <String, List<PushRef>>{
-              'origin': <PushRef>[pushRef('main')],
-            },
-            failure: const PushFailure(
-              kind: PushFailureKind.pushError,
-              message: "Could not find repository at '/srv/origin.git'",
-            ),
-            stoppedAt: 'origin',
-          ),
+        breakOrigin: () {
+          const said = 'fatal: Could not read from remote repository.\n';
+          final ZanshinFfiException refusal = gitFetchRefusal(said);
+          fake
+            ..changesErrors['origin'] = gitRefusal(said)
+            ..fetchAnswer = (() => throw refusal)
+            ..pushAnswer = (_) => pushResult(
+              <String, List<PushRef>>{
+                'origin': <PushRef>[pushRef('main')],
+              },
+              failure: PushFailure(kind: PushFailureKind.pushError, message: refusal.context!),
+              stoppedAt: 'origin',
+            );
+        },
         wait: pumpEventQueue,
         holdHandle: () => fake.trackGate = fake.dryRunGate = Completer<void>(),
         release: () {
@@ -514,7 +525,9 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 20));
           }
         },
-        breakOrigin: () => Directory('${temp.path}/origin.git').deleteSync(recursive: true),
+        // git itself must refuse: for a remote whose folder is gone a fetch and a push answer with jj's own text.
+        breakOrigin: () =>
+            File('${temp.path}/origin.git/config').writeAsStringSync('[core]\n\trepositoryformatversion = 99\n'),
         wait: () => Future<void>.delayed(const Duration(milliseconds: 300)),
         holdHandle: () {},
         release: () {},

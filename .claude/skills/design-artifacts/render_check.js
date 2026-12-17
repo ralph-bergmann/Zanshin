@@ -331,6 +331,27 @@ const components = async () => {
       is("Push: the preselection creates it, so its small checkbox is on", shows(), [true, false, "will create a new bookmark", true, ["jj git push"]]);
       await click(small("fix")); is("Push: unticked, it is off and disabled", shows(), [false, true, "will not be pushed", false, ["jj git push --bookmark main"]]);
     });
+    await step("Push, a ref of the preselection that another remote blocks by name", async () => {
+      const diverged = { from: A, to: B, kind: "sideways", untracked: "diverged" }, behind = { from: A, to: B, kind: "backward", untracked: "behind" }, conflicted = { from: null, to: B, kind: "forward", refused: "conflicted" };
+      const named = ["jj git push --bookmark main", "jj git push --remote origin --bookmark fix"], shows = () => [on(row("fix")), row("fix").disabled, pills("fix"), cmd()];
+      for (const [what, origin, upstream, said] of [["new, diverged", { ...fresh, tracked: true, inDefault: true }, diverged, ["will create a new bookmark", "not sent"]], ["moved, behind", moved, behind, ["not sent"]], ["moved, conflicted", moved, conflicted, ["not sent"]]]) {
+        const fix = ref("fix", origin, upstream), kept = [true, false, said, named];
+        open([docs, fix, main]); is("Push: " + what + ", jj git push sends it to origin", shows(), [true, false, said, ["jj git push"]]);
+        const before = places(); await click(row("docs")); is("Push: " + what + ", a tick in another row leaves it there", shows(), kept);
+        is("Push: " + what + ", that moves no row", places(), before);
+        await pick("upstream"); await pick("upstream"); is("Push: " + what + ", so does the other remote, off and on again", shows(), kept);
+        await click(row("docs")); is("Push: " + what + ", the preselection again is jj git push", cmd(), ["jj git push"]);
+        await click(row("fix")); is("Push: " + what + ", unticked it is blocked", [on(row("fix")), row("fix").disabled, cmd()], [false, true, ["jj git push --bookmark docs --bookmark main"]]);
+        open([fix, main], { change: { id: "xsytzwlp", generated: "push-xsytzwlp", on: true } }); is("Push: " + what + ", @ leaves it there", shows(), [true, false, said, ["jj git push --bookmark main --change @", named[1]]]);
+        open([{ ...docs, refused: "empty-description" }, fix, main]); is("Push: " + what + ", a refused row leaves it there", shows(), kept);
+        open([docs, fix, main]); await pick("All"); await click(row("docs")); is("Push: " + what + ", All leaves it out, and so does a tick after it", [on(row("fix")), row("fix").disabled, cmd()], [false, true, [named[0]]]);
+      }
+      open([ref("fix", fresh, conflicted), main], { onBulk: undefined }); await pick("All"); is("Push: All leaves it out too where the owner keeps no mode", [on(row("fix")), cmd()], [false, [named[0]]]);
+      const three = [...two, "backup"], at = (name, origin, upstream, backup) => ({ name, remotes: { origin, upstream, backup } });
+      open([at("docs", moved, moved, moved), at("fix", moved, diverged, { ...moved, inDefault: false }), at("main", moved, moved, moved)], { remotes: three, defaultRemotes: three, remote: three });
+      await click(row("docs")); is("Push: by hand it goes to every other remote that has it, as any row does", shows(), [true, false, ["not sent"], ["jj git push --bookmark main", "jj git push --remote origin --remote backup --bookmark fix"]]);
+      await click(row("main")); await click(row("main")); await click(row("docs")); is("Push: the preselection again is jj git push, also with a third remote", cmd(), ["jj git push"]);
+    });
     await step("Push, a remote that the mode leaves out", async () => {
       open([ref("main", moved, { ...moved, inDefault: false }), docs]); is("Push: not sent there", pills("main"), ["not sent"]);
       await click(row("docs")); is("Push: by hand the row goes there too", [pills("main"), cmd()], [[], ["jj git push --bookmark main"]]);

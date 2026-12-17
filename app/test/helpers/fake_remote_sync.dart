@@ -471,6 +471,10 @@ class FakeRemoteSync implements RemoteSync {
 ZanshinFfiException gitRefusal(String stderr) =>
     ZanshinFfiException('jj.network_error', 'External git program failed:\n$stderr');
 
+/// The refusal of a fetch whose git failed with [stderr]: in jj's words, which are not those of a poll.
+ZanshinFfiException gitFetchRefusal(String stderr) =>
+    ZanshinFfiException('jj.network_error', 'Git process failed: External git program failed:\n$stderr');
+
 /// A fetch result changing [bookmarks] on [remotes] (updated and tracked), then the bookmark [updates], and the [tags].
 GitFetchResult fetchResult({
   List<String> bookmarks = const <String>[],
