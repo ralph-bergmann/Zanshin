@@ -5,7 +5,8 @@
 // Dialog, and the desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so run bundle_check.js
 // first), and checks what they show: change ids with their unique prefix and /n, commit ids with theirs, what a click on an id
 // copies, ChangeCard's spoken label, the lists of the three controls, the kit's operations, that its Settings window has one
-// size on every tab and page, and the rows of its drop menu and the way there.
+// size on every tab and page, what its Config file page shows in the least window after a refused Save, and the rows of its
+// drop menu and the way there.
 // The checks take three to five minutes and go on in the page. A call returns within 40 s: with the report, or with the line
 // that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
 // The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
@@ -425,7 +426,31 @@ const kit = async () => {
     const footer = () => { const r = box(".zk-set-ft"); return r.height > 0 && Math.abs(w.bottom - r.bottom) <= 1; };
     const shows = (page, q) => is("settings: " + page + " at 620 × 740, with the tabs and the footer", [!!$(q, win), win.offsetWidth, win.offsetHeight, tabs(), footer()], [true, 620, Math.min(740, innerHeight - 64), true, true]);
     const click = async (q, text = "") => { $$(q, win).find((b) => b.textContent.includes(text)).click(); await wait(100); };
-    shows("General", ".zk-set-bd"); await click(".zk-set-scope .zs-link"); shows("the user's Config file", ".zs-cfg"); await click(".zs-setpage-back");
+    shows("General", ".zk-set-bd"); await click(".zk-set-scope .zs-link"); shows("the user's Config file", ".zs-cfg");
+    // in the least window: the editor's six lines, the buttons, and where a refused Save and Show lead
+    win.style.height = "420px";
+    const page = $(".zs-cfg-scroll", win), ed = $(".zs-cfg-text>textarea", win), rows = "a = 1\n".repeat(60);
+    const inside = (q, ...views) => { const r = box(q); return views.every((v) => { const b = v.getBoundingClientRect(); return r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }); };
+    const onTop = (b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); };
+    const type = async (text) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(ed, text); ed.dispatchEvent(new Event("input", { bubbles: true })); await wait(50); };
+    const save = $$(".zs-cfg-ft .zs-btn", win).find((b) => b.textContent === "Save"), heading = () => $(".zs-cfg-err b", win).textContent;
+    const marked = () => [$$(".zs-cfg-mirror mark", win).length, $$(".zs-cfg-gut .is-error", win).length, $$(".zs-cfg-err .zs-btn", win).length];
+    for (const [where, draft] of [["first", "a = git\n" + rows], ["last", rows + "a = git"]]) {
+      const says = (what, got, want) => is("settings: a refused Save at 620 × 420, the spot on the " + where + " line: " + what, got, want);
+      page.scrollTop = 0; ed.scrollTop = where === "first" ? 1e4 : 0;
+      await type(draft); await click(".zs-cfg-ft .zs-btn", "Save");
+      says("jj's message shows whole", inside(".zs-cfg-err", page), true);
+      says("the editor keeps six lines", ed.offsetHeight >= 6 * parseFloat(getComputedStyle(ed).lineHeight) + 16, true);
+      for (const end of [1e4, 0]) { page.scrollTop = end; says("Revert and Save at scroll " + end, [box(".zs-cfg-ft").bottom <= box(".zk-set-ft").top + 1, $$(".zs-cfg-ft .zs-btn", win).map(onTop)], [true, [true, true]]); }
+      await click(".zs-cfg-err .zs-btn", "Show"); says("Show leads to it", [inside(".zs-cfg-mirror mark", page, ed), document.activeElement === ed, ed.selectionStart], [true, true, draft.indexOf("git")]);
+      // the page's keys also work on its buttons, and the mark is the refused text's, so the next edit takes it
+      key("[", save, { metaKey: true }); await wait(100); says("⌘[ on Save asks before the edits go", $$(".zs-alert-title", win).map((t) => t.textContent), ["Discard your edits to config.toml?"]);
+      await click(".zs-alert .zs-btn", "Cancel");
+      const said = heading(); await type("# moves the spot\n" + draft); says("an edit takes the mark and Show, the message stays", [marked(), heading()], [[0, 0, 0], said]);
+      page.scrollTop = 0; key("s", save, { metaKey: true }); await wait(100); says("⌘S on Save has jj refuse again", [marked(), heading() === said, inside(".zs-cfg-err", page)], [[1, 1, 1], false, true]);
+      await click(".zs-cfg-ft .zs-btn", "Revert");
+    }
+    win.style.height = "740px"; await click(".zs-setpage-back");
     await click(".zs-win-hd .zs-seg-btn:not(.is-on)"); shows("Project", ".zs-rem");
     await click("button.zs-setrow", "Immutable commits"); shows("Immutable commits", ".zs-setpage"); await click(".zs-setpage-back");
     await click(".zk-set-scope .zs-link"); shows("the project's Config file", ".zs-cfg"); await click(".zs-setpage-back");

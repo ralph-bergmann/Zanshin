@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"3a1e22c1a7d2","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"f72f2f4c6b70","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"a11ae6c0727a","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"b902a8e44767","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"07d4cb4d52f6","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"8d8dbf240d50","ui_kits/desktop/chrome.jsx":"c1b0d038b73f","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"927fde5ac685","ui_kits/desktop/graph.jsx":"94bc8cacee45","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"6d98d85f6c21","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"32ffbd22948b"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"45122550dc95","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"3a1e22c1a7d2","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"f72f2f4c6b70","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"a11ae6c0727a","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"b902a8e44767","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"d91c5ab5155f","components/settings/ImmutablePage.jsx":"0ff0d82dfe66","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"8d8dbf240d50","ui_kits/desktop/chrome.jsx":"c1b0d038b73f","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"927fde5ac685","ui_kits/desktop/graph.jsx":"94bc8cacee45","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"6d98d85f6c21","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"32ffbd22948b"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -5491,7 +5491,10 @@ Object.assign(__ds_scope, { ImmutablePage });
 try { (() => {
 // ConfigFilePage — the GUI half of `jj config edit` (sync #20): a page inside each Settings tab, reached from the scope line's "Edit…"
 // (General → --user, Project → --repo; the scope's first file, as the CLI picks). It takes the window's height; the window is resizable.
-// The editor: the file's exact text, monospaced, line numbers, no wrapping (long lines scroll sideways). Save (gold, ⌘S) — jj checks the
+// Low, the editor keeps six lines: the heading, the well and the error scroll together (with their own padding, so the bar stands at the
+// window's edge), Revert and Save stay below them. A refused Save scrolls to the error, Show to the marked spot; the next edit takes the
+// mark and Show away, not the error. The editor: the file's exact text, monospaced, line numbers, no wrapping (long lines scroll sideways).
+// Save (gold, ⌘S) — jj checks the
 // text as TOML first (the CLI's re-edit loop): an error writes nothing, marks its span (gutter line + wavy underline), names line and column
 // and shows jj's message; you keep editing or Revert (the CLI's "previous config will be restored"). After a save Settings reads the file
 // again. Unsaved edits ask before Back, another tab or closing (onDirtyChange — the window asks with a ConfirmDialog). stale: the file
@@ -5502,6 +5505,10 @@ function zsCfgPos(text, at) {
     line: before.length,
     col: before[before.length - 1].length + 1
   };
+}
+// where a view of this size at this scroll position must scroll to show from…to with 8px around it, its start first
+function zsCfgNear(at, size, from, to) {
+  return Math.max(0, Math.min(from - 8, Math.max(at, to + 8 - size)));
 }
 function ConfigFilePage({
   scope = "user",
@@ -5519,11 +5526,17 @@ function ConfigFilePage({
   className = ""
 }) {
   const [draft, setDraft] = React.useState(initialDraft != null ? initialDraft : text);
-  const [error, setError] = React.useState(initialError);
+  // with the text jj refused: its spot is marked only while the draft still is that text
+  const [error, setError] = React.useState(initialError && {
+    ...initialError,
+    draft
+  });
   const [saved, setSaved] = React.useState(false);
   const ta = React.useRef(null),
     gut = React.useRef(null),
-    mir = React.useRef(null);
+    mir = React.useRef(null),
+    scr = React.useRef(null),
+    err = React.useRef(null);
   // a new saved text (a save, Reload) replaces the draft; the first render keeps initialDraft
   const mounted = React.useRef(false);
   React.useEffect(() => {
@@ -5538,7 +5551,8 @@ function ConfigFilePage({
     if (onDirtyChange) onDirtyChange(dirty);
   }, [dirty]);
   const lines = draft.split("\n").length;
-  const pos = error ? zsCfgPos(draft, error.start) : null;
+  const pos = error ? zsCfgPos(error.draft, error.start) : null,
+    marked = error && error.draft === draft;
   const sync = () => {
     const el = ta.current;
     if (!el) return;
@@ -5546,41 +5560,67 @@ function ConfigFilePage({
     if (mir.current) mir.current.style.transform = "translate(" + -el.scrollLeft + "px," + -el.scrollTop + "px)";
   };
   React.useLayoutEffect(sync, [draft, error]);
-  const show = e => {
-    const el = ta.current;
-    if (!el || !e) return;
-    el.focus();
-    el.setSelectionRange(e.start, e.start);
+  // the caret to the marked spot, and the spot into the editor's view and the page's
+  const show = () => {
+    const el = ta.current,
+      mark = mir.current.querySelector("mark"),
+      page = scr.current;
+    el.focus({
+      preventScroll: true
+    });
+    el.setSelectionRange(error.start, error.start);
+    el.scrollTop = zsCfgNear(el.scrollTop, el.clientHeight, mark.offsetTop, mark.offsetTop + mark.offsetHeight);
+    el.scrollLeft = zsCfgNear(el.scrollLeft, el.clientWidth, mark.offsetLeft, mark.offsetLeft + mark.offsetWidth);
+    sync();
+    const top = el.parentNode.offsetTop + mark.offsetTop - el.scrollTop;
+    page.scrollTop = zsCfgNear(page.scrollTop, page.clientHeight, top, top + mark.offsetHeight);
   };
+  // a refusal shows from its heading: it comes before the spot, which Show leads to; a card's initialError takes no focus
+  React.useLayoutEffect(() => {
+    if (!error) return;
+    if (mounted.current) show();
+    scr.current.scrollTop = err.current.offsetTop;
+  }, [error]);
   const save = () => {
     if (!dirty) return;
     const res = onSave ? onSave(draft) : null;
     if (res && res.error) {
-      setError(res.error);
-      show(res.error);
+      setError({
+        ...res.error,
+        draft
+      });
       return;
     }
     setError(null);
     setSaved(true);
     setTimeout(() => setSaved(false), 1600);
   };
+  // the keys of the whole page, its buttons too; SettingsPage has taken ⌘[ already where the focus is inside it
   const onKey = e => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+    if (!(e.metaKey || e.ctrlKey) || e.defaultPrevented) return;
+    if (e.key.toLowerCase() === "s") {
       e.preventDefault();
       e.stopPropagation();
       save();
+    } else if (e.key === "[" && onBack) {
+      e.preventDefault();
+      onBack();
     }
   };
-  return /*#__PURE__*/React.createElement(__ds_scope.SettingsPage, {
+  return /*#__PURE__*/React.createElement("div", {
     className: ("zs-cfg-page " + className).trim(),
+    onKeyDown: onKey
+  },/*#__PURE__*/React.createElement("div", {
+    className: "zs-cfg-scroll",
+    ref: scr
+  }, /*#__PURE__*/React.createElement(__ds_scope.SettingsPage, {
     back: back,
     onBack: onBack,
     title: "Config file",
     intro: scope === "user" ? "jj’s settings for every repository on this Mac, as TOML. The rows in General write here too." : /*#__PURE__*/React.createElement(React.Fragment, null, "jj’s settings for ", /*#__PURE__*/React.createElement("b", null, project || "this project"), " only. They win over your user file.")
   }, /*#__PURE__*/React.createElement("div", {
-    className: "zs-cfg" + (error ? " has-error" : ""),
-    onKeyDown: onKey
-  }, /*#__PURE__*/React.createElement("div", {
+    className: "zs-cfg" + (error ? " has-error" : "")
+  },/*#__PURE__*/React.createElement("div", {
     className: "zs-cfg-bar"
   }, /*#__PURE__*/React.createElement("code", {
     className: "zs-cfg-path",
@@ -5611,14 +5651,14 @@ function ConfigFilePage({
     length: lines
   }, (_, i) => /*#__PURE__*/React.createElement("span", {
     key: i,
-    className: pos && pos.line === i + 1 ? "is-error" : undefined
+    className: marked && pos.line === i + 1 ? "is-error" : undefined
   }, i + 1)))), /*#__PURE__*/React.createElement("div", {
     className: "zs-cfg-text"
   }, /*#__PURE__*/React.createElement("pre", {
     className: "zs-cfg-mirror",
     "aria-hidden": "true",
     ref: mir
-  }, error ? /*#__PURE__*/React.createElement(React.Fragment, null, draft.slice(0, error.start), /*#__PURE__*/React.createElement("mark", null, draft.slice(error.start, error.end) || " "), draft.slice(error.end)) : draft, "\n"), /*#__PURE__*/React.createElement("textarea", {
+  }, marked ?/*#__PURE__*/React.createElement(React.Fragment, null, draft.slice(0, error.start), /*#__PURE__*/React.createElement("mark", null, draft.slice(error.start, error.end) || " "), draft.slice(error.end)) : draft, "\n"), /*#__PURE__*/React.createElement("textarea", {
     ref: ta,
     value: draft,
     onChange: e => setDraft(e.target.value),
@@ -5630,7 +5670,8 @@ function ConfigFilePage({
     "aria-label": "Contents of " + path
   })))), error && /*#__PURE__*/React.createElement("div", {
     className: "zs-cfg-err",
-    role: "alert"
+    role: "alert",
+    ref: err
   }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
     name: "conflict",
     size: "sm"
@@ -5638,12 +5679,12 @@ function ConfigFilePage({
     className: "zs-cfg-msg"
   }, error.message), /*#__PURE__*/React.createElement("span", {
     className: "zs-cfg-help"
-  }, "jj only writes a file it can read back. Fix the marked spot, or Revert to the saved file.")), /*#__PURE__*/React.createElement(__ds_scope.Button, {
+  }, "jj only writes a file it can read back. Fix the marked spot, or Revert to the saved file.")), marked && /*#__PURE__*/React.createElement(__ds_scope.Button, {
     size: "sm",
-    onClick: () => show(error)
-  }, "Show")), /*#__PURE__*/React.createElement("div", {
+    onClick: show
+  }, "Show")))), /*#__PURE__*/React.createElement("div", {
     className: "zs-cfg-ft"
-  }, /*#__PURE__*/React.createElement("span", {
+  },/*#__PURE__*/React.createElement("span", {
     className: "zs-cfg-key"
   }, "⌘S saves"), /*#__PURE__*/React.createElement(__ds_scope.Button, {
     size: "md",

@@ -90,9 +90,11 @@
 .zs-rem-help code{font:var(--fs-sm) var(--font-mono);color:var(--text)}
 .zs-rem-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
 
-/* ConfigFilePage (sync #20, #33) — the page fills the window: the editor well (bar, notice, gutter + text, no wrapping), the error, the buttons. The editor draws in the code style (--type-code; the app: Settings › Code font and Code size), its gutter at least 44px */
-.zs-cfg-page{flex:1;min-height:0;gap:14px}
-.zs-cfg{flex:1 1 380px;min-height:180px;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radius-well);background:var(--code-bg);border:1px solid var(--fl-border)}
+/* ConfigFilePage (sync #20, #33) — the page fills the window: the editor well (bar, notice, gutter + text, no wrapping), the error, the buttons. The editor draws in the code style (--type-code; the app: Settings › Code font and Code size), its gutter at least 44px. It keeps six lines: what does not fit scrolls above the buttons, so the page has its own padding */
+.zs-cfg-page{flex:1;min-height:0;display:flex;flex-direction:column}
+.zs-cfg-scroll{position:relative;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;padding:12px 24px 0}
+.zs-cfg-scroll>.zs-setpage{flex:1 0 auto;gap:14px}
+.zs-cfg{flex:1 0 auto;display:flex;flex-direction:column;overflow:hidden;border-radius:var(--radius-well);background:var(--code-bg);border:1px solid var(--fl-border)}
 .zs-cfg:focus-within{border-color:var(--accent-ring)}
 .zs-cfg.has-error{border-color:var(--rem)}
 .zs-cfg-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;height:30px;padding:0 12px;border-bottom:1px solid var(--fl-border)}
@@ -102,7 +104,7 @@
 .zs-cfg-note{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;background:var(--warn-bg);font-size:var(--fs-md);color:var(--text)}
 .zs-cfg-note>.zs-icon{flex-shrink:0;color:var(--warn)}
 .zs-cfg-note>span{flex:1;min-width:0}
-.zs-cfg-ed{flex:1;min-height:0;display:flex;font:var(--type-code)}
+.zs-cfg-ed{flex:1 0 calc(6lh + 16px);min-height:0;display:flex;font:var(--type-code)}  /* six lines and the text's padding */
 .zs-cfg-gut{flex-shrink:0;min-width:44px;overflow:hidden;padding:8px 0;border-right:1px solid var(--fl-border);text-align:right;color:var(--text-faint);user-select:none}
 .zs-cfg-gut span{display:block;padding:0 10px}
 .zs-cfg-gut span.is-error{color:var(--rem);font-weight:600}
@@ -117,5 +119,5 @@
 .zs-cfg-err b{font-weight:600}
 .zs-cfg-msg{font:var(--fs-id)/1.55 var(--font-mono);white-space:pre-wrap}
 .zs-cfg-help{color:var(--text-muted)}
-.zs-cfg-ft{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.zs-cfg-ft{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:14px 24px 18px}
 .zs-cfg-key{margin-right:auto;font-size:var(--fs-sm);color:var(--text-faint)}

@@ -7,7 +7,7 @@ export interface ConfigFileError {
   start: number;
   end: number;
 }
-/** Settings › General or Project › Config file — a SettingsPage; the GUI half of `jj config edit`. States: saved · edited (gold dot, Revert + Save live) · just saved (✓ Saved) · not saved — a parse error (span marked, line/column, jj's message, Show) · changed on disk while edited (notice with Reload). */
+/** Settings › General or Project › Config file — a SettingsPage above its own Revert and Save; the GUI half of `jj config edit`. States: saved · edited (gold dot, Revert + Save live) · just saved (✓ Saved) · not saved — a parse error (span marked, line/column, jj's message, Show) · changed on disk while edited (notice with Reload). It scrolls and pads itself: give it a flex column without padding. The editor keeps six lines; Revert and Save stay in view. */
 export interface ConfigFilePageProps {
   /** General → "user" (jj config edit --user), Project → "repo" (--repo) */
   scope?: "user" | "repo";
