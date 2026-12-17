@@ -31,6 +31,10 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart, _EarlyLine and _RemoteLine
     severity: low
+    resolved: >-
+      2026-12-17 — fixed (plan-14-122-closing-run, commit 9f116322): the text at the end of a remote's line has the line
+      height of the ids, so no row moves when the dry runs' rows come; it is also drawn in weight 500 now, as its style
+      asked for.
   - summary: >-
       The design system's render checks fail at random while the Browser pane is hidden, and SKILL.md does not say that the
       pane must be in view.
@@ -44,6 +48,10 @@ deferred:
     location: >-
       .claude/skills/design-artifacts/SKILL.md, section E
     severity: low
+    resolved: >-
+      2026-12-17 — fixed (plan-14-122-closing-run, commit d6579aea): section E says that the pane must be in view and
+      names a headless Chromium command in real time (render_check.html); the command with virtual time fails at random
+      too.
 ---
 
 <intent-contract>
