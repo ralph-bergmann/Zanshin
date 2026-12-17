@@ -1024,6 +1024,7 @@ class _EditorField extends StatelessWidget {
     // A scroll view that is past its end jumps back when its content is laid out. At the normal text size Flutter's
     // text field takes the system's text scaler for a new one and asks for a layout at every rebuild; the mouse pointer
     // leaving the text is enough. It recognizes a linear scaler of the same size.
+    // Upstream: https://github.com/flutter/flutter/issues/198906
     final scaler = TextScaler.linear(MediaQuery.textScalerOf(context).scale(1));
     return SingleChildScrollView(
       controller: page.horizontal,

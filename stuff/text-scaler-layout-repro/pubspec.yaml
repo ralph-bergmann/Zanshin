@@ -1,0 +1,14 @@
+name: text_scaler_layout_repro
+description: "An EditableText lays out on every rebuild, because SystemTextScaler's == is not symmetric."
+publish_to: 'none'
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

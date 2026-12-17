@@ -29,6 +29,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
     location: >-
       app/lib/src/features/settings/settings_config_file_page.dart, _EditorField
     severity: low
+    resolved: >-
+      2026-12-17 — fixed: Ralph reported it as flutter/flutter#198906, and the workaround's comment has the link. The
+      reproduction is in `stuff/text-scaler-layout-repro/`.
 ---
 
 <intent-contract>
