@@ -27,6 +27,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart, _dispatchShown
     severity: low
+    resolved: >-
+      2026-12-18 — fixed (plan-14-129-closing-run, commit 4a50605b): side by side, a triple click on the right line's
+      number, in the blank before its text or in the gap selects the whole line, as unified and the left cell do.
   - summary: >-
       A press held still (within the drag slop) while the text scrolls under it, then dragged, starts the selection
       where the pointer is after the scroll, not at the character pressed.
@@ -40,6 +43,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart, the drag start of SelectableRegion
     severity: low
+    resolved: >-
+      2026-12-18 — fixed (plan-14-129-closing-run, commit 4a50605b): a press held still while the text scrolls, then
+      dragged, starts at the character pressed, at both ends and in every layout.
   - summary: >-
       `_onSide` stores a selection edge with the offset of the content's half, while `_onLeftSide` and `_shownAt` go
       by the cell; with the part gutter the left cell runs past the middle, so with the sides apart an edge there
@@ -51,6 +57,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart, _onSide
     severity: low
+    resolved: >-
+      2026-12-18 — fixed (plan-14-129-closing-run, commit 4a50605b): a selection edge takes the side of the cell
+      under it, so an edge in the left cell past the middle keeps the left side's scroll offset.
 ---
 
 <intent-contract>
