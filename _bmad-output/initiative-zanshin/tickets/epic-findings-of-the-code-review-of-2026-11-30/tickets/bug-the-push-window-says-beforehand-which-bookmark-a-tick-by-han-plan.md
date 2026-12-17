@@ -29,6 +29,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart, _DoneNote
     severity: low
+    resolved: >-
+      2026-12-17 — fixed (plan-14-126-closing-run, commit e10f4071): the note shows git's error text once.
 ---
 
 <intent-contract>
