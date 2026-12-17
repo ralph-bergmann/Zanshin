@@ -511,13 +511,14 @@ GitPushResult pushResult(
   failure: failure,
 );
 
-/// One push row: [name] moved by [action], on [path]. The bridge sends [actionKind] with every action, so a row with
-/// another action names its kind too (`add to` → add, `delete from` → delete, no action → null).
+/// One push row: [name] moved by [actionKind] from [before] to [after], on [path]. As in the bridge's rows
+/// (`render_row` in crates/zanshin-jj/src/push.rs), the kind decides which sides there are: a new ref has no
+/// `before`, a deleted one no `after`, a row without a kind neither. A side always has its change id, and jj's text
+/// names the sides.
 PushRef pushRef(
   String name, {
   PushRefKind kind = PushRefKind.bookmark,
   PushPath path = PushPath.push,
-  String? action = 'move forward from aaaaaaaaaaaa to bbbbbbbbbbbb',
   PushActionKind? actionKind = PushActionKind.forward,
   PushRefusal? refusal,
   PushRefusal? explicitRefusal,
@@ -529,30 +530,36 @@ PushRef pushRef(
   String? after,
   String? beforeChangeId,
   String? afterChangeId,
-  int changePrefixLen = 0,
+  int changePrefixLen = 1,
   int? beforeChangeOffset,
   int? afterChangeOffset,
-}) => PushRef(
-  untracked: untracked,
-  kind: kind,
-  name: name,
-  path: path,
-  status: status,
-  action: action,
-  actionKind: action == null ? null : actionKind,
-  before: before,
-  after: after,
-  beforeChangeId: beforeChangeId,
-  beforeChangePrefixLen: beforeChangeId == null ? 0 : changePrefixLen,
-  afterChangeId: afterChangeId,
-  beforeChangeOffset: beforeChangeOffset,
-  afterChangePrefixLen: afterChangeId == null ? 0 : changePrefixLen,
-  afterChangeOffset: afterChangeOffset,
-  refusal: refusal,
-  explicitRefusal: explicitRefusal,
-  rejection: rejection,
-  statusReason: statusReason,
-);
+}) {
+  final String old = before ?? 'a' * 40;
+  final String fresh = after ?? 'b' * 40;
+  final bool hasBefore = actionKind != null && actionKind != PushActionKind.add;
+  final bool hasAfter = actionKind != null && actionKind != PushActionKind.delete;
+  return PushRef(
+    untracked: untracked,
+    kind: kind,
+    name: name,
+    path: path,
+    status: status,
+    action: _actionText(actionKind, old.substring(0, 12), fresh.substring(0, 12)),
+    actionKind: actionKind,
+    before: hasBefore ? old : null,
+    after: hasAfter ? fresh : null,
+    beforeChangeId: hasBefore ? beforeChangeId ?? 'k' * 32 : null,
+    beforeChangePrefixLen: hasBefore ? changePrefixLen : 0,
+    afterChangeId: hasAfter ? afterChangeId ?? 'l' * 32 : null,
+    beforeChangeOffset: hasBefore ? beforeChangeOffset : null,
+    afterChangePrefixLen: hasAfter ? changePrefixLen : 0,
+    afterChangeOffset: hasAfter ? afterChangeOffset : null,
+    refusal: refusal,
+    explicitRefusal: explicitRefusal,
+    rejection: rejection,
+    statusReason: statusReason,
+  );
+}
 
 /// jj's words for each [PushRejectReason].
 const _reasonTexts = <PushRejectReason, String>{
@@ -570,3 +577,13 @@ PushCommitRejection rejected(List<PushRejectReason> reasons, {bool workingCopy =
   workingCopy: workingCopy,
   message: "Won't push commit cccccccccccc since it ${reasons.map((r) => _reasonTexts[r]).join(' and ')}",
 );
+
+/// jj's words for a move of [kind] from [before] to [after].
+String? _actionText(PushActionKind? kind, String before, String after) => switch (kind) {
+  null => null,
+  PushActionKind.add => 'add to $after',
+  PushActionKind.delete => 'delete from $before',
+  PushActionKind.forward ||
+  PushActionKind.backward ||
+  PushActionKind.sideways => 'move ${kind.name} from $before to $after',
+};

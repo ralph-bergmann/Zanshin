@@ -411,7 +411,8 @@ Matcher _refuses(String code) => throwsA(isA<ZanshinFfiException>().having((e) =
 
 String? _refusal(PushRefusal? r) => r == null ? null : '${r.kind.name}: ${r.message} / ${r.hint}';
 
-/// [plan] as the facts the Push sheet reads, one line per row, with commit ids left out.
+/// [plan] as the facts the Push sheet reads, one line per row: of the two sides only which ids there are, as the ids
+/// themselves differ from repository to repository.
 List<String> _rows(GitPushResult plan) => <String>[
   for (final PushRemote remote in plan.remotes)
     for (final PushRef r in remote.refs)
@@ -421,6 +422,12 @@ List<String> _rows(GitPushResult plan) => <String>[
         r.name,
         r.actionKind?.name,
         r.action?.replaceAll(_hex, '<id>'),
+        <String>[
+          if (r.before != null) 'before',
+          if (r.beforeChangeId != null) 'before change',
+          if (r.after != null) 'after',
+          if (r.afterChangeId != null) 'after change',
+        ],
         r.path.name,
         _refusal(r.refusal),
         _refusal(r.explicitRefusal),

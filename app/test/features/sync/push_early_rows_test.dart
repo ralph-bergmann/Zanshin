@@ -54,53 +54,73 @@ void main() {
                     .remotes)
               for (final PushRef ref in remote.refs) (remote.name, (kind: ref.kind, name: ref.name)): ref,
       };
-      final early = <(String, PushRowKey), PushEarlyLine>{
+      final early = <(String, PushRowKey), PushLine>{
         for (final PushEarlyRow row in pushEarlyRows(bookmarks: bookmarks, tags: tags, remotes: remotes))
-          for (final MapEntry<String, PushEarlyLine>(key: remote, value: line) in row.lines.entries)
-            (remote, row.key): line,
+          for (final MapEntry<String, PushLine>(key: remote, value: line) in row.lines.entries) (remote, row.key): line,
       };
       expect(early.keys.toSet(), planned.keys.toSet());
       for (final MapEntry<(String, PushRowKey), PushRef>(:key, value: ref) in planned.entries) {
+        final PushLine line = early[key]!;
+        // The lists count no commits for a tag and for an untracked bookmark, so they do not tell where it moves.
+        final bool open =
+            ref.before != null && ref.after != null && (ref.kind == PushRefKind.tag || ref.untracked != null);
+        expect(line.kind, open ? isNull : ref.actionKind, reason: '$key');
         // jj leaves both out for a ref it refuses as conflicted or untracked; the early row then shows what exists.
         if (ref.before != null || ref.after != null) {
-          final PushEarlyLine line = early[key]!;
-          expect((line.from?.commit, line.to?.commit), (ref.before, ref.after), reason: '$key');
-          expect((line.from?.change.id, line.to?.change.id), (ref.beforeChangeId, ref.afterChangeId), reason: '$key');
+          expect(pushLineOf(ref), (kind: ref.actionKind, from: line.from, to: line.to), reason: '$key');
         }
       }
     });
   }
 
-  test('each early row has its move per remote: a side that does not exist or is conflicted has no id', () {
-    String side(PushEarlyTarget? target) => target == null ? '-' : _commits[target.commit] ?? target.commit;
+  test('each early row has its move per remote: a side that does not exist or is conflicted has no id, and an unknown '
+      'direction or a conflict no kind', () {
+    String side(PushLineTarget? target) => target == null ? '-' : _commits[target.commit] ?? target.commit;
     String show(PushEarlyRow row) => <String>[
       '${row.key.kind.name} ${row.key.name}',
-      for (final MapEntry<String, PushEarlyLine>(key: remote, value: line) in row.lines.entries)
-        '$remote ${side(line.from)}>${side(line.to)}',
+      for (final MapEntry<String, PushLine>(key: remote, value: line) in row.lines.entries)
+        '$remote ${side(line.from)}>${side(line.to)} ${line.kind?.name ?? '?'}',
     ].join(' | ');
 
     // The bookmarks stand as the repository's `ui.bookmark-list-sort-keys` (`name-`) has them.
     expect(
       pushEarlyRows(bookmarks: bookmarks, tags: tags, remotes: <String>['origin', 'upstream']).map(show),
       <String>[
-        'bookmark same | upstream ->A',
-        'bookmark new | origin ->B | upstream ->B',
-        'bookmark moved | origin A>B | upstream B>B',
-        'bookmark loose | origin A>B | upstream ->B',
-        'bookmark gone | origin A>-',
-        'bookmark equal | origin A>A | upstream ->A',
-        'bookmark clash | origin C>- | upstream ->-',
-        'tag t-gone | origin A>-',
-        'tag t-new | origin ->B | upstream ->B',
-        'tag t-same | upstream ->A',
+        'bookmark same | upstream ->A add',
+        'bookmark pending | origin ->B add | upstream ->B add',
+        'bookmark new | origin ->B add | upstream ->B add',
+        'bookmark moved | origin A>B forward | upstream B>B ?',
+        'bookmark loose | origin A>B ? | upstream ->B add',
+        'bookmark gone | origin A>- delete',
+        'bookmark equal | origin A>A ? | upstream ->A add',
+        'bookmark clash | origin C>- ? | upstream ->- ?',
+        'bookmark back | origin B>A backward | upstream ->A add',
+        'bookmark aside | origin C>B sideways | upstream ->B add',
+        'tag t-gone | origin A>- delete',
+        'tag t-moved | origin A>B ? | upstream ->B add',
+        'tag t-new | origin ->B add | upstream ->B add',
+        'tag t-same | upstream ->A add',
       ],
     );
   });
 
   test('the row order is the order of the lists: every local bookmark, then every local tag', () {
     expect(pushRowOrder(bookmarks: bookmarks, tags: tags).map((key) => '${key.kind.name} ${key.name}'), <String>[
-      for (final name in <String>['same', 'new', 'moved', 'main', 'loose', 'gone', 'equal', 'clash']) 'bookmark $name',
-      for (final name in <String>['t-gone', 't-new', 't-same']) 'tag $name',
+      for (final name in <String>[
+        'same',
+        'pending',
+        'new',
+        'moved',
+        'main',
+        'loose',
+        'gone',
+        'equal',
+        'clash',
+        'back',
+        'aside',
+      ])
+        'bookmark $name',
+      for (final name in <String>['t-gone', 't-moved', 't-new', 't-same']) 'tag $name',
     ]);
   });
 }
@@ -120,7 +140,7 @@ Future<String> _git(String path, List<String> args) async {
 /// `upstream`, two bare repositories.
 Future<RepoHandle> _mixedRepo(ZanshinWorker worker, Directory temp) async {
   final path = '${temp.resolveSymbolicLinksSync()}/repo';
-  final String b = await _createGitRepo(path);
+  final (:String a, :String b) = await _createGitRepo(path);
   final RepoHandle handle = await worker.convert(path);
   await worker.configSet(
     const ConfigScopeTarget(ConfigScope.repo),
@@ -130,19 +150,23 @@ Future<RepoHandle> _mixedRepo(ZanshinWorker worker, Directory temp) async {
   );
   await handle.gitFetch(remotes: const AllFetchRemotes()).result;
   await handle.tagSet(<String>['t-new'], revision: b);
-  // Tracking the diverged `clash@origin` leaves the local bookmark conflicted.
+  // Tracking the diverged `clash@origin` leaves the local bookmark conflicted. Origin does not have `pending` yet.
   await handle.bookmarkTrack(<String>[
-    for (final name in <String>['same', 'moved', 'gone', 'clash', 'main']) '$name@origin',
+    for (final name in <String>['same', 'pending', 'moved', 'gone', 'clash', 'main', 'back', 'aside']) '$name@origin',
     'main@upstream',
   ]);
-  await handle.tagTrack(<String>['t-same@origin', 't-gone@origin']);
+  await handle.tagTrack(<String>['t-same@origin', 't-gone@origin', 't-moved@origin']);
   await handle.bookmarkDelete(<String>['gone']);
   await handle.tagDelete(<String>['t-gone']);
+  // Both are tracked where origin has them; tracking a bookmark that is already elsewhere would merge the two.
+  await handle.bookmarkSet(<String>['back'], revision: a);
+  await handle.bookmarkSet(<String>['aside'], revision: b);
+  await handle.tagSet(<String>['t-moved'], revision: b, allowMove: true);
   return handle;
 }
 
-/// Creates [_mixedRepo]'s Git repository at [path], with its remotes beside it; answers the id of `B`.
-Future<String> _createGitRepo(String path) async {
+/// Creates [_mixedRepo]'s Git repository at [path], with its remotes beside it; answers the ids of `A` and `B`.
+Future<({String a, String b})> _createGitRepo(String path) async {
   final String root = Directory(path).parent.path;
   await Directory(path).create();
   await _git(path, <String>['init', '-b', 'main']);
@@ -170,8 +194,9 @@ Future<String> _createGitRepo(String path) async {
     'push',
     'origin',
     for (final name in <String>['same', 'moved', 'gone', 'equal', 'loose', 'theirs', 'main']) '$a:refs/heads/$name',
-    '$c:refs/heads/clash',
-    for (final name in <String>['t-same', 't-gone']) '$a:refs/tags/$name',
+    '$b:refs/heads/back',
+    for (final name in <String>['clash', 'aside']) '$c:refs/heads/$name',
+    for (final name in <String>['t-same', 't-gone', 't-moved']) '$a:refs/tags/$name',
   ]);
   await _git(path, <String>['push', 'upstream', '$b:refs/heads/moved', '$a:refs/heads/main']);
   for (final (String name, String at) in <(String, String)>[
@@ -182,8 +207,11 @@ Future<String> _createGitRepo(String path) async {
     ('equal', a),
     ('loose', b),
     ('new', b),
+    ('pending', b),
+    ('back', b),
+    ('aside', c),
   ]) {
     await _git(path, <String>['branch', name, at]);
   }
-  return b;
+  return (a: a, b: b);
 }

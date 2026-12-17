@@ -32,8 +32,8 @@ import 'remote_sync.dart';
 ///
 /// The remotes and the bulk choices take a click as soon as the remotes are read. From the opening and from each change of
 /// the remotes until all dry runs have answered, the early rows ([PushSheetModel.earlyRows]) stand in: a preview of the
-/// rows, with the place of the kind of move left open, and the place of the checkbox until the mode's dry run ticks it.
-/// The dry runs' rows count and replace them.
+/// rows with the same lines, as far as jj's lists tell them. The place of the checkbox stays open until the mode's dry
+/// run ticks it, and so does the direction of a move that no list tells. The dry runs' rows count and replace them.
 // WHY: Flutter needs a State for the sheet's FocusNodes, the name field's text controller and the scroll controller.
 // ignore: extra_lints/avoid_stateful_widget
 class PushSheet extends StatefulWidget {
@@ -768,10 +768,10 @@ class _EarlyRowsState extends State<_EarlyRows> {
   );
 }
 
-/// A row before all dry runs have answered: the name and, per chosen remote, the ids of its move. It claims nothing that
-/// only a dry run knows: the checkbox is an open place until the mode's dry run says whether it sends the row, and then
-/// disabled; the kind of move stays an open place. An open place shows a Skeleton once [skeletons] is set. It takes the
-/// same room in both states and as the control that comes, so no row changes its height.
+/// A row before all dry runs have answered: the name and, per chosen remote, the line as far as jj's lists tell it. It
+/// claims nothing that only a dry run knows: the checkbox is an open place until the mode's dry run says whether it
+/// sends the row, and then disabled; a direction that no list tells stays an open place. An open place shows a Skeleton
+/// once [skeletons] is set. It takes the same room in both states and as what comes there, so no row changes its height.
 class _EarlyRow extends StatelessWidget {
   const _EarlyRow({required this.model, required this.row, required this.skeletons});
 
@@ -798,66 +798,7 @@ class _EarlyRow extends StatelessWidget {
       subs: const <Widget>[],
       lines: <Widget>[
         for (final String remote in remotes)
-          _EarlyLine(remote: remotes.length > 1 ? remote : null, line: row.lines[remote], skeleton: skeletons),
-      ],
-    );
-  }
-}
-
-/// One remote's line of an early row, where [_RemoteLine] comes: the remote (with several), the place of the kind of
-/// move, then the ids of its [line]; nothing after the remote where the ref does not differ.
-class _EarlyLine extends StatelessWidget {
-  const _EarlyLine({required this.remote, required this.line, required this.skeleton});
-
-  /// The advance of a character of [ZsType.id] at [ZsType.fsSm]: JetBrains Mono's 600 of 1000 units.
-  static const double _char = ZsType.fsSm * .6;
-
-  final String? remote;
-  final PushEarlyLine? line;
-  final bool skeleton;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm);
-    final TextStyle style = mono.copyWith(color: _toneColor(colors, _Tone.quiet));
-    final PushEarlyLine? line = this.line;
-    return Row(
-      spacing: 10,
-      children: <Widget>[
-        if (remote case final String remote) Text(remote, style: mono.copyWith(color: colors.textDim)),
-        Expanded(
-          child: Row(
-            spacing: _char,
-            children: <Widget>[
-              // As wide as "move forward", the most common move, so that its ids stay where they are.
-              SizedBox(
-                width: 12 * _char,
-                child: skeleton && line != null ? const ZsSkeleton(waits: false) : null,
-              ),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: <InlineSpan>[
-                      if (line?.from case final PushEarlyTarget from) ...<InlineSpan>[
-                        const TextSpan(text: 'from '), // l10n-ignore: jj's word
-                        ..._idSpans(from.change, from.commit, style, colors),
-                      ],
-                      if (line case (from: _?, to: _?)) const TextSpan(text: ' '),
-                      if (line?.to case final PushEarlyTarget to) ...<InlineSpan>[
-                        const TextSpan(text: 'to '), // l10n-ignore: jj's word
-                        ..._idSpans(to.change, to.commit, style, colors),
-                      ],
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
-              ),
-            ],
-          ),
-        ),
+          _RemoteLine(remote: remote, several: remotes.length > 1, line: row.lines[remote], skeleton: skeletons),
       ],
     );
   }
@@ -995,8 +936,12 @@ List<Widget> _remoteLines(
   return <Widget>[
     for (final String remote in model.chosen)
       _RemoteLine(
-        remote: multi ? remote : null,
-        ref: model.refOn(row, remote),
+        remote: remote,
+        several: multi,
+        line: switch (model.refOn(row, remote)) {
+          null => null,
+          final PushRef ref => pushLineOf(ref),
+        },
         pill: switch (model.refOn(row, remote)) {
           null => (strings.pushSheetNotSent, _Tone.none),
           _ when refused => (strings.pushSheetRefused, _Tone.warn),
@@ -1485,7 +1430,7 @@ class _ResultRow extends StatelessWidget {
         PushRefStatus.remoteRejected => (strings.pushSheetRejected, _Tone.error),
         PushRefStatus.notReached => (strings.pushSheetNotReached, _Tone.none),
       };
-      lines.add(_RemoteLine(remote: multi ? remote.name : null, ref: ref, pill: pill));
+      lines.add(_RemoteLine(remote: remote.name, several: multi, line: pushLineOf(ref), pill: pill));
       if (ref.statusReason case final String reason) {
         subs.add(_Sub(text: reason, tone: ref.status == PushRefStatus.remoteRejected ? _Tone.error : _Tone.warn));
       }
@@ -1775,32 +1720,82 @@ String _rejectionHelp(AppLocalizations strings, PushCommitRejection rejection) =
     },
 ].join(' ');
 
-/// jj's [action] verbatim, with the change id inserted before each 12-hex commit id of [ref]'s `before` / `after` and
-/// that commit id dimmed; a side without its change id stays as it is.
-List<InlineSpan> _actionSpans(String action, PushRef ref, TextStyle style, ZsColors colors) {
-  final spans = <InlineSpan>[];
-  var rest = action;
-  for (final (String? commit, String? change, int prefix, int? offset) in <(String?, String?, int, int?)>[
-    (ref.before, ref.beforeChangeId, ref.beforeChangePrefixLen, ref.beforeChangeOffset),
-    (ref.after, ref.afterChangeId, ref.afterChangePrefixLen, ref.afterChangeOffset),
-  ]) {
-    if (commit == null || change == null || commit.length < 12) {
-      continue;
-    }
-    final String short = _shortCommit(commit);
-    final int at = rest.indexOf(short);
-    if (at < 0) {
-      continue;
-    }
-    spans
-      // change-id-ignore: jj's sentence
-      ..add(TextSpan(text: rest.substring(0, at)))
-      ..addAll(_idSpans(ZsChangeId(change, prefix: prefix, offset: offset), short, style, colors));
-    rest = rest.substring(at + short.length);
+/// What a push does to a ref, as far as [line] tells it: Zanshin's sentence for one that is new or deleted on [remote]
+/// (null: the remote stands before the sentence), else jj's words for the move ([_moveSpans]).
+List<InlineSpan> _lineSpans(
+  PushLine line, {
+  required String? remote,
+  required bool skeleton,
+  required AppLocalizations strings,
+  required TextStyle style,
+  required ZsColors colors,
+}) {
+  switch (line) {
+    case (kind: PushActionKind.add, from: _, :final PushLineTarget to):
+      final String at = _idText(to);
+      final String text = remote == null ? strings.pushSheetNewThere(at) : strings.pushSheetNew(remote, at);
+      return _sentenceSpans(text, to, style, colors);
+    case (kind: PushActionKind.delete, :final PushLineTarget from, to: _):
+      final String at = _idText(from);
+      final String text = remote == null ? strings.pushSheetDeleteThere(at) : strings.pushSheetDelete(remote, at);
+      return _sentenceSpans(text, from, style, colors);
+    case _:
+      return _moveSpans(line, skeleton: skeleton, style: style, colors: colors);
   }
-  spans.add(TextSpan(text: rest));
-  return spans;
 }
+
+/// The sentence [text] with the ids of [at] in it drawn as everywhere in the sheet.
+List<InlineSpan> _sentenceSpans(String text, PushLineTarget at, TextStyle style, ZsColors colors) {
+  final String ids = _idText(at);
+  // From the end: a remote's name may hold the same text.
+  final int start = text.lastIndexOf(ids);
+  return <InlineSpan>[
+    // change-id-ignore: the sentence before the ids
+    TextSpan(text: text.substring(0, start)),
+    ..._idSpans(at.change, at.commit, style, colors),
+    TextSpan(text: text.substring(start + ids.length)),
+  ];
+}
+
+/// jj's words for the move of [line]. Two commits without a kind are a move whose direction is open: its place shows a
+/// Skeleton with [skeleton].
+List<InlineSpan> _moveSpans(
+  PushLine line, {
+  required bool skeleton,
+  required TextStyle style,
+  required ZsColors colors,
+}) {
+  final (:PushActionKind? kind, :PushLineTarget? from, :PushLineTarget? to) = line;
+  final bool both = from != null && to != null;
+  return <InlineSpan>[
+    if (kind != null)
+      TextSpan(text: 'move ${kind.name} ') // l10n-ignore: jj's words
+    else if (both && from.commit != to.commit) ...<InlineSpan>[
+      const TextSpan(text: 'move '), // l10n-ignore: jj's word
+      WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: SizedBox(width: _directionWidth, height: 10, child: skeleton ? const ZsSkeleton(waits: false) : null),
+      ),
+      const TextSpan(text: ' '),
+    ],
+    if (from != null) ...<InlineSpan>[
+      const TextSpan(text: 'from '), // l10n-ignore: jj's word
+      ..._idSpans(from.change, from.commit, style, colors),
+    ],
+    if (both) const TextSpan(text: ' '),
+    if (to != null) ...<InlineSpan>[
+      const TextSpan(text: 'to '), // l10n-ignore: jj's word
+      ..._idSpans(to.change, to.commit, style, colors),
+    ],
+  ];
+}
+
+/// The width of an open direction: "forward", the most common one, so that the ids after it stay where they are; the
+/// two others are one character longer. A character of [ZsType.id] (JetBrains Mono) is 600 of 1000 units wide.
+const double _directionWidth = 7 * .6 * ZsType.fsSm;
+
+/// The text of [_idSpans] for [at].
+String _idText(PushLineTarget at) => '${at.change.short()} ${_shortCommit(at.commit)}';
 
 /// A commit as the sheet names it: its [change] id, then the [commit] id's first 12 hex digits dimmed.
 List<InlineSpan> _idSpans(ZsChangeId change, String commit, TextStyle style, ZsColors colors) => <InlineSpan>[
@@ -1856,13 +1851,12 @@ class _SkippedCommits extends StatelessWidget {
   }
 }
 
-/// The tone of a move by its [kind], never by jj's words: add green, forward quiet, backward, sideways and delete warn;
-/// dim without a kind.
+/// The tone of a line by its [kind]: new green, forward quiet, backward, sideways and delete warn; quiet while the kind
+/// is open.
 _Tone _actionTone(PushActionKind? kind) => switch (kind) {
   PushActionKind.add => _Tone.add,
-  PushActionKind.forward => _Tone.quiet,
+  PushActionKind.forward || null => _Tone.quiet,
   PushActionKind.backward || PushActionKind.sideways || PushActionKind.delete => _Tone.warn,
-  null => _Tone.none,
 };
 
 /// The rows' well (DS push.css:20).
@@ -1907,7 +1901,7 @@ class _RowShell extends StatelessWidget {
     identifier: identifier,
     container: true,
     child: Padding(
-      // `.zs-push-row.is-multi` at the density: half the step above and below (DS density.css .zs-push-row.is-multi).
+      // `.zs-push-row` at the density: half the step above and below (DS density.css .zs-push-row).
       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7 + ZsMetrics.of(context).rowStep / 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1986,29 +1980,51 @@ class _Name extends StatelessWidget {
   }
 }
 
-/// One remote's line under a row: the remote (with several), jj's words for the move, and a pill.
+/// One remote's line under a row, before the dry runs answer, after them and after the push: what the push does to the
+/// ref there, as far as [line] tells it, and a pill. The remote stands in the sentence of a ref that is new or deleted
+/// there; with [several] it stands before every line instead.
 class _RemoteLine extends StatelessWidget {
-  const _RemoteLine({required this.remote, required this.ref, this.pill});
+  const _RemoteLine({
+    required this.remote,
+    required this.several,
+    required this.line,
+    this.skeleton = false,
+    this.pill,
+  });
 
-  final String? remote;
-  final PushRef? ref;
+  final String remote;
+  final bool several;
+  final PushLine? line;
+
+  /// Whether an open direction shows a Skeleton.
+  final bool skeleton;
   final (String, _Tone)? pill;
 
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final String? action = ref?.action;
     final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm);
-    final TextStyle style = mono.copyWith(color: _toneColor(colors, _actionTone(ref?.actionKind)));
-    final PushRef? row = ref;
+    final PushLine? line = this.line;
+    final TextStyle style = mono.copyWith(color: _toneColor(colors, _actionTone(line?.kind)));
     final (String, _Tone)? pill = this.pill;
     return Row(
       spacing: 10,
       children: <Widget>[
-        if (remote case final String remote) Text(remote, style: mono.copyWith(color: colors.textDim)),
+        if (several) Text(remote, style: mono.copyWith(color: colors.textDim)),
         Expanded(
           child: Text.rich(
-            TextSpan(children: action == null || row == null ? null : _actionSpans(action, row, style, colors)),
+            TextSpan(
+              children: line == null
+                  ? null
+                  : _lineSpans(
+                      line,
+                      remote: several ? null : remote,
+                      skeleton: skeleton,
+                      strings: context.l10n,
+                      style: style,
+                      colors: colors,
+                    ),
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: style,

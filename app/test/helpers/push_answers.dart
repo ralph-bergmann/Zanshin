@@ -52,7 +52,6 @@ PushAnswer ralphUnclassified(FakeRemoteSync sync) =>
       tracked: sync.log.contains('track main@origin'),
       untrackedMain: pushRef(
         'main',
-        action: null,
         actionKind: null,
         path: PushPath.skip,
         refusal: _untracked,
@@ -60,7 +59,6 @@ PushAnswer ralphUnclassified(FakeRemoteSync sync) =>
       ),
       trackedMain: pushRef(
         'main',
-        action: null,
         actionKind: null,
         path: PushPath.skip,
         refusal: _conflicted,
@@ -78,8 +76,8 @@ GitPushResult _ralphsPlan(
   final main = tracked ? trackedMain : untrackedMain;
   final PushRef fresh = pushRef(
     'fresh',
-    action: 'add to 2d0dbb65bad8',
     actionKind: PushActionKind.add,
+    after: '2d0dbb65bad8${'0' * 28}',
     path: request.mode == PushMode.bare ? PushPath.skip : PushPath.push,
     refusal: request.mode == PushMode.bare ? _fresh : null,
   );

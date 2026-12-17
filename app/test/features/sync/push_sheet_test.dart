@@ -29,7 +29,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/app_fonts.dart';
 import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout, localRow, remoteRow;
-import '../../helpers/fake_graph_search_source.dart' show localTag;
+import '../../helpers/fake_graph_search_source.dart' show localTag, remoteTag;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
@@ -217,7 +217,7 @@ void main() {
               if (request.dryRun)
                 pushRef(
                   'docs',
-                  action: null,
+                  actionKind: null,
                   path: PushPath.skip,
                   untracked: PushUntracked.remoteAhead,
                   refusal: docsAhead,
@@ -716,7 +716,7 @@ void main() {
         : pushResult(
             <String, List<PushRef>>{
               'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
-              'upstream': <PushRef>[pushRef('main')],
+              'upstream': <PushRef>[pushRef('main', actionKind: PushActionKind.add)],
             },
             failure: const PushFailure(kind: PushFailureKind.pushError, message: 'Failed to push to upstream'),
             errors: <String, String>{'upstream': 'Could not resolve host'},
@@ -734,6 +734,24 @@ void main() {
     expect(note, contains('Nothing was recorded.'));
     expect(note, isNot(contains('Undo')));
     expect(find.text('Done'), findsOneWidget);
+    expect(
+      <String>[
+        for (final RichText(:InlineSpan text) in tester.widgetList<RichText>(
+          find.descendant(of: _id('push-result-bookmark-main'), matching: find.byType(RichText)),
+        ))
+          text.toPlainText(),
+      ],
+      <String>[
+        'main',
+        'origin',
+        'move forward from kkkkkkkk aaaaaaaaaaaa to llllllll bbbbbbbbbbbb',
+        'pushed',
+        'upstream',
+        'new, at llllllll bbbbbbbbbbbb',
+        'not pushed',
+      ],
+      reason: 'each line starts with its remote, so it tells which one took the ref',
+    );
     rig.dispose();
   });
 
@@ -944,9 +962,9 @@ void main() {
       await settle(tester);
     }
 
-    /// The window in its first frames, its dry runs held out. jj lists the tag `v1` and the bookmarks `zeta` (moved),
-    /// `docs` (new on upstream, equal on origin), `clash` (conflicted here), `gone` (deleted here) and `same` (equal);
-    /// the dry runs name `main` too, and their rows come in another order.
+    /// The window in its first frames, its dry runs held out. jj lists the tag `v1` and the bookmarks `zeta` (a commit
+    /// further than origin's), `docs` (new on upstream, equal on origin), `clash` (conflicted here), `gone` (deleted
+    /// here) and `same` (equal); the dry runs name `main` too, and their rows come in another order.
     Future<_Rig> opening(
       WidgetTester tester, {
       List<String> remotes = const <String>['origin'],
@@ -961,7 +979,15 @@ void main() {
             ..dryRunGate = Completer<void>()
             ..bookmarkRows = <Bookmark>[
               localRow('zeta', 'znewznew', synced: false, commit: 'a' * 40),
-              remoteRow('zeta', 'origin', 'zoldzold', synced: false, commit: 'b' * 40),
+              remoteRow(
+                'zeta',
+                'origin',
+                'zoldzold',
+                synced: false,
+                commit: 'b' * 40,
+                ahead: _none,
+                behind: _one,
+              ),
               remoteRow('zeta', 'upstream', 'znewznew', commit: 'a' * 40),
               localRow('docs', 'dnewdnew', synced: false, commit: 'c' * 40),
               remoteRow('docs', 'origin', 'dnewdnew', commit: 'c' * 40),
@@ -986,7 +1012,6 @@ void main() {
                         pushRef('main'),
                         pushRef(
                           'zeta',
-                          action: 'move forward from ${'b' * 12} to ${'a' * 12}',
                           before: 'b' * 40,
                           beforeChangeId: 'zoldzold',
                           after: 'a' * 40,
@@ -1064,6 +1089,10 @@ void main() {
           id,
     ];
 
+    /// Origin has the tag `v1` on another commit, so the lists do not tell where it moves there.
+    FakeRemoteSync movedTag(FakeRemoteSync sync) =>
+        sync..tagRows = <Tag>[...sync.tagRows, remoteTag('v1', 'origin', 'toldtold', commit: 'd' * 40)];
+
     /// The modes name different refs: the bare push sends `zeta` and skips the tag for its commit check, All sends `docs`
     /// too, and the others send `zeta` at most.
     GitPushResult byMode(PushRequest request) => pushResult(<String, List<PushRef>>{
@@ -1081,47 +1110,65 @@ void main() {
         ],
     });
 
-    testWidgets("the window lists what differs by name, with jj's ids per remote; then exactly the dry runs' rows, in "
-        "the order of jj's lists", (tester) async {
-      final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
-      expect(rows(tester), early);
-      expect(textOf(tester, early[0]), 'zeta\norigin\nfrom zoldzold ${'b' * 12} to znewznew ${'a' * 12}\nupstream\n');
-      expect(textOf(tester, early[1]), 'docs\norigin\n\nupstream\nto dnewdnew ${'c' * 12}');
-      expect(textOf(tester, early[2]), startsWith('clash\norigin\nfrom coldcold ${'d' * 12}\n'));
-      expect(textOf(tester, early[3]), 'gone\norigin\nfrom goldgold ${'e' * 12}\nupstream\n');
-      expect(textOf(tester, early[4]), startsWith('v1\nTAG\norigin\nto tnewtnew ${'f' * 12}\n'));
-      expect(find.text('BOOKMARKS AND TAGS'), findsOneWidget);
-      expect(find.text('Checking…'), findsOneWidget, reason: 'it stays in the footer');
-
-      await answer(tester, rig);
-      expect(rows(tester), <String>['push-row-bookmark-zeta', 'push-row-bookmark-main', 'push-row-tag-v1']);
-      rig.dispose();
-    });
-
-    testWidgets('an early row claims nothing: no checkbox, kind or refusal, and VoiceOver reads its name', (
-      tester,
-    ) async {
-      final SemanticsHandle semantics = tester.ensureSemantics();
-      final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
-      await tester.pump(const Duration(seconds: 1));
-      for (final id in early) {
+    testWidgets(
+      "the window lists what differs by name, with what the push does and jj's ids per remote; then exactly the "
+      "dry runs' rows, in the order of jj's lists",
+      (tester) async {
+        final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
+        expect(rows(tester), early);
         expect(
-          find.descendant(of: _id(id), matching: find.byType(ZsCheckbox)),
-          findsNothing,
-          reason: id,
+          textOf(tester, early[0]),
+          'zeta\norigin\nmove forward from zoldzold ${'b' * 12} to znewznew ${'a' * 12}\nupstream\n',
         );
-        expect(textOf(tester, id), isNot(matches('move|add|delete|conflict|refus|skip|sent')), reason: id);
-        final SemanticsNode node = tester.getSemantics(_id(id));
-        expect(node, isSemantics(hasCheckedState: false, hasEnabledState: false, hasTapAction: false), reason: id);
-        expect(node.label, startsWith(id.split('-').last));
-        expect(node.childrenCount, 0, reason: 'nothing else to land on');
-      }
-      rig.dispose();
-      semantics.dispose();
-    });
+        expect(textOf(tester, early[1]), 'docs\norigin\n\nupstream\nnew, at dnewdnew ${'c' * 12}');
+        expect(
+          textOf(tester, early[2]),
+          'clash\norigin\nfrom coldcold ${'d' * 12}\nupstream\n',
+          reason: 'conflicted here: no push sends it, so it has no kind',
+        );
+        expect(textOf(tester, early[3]), 'gone\norigin\ndelete, was at goldgold ${'e' * 12}\nupstream\n');
+        expect(
+          textOf(tester, early[4]),
+          'v1\nTAG\norigin\nnew, at tnewtnew ${'f' * 12}\nupstream\nnew, at tnewtnew ${'f' * 12}',
+        );
+        expect(find.text('BOOKMARKS AND TAGS'), findsOneWidget);
+        expect(find.text('Checking…'), findsOneWidget, reason: 'it stays in the footer');
 
-    testWidgets('for 300 ms the places of the checkbox and the kind are empty, then they show the Skeleton; no row '
-        'moves, also once the dry runs answered', (tester) async {
+        await answer(tester, rig);
+        expect(rows(tester), <String>['push-row-bookmark-zeta', 'push-row-bookmark-main', 'push-row-tag-v1']);
+        rig.dispose();
+      },
+    );
+
+    testWidgets(
+      'an early row claims no more than the lists tell: no checkbox, refusal or skip; VoiceOver reads its name '
+      'and its lines',
+      (tester) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
+        await tester.pump(const Duration(seconds: 1));
+        for (final id in early) {
+          expect(
+            find.descendant(of: _id(id), matching: find.byType(ZsCheckbox)),
+            findsNothing,
+            reason: id,
+          );
+          expect(textOf(tester, id), isNot(matches('conflict|refus|skip|sent')), reason: id);
+          final SemanticsNode node = tester.getSemantics(_id(id));
+          expect(node, isSemantics(hasCheckedState: false, hasEnabledState: false, hasTapAction: false), reason: id);
+          expect(
+            node.label.split('\n').where((line) => line.isNotEmpty),
+            textOf(tester, id).split('\n').where((line) => line.isNotEmpty),
+          );
+          expect(node.childrenCount, 0, reason: 'nothing else to land on');
+        }
+        rig.dispose();
+        semantics.dispose();
+      },
+    );
+
+    testWidgets("for 300 ms the checkboxes' places are empty, then they show the Skeleton; no row moves, also once the "
+        'dry runs answered', (tester) async {
       await loadAppFonts(tester);
       final _Rig rig = await opening(tester, remotes: <String>['origin', 'upstream']);
       final List<Rect> before = places(tester);
@@ -1131,12 +1178,11 @@ void main() {
       expect(find.byType(ZsSkeleton), findsNothing);
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump();
-      for (final (int index, String id) in early.indexed) {
-        final Finder skeletons = find.descendant(of: _id(id), matching: find.byType(ZsSkeleton));
-        // The checkbox, and the kind on each remote that it differs on.
-        expect(skeletons, findsNWidgets(const <int>[2, 2, 3, 2, 3][index]), reason: id);
-        expect(tester.getSize(skeletons.first), const Size(15, 15));
-        expect(skeletons.first, paints..rrect(), reason: 'it waits no longer itself');
+      for (final id in early) {
+        // Only the checkbox: the lists tell the kind of every line here, and a conflicted ref has none.
+        final Finder skeleton = find.descendant(of: _id(id), matching: find.byType(ZsSkeleton));
+        expect(tester.getSize(skeleton), const Size(15, 15), reason: id);
+        expect(skeleton, paints..rrect(), reason: 'it waits no longer itself');
       }
       expect(places(tester), before);
 
@@ -1146,6 +1192,277 @@ void main() {
       expect(tester.getRect(find.text('zeta')), name);
       expect(from(tester, 'push-row-bookmark-zeta'), moreOrLessEquals(fromBefore, epsilon: .5));
       rig.dispose();
+    });
+
+    group('every kind of move from `qpvuntsm` to `ksxypqwm`', () {
+      const from = 'qpvuntsm aaaaaaaaaaaa';
+      const to = 'ksxypqwm bbbbbbbbbbbb';
+
+      /// Origin has `gone` (deleted here) and the moved `fore`, `back` and `side`; `loose`, which is untracked, and the
+      /// tag `v2`, whose directions no list tells; `clash`, conflicted here, `theirs`, conflicted there, and `even`,
+      /// untracked on the same commit. `fresh` and the tag `v1` are new. Upstream has nothing. The dry runs confirm all
+      /// but the last three bookmarks, which jj leaves where they are.
+      void everyMove(FakeRemoteSync sync) {
+        final String a = 'a' * 40;
+        final String b = 'b' * 40;
+        PushRef answered(String remote, String name, PushRefKind kind, PushActionKind? action) {
+          final PushRefusal? refusal = switch (name) {
+            'clash' => const PushRefusal(
+              kind: PushRefusalKind.localConflicted,
+              message: 'Bookmark clash is conflicted',
+            ),
+            'theirs' when remote == 'origin' => const PushRefusal(
+              kind: PushRefusalKind.remoteConflicted,
+              message: 'Bookmark theirs@origin is conflicted',
+            ),
+            'even' when remote == 'origin' => const PushRefusal(
+              kind: PushRefusalKind.remoteUntracked,
+              message: 'Non-tracking remote bookmark even@origin exists',
+            ),
+            _ => null,
+          };
+          return pushRef(
+            name,
+            kind: kind,
+            path: refusal == null ? PushPath.push : PushPath.skip,
+            actionKind: remote == 'origin' || refusal != null ? action : PushActionKind.add,
+            refusal: refusal,
+            explicitRefusal: refusal,
+            untracked: refusal?.kind == PushRefusalKind.remoteUntracked ? PushUntracked.equal : null,
+            beforeChangeId: 'qpvuntsm',
+            afterChangeId: 'ksxypqwm',
+            changePrefixLen: kind == PushRefKind.tag ? 0 : 2,
+          );
+        }
+
+        Bookmark local(String name, {bool conflicted = false}) =>
+            localRow(name, 'ksxypqwm', synced: false, conflicted: conflicted, commit: b);
+        Bookmark moved(String name, {RefDistance? ahead, RefDistance? behind}) => remoteRow(
+          name,
+          'origin',
+          'qpvuntsm',
+          tracked: ahead != null,
+          synced: false,
+          commit: a,
+          ahead: ahead,
+          behind: behind,
+        );
+        sync
+          ..bookmarkRows = <Bookmark>[
+            local('fresh'),
+            localRow('gone', null, synced: false),
+            remoteRow('gone', 'origin', 'qpvuntsm', synced: false, commit: a),
+            local('fore'),
+            moved('fore', ahead: _none, behind: _one),
+            local('back'),
+            moved('back', ahead: _one, behind: _none),
+            local('side'),
+            moved('side', ahead: _one, behind: _one),
+            local('loose'),
+            moved('loose'),
+            local('clash', conflicted: true),
+            remoteRow('clash', 'origin', 'qpvuntsm', synced: false, commit: a),
+            local('theirs'),
+            remoteRow('theirs', 'origin', 'qpvuntsm', synced: false, conflicted: true, commit: a),
+            local('even'),
+            remoteRow('even', 'origin', 'ksxypqwm', tracked: false, synced: false, commit: b),
+          ]
+          ..tagRows = <Tag>[
+            localTag('v1', 'ksxypqwm', commit: b),
+            localTag('v2', 'ksxypqwm', commit: b),
+            remoteTag('v2', 'origin', 'qpvuntsm', commit: a),
+          ]
+          ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            for (final String remote in request.remotes ?? sync.pushRemoteNames)
+              remote: <PushRef>[
+                for (final (String name, PushRefKind kind, PushActionKind? action)
+                    in const <(String, PushRefKind, PushActionKind?)>[
+                      ('fresh', PushRefKind.bookmark, PushActionKind.add),
+                      ('gone', PushRefKind.bookmark, PushActionKind.delete),
+                      ('fore', PushRefKind.bookmark, PushActionKind.forward),
+                      ('back', PushRefKind.bookmark, PushActionKind.backward),
+                      ('side', PushRefKind.bookmark, PushActionKind.sideways),
+                      ('loose', PushRefKind.bookmark, PushActionKind.forward),
+                      ('clash', PushRefKind.bookmark, null),
+                      ('theirs', PushRefKind.bookmark, null),
+                      ('even', PushRefKind.bookmark, null),
+                      ('v1', PushRefKind.tag, PushActionKind.add),
+                      ('v2', PushRefKind.tag, PushActionKind.forward),
+                    ])
+                  if (request.changes.isEmpty && (remote == 'origin' || name != 'gone'))
+                    answered(remote, name, kind, action),
+              ],
+          });
+      }
+
+      const confirmed = <String>[
+        'bookmark-fresh',
+        'bookmark-gone',
+        'bookmark-fore',
+        'bookmark-back',
+        'bookmark-side',
+        'bookmark-loose',
+        'tag-v1',
+        'tag-v2',
+      ];
+
+      /// The line of the row [id] on each remote that names a commit: its text, an open place as "…", its colour, and
+      /// where each change id starts.
+      List<({String text, Color? color, List<double> ids})> moves(
+        WidgetTester tester,
+        String id,
+      ) => <({String text, Color? color, List<double> ids})>[
+        for (final RenderParagraph line in tester.renderObjectList<RenderParagraph>(
+          find.descendant(of: _id(id), matching: find.byType(RichText)),
+        ))
+          if (line.text.toPlainText() case final String text when text.contains(RegExp('[ab]{12}')))
+            (
+              text: text.replaceAll(String.fromCharCode(PlaceholderSpan.placeholderCodeUnit), '…'),
+              color: line.text.style?.color,
+              ids: <double>[
+                for (final Match id in RegExp('qpvuntsm|ksxypqwm').allMatches(text))
+                  line.localToGlobal(line.getOffsetForCaret(TextPosition(offset: id.start), Rect.zero)).dx,
+              ],
+            ),
+      ];
+
+      for (final remotes in <List<String>>[
+        <String>['origin'],
+        <String>['origin', 'upstream'],
+      ]) {
+        testWidgets(
+          "the first frame has what the lists tell, in the kind's colour; the dry runs confirm it, no id moves "
+          'sideways and no confirmed row changes its height: ${remotes.join(' and ')}',
+          (tester) async {
+            await loadAppFonts(tester);
+            final _Rig rig = await opening(tester, remotes: remotes, configure: everyMove);
+            final ZsColors colors = ZsColors.of(tester.element(find.byType(PushSheet)));
+            final bool several = remotes.length > 1;
+            final fresh = several ? 'new, at $to' : 'new on origin, at $to';
+            for (final (String id, String text, Color color) in <(String, String, Color)>[
+              ('bookmark-fresh', fresh, colors.add),
+              ('bookmark-gone', several ? 'delete, was at $from' : 'delete on origin, was at $from', colors.warn),
+              ('bookmark-fore', 'move forward from $from to $to', colors.textMuted),
+              ('bookmark-back', 'move backward from $from to $to', colors.warn),
+              ('bookmark-side', 'move sideways from $from to $to', colors.warn),
+              ('bookmark-loose', 'move … from $from to $to', colors.textMuted),
+              ('bookmark-clash', 'from $from', colors.textMuted),
+              ('bookmark-theirs', 'to $to', colors.textMuted),
+              ('bookmark-even', 'from $to to $to', colors.textMuted),
+              ('tag-v1', fresh, colors.add),
+              ('tag-v2', 'move … from $from to $to', colors.textMuted),
+            ]) {
+              final List<({Color? color, List<double> ids, String text})> lines = moves(tester, 'push-early-$id');
+              expect((lines.first.text, lines.first.color), (text, color), reason: id);
+              if (several && id != 'bookmark-gone' && id != 'bookmark-clash') {
+                expect((lines.last.text, lines.last.color), (fresh, colors.add), reason: '$id is new on upstream');
+              }
+            }
+            expect(
+              paintedMarks(tester, of: _id('push-early-bookmark-gone')),
+              contains(endsWith('was at *qp*vuntsm aaaaaaaaaaaa')),
+            );
+
+            final before = <String, List<({Color? color, List<double> ids, String text})>>{
+              for (final id in confirmed) id: moves(tester, 'push-early-$id'),
+            };
+            final heights = <String, double>{
+              for (final id in confirmed) id: tester.getSize(_id('push-early-$id')).height,
+            };
+            await answer(tester, rig);
+            for (final id in confirmed) {
+              final List<({Color? color, List<double> ids, String text})> lines = moves(tester, 'push-row-$id');
+              expect(lines, hasLength(before[id]!.length), reason: id);
+              for (final (int i, ({Color? color, List<double> ids, String text}) line) in lines.indexed) {
+                final ({Color? color, List<double> ids, String text}) was = before[id]![i];
+                expect((line.text, line.color), (was.text.replaceAll('…', 'forward'), was.color), reason: id);
+                expect(line.ids, <Matcher>[
+                  for (final double left in was.ids) moreOrLessEquals(left, epsilon: .5),
+                ], reason: id);
+              }
+              expect(tester.getSize(_id('push-row-$id')).height, heights[id], reason: id);
+            }
+            for (final id in <String>['bookmark-clash', 'bookmark-theirs', 'bookmark-even']) {
+              expect(_id('push-row-$id'), findsOneWidget);
+              expect(
+                <String>[for (final line in moves(tester, 'push-row-$id')) line.text],
+                <String>[if (several && id != 'bookmark-clash') fresh],
+                reason: '$id: origin keeps what it has, so the early line goes',
+              );
+            }
+            rig.dispose();
+          },
+        );
+      }
+
+      testWidgets('a direction that no list tells is a place as wide as "forward": empty for 300 ms, then a Skeleton; '
+          'no other line has one', (tester) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        await loadAppFonts(tester);
+        final _Rig rig = await opening(tester, configure: everyMove);
+        await tester.pump(const Duration(milliseconds: 299));
+        expect(find.byType(ZsSkeleton), findsNothing);
+        final heights = <String, double>{
+          for (final id in confirmed) id: tester.getSize(_id('push-early-$id')).height,
+        };
+        await tester.pump(const Duration(milliseconds: 1));
+        await tester.pump();
+
+        final RenderParagraph fore = tester.renderObject<RenderParagraph>(
+          find.descendant(of: _id('push-early-bookmark-fore'), matching: find.byType(RichText)).last,
+        );
+        final int at = fore.text.toPlainText().indexOf('forward');
+        final Rect forward = fore
+            .getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 'forward'.length))
+            .single
+            .toRect()
+            .shift(fore.localToGlobal(Offset.zero));
+        for (final String id in rows(tester)) {
+          final Finder skeletons = find.descendant(of: _id(id), matching: find.byType(ZsSkeleton));
+          if (id != 'push-early-bookmark-loose' && id != 'push-early-tag-v2') {
+            expect(tester.getSize(skeletons), const Size(15, 15), reason: '$id: only its checkbox');
+            continue;
+          }
+          expect(skeletons, findsNWidgets(2), reason: '$id: its checkbox and its direction');
+          final Rect place = tester.getRect(skeletons.last);
+          expect(place.left, moreOrLessEquals(forward.left, epsilon: .5), reason: id);
+          expect(place.right, moreOrLessEquals(forward.right, epsilon: .5), reason: id);
+        }
+        for (final id in confirmed) {
+          expect(tester.getSize(_id('push-early-$id')).height, heights[id], reason: id);
+        }
+        expect(
+          tester.getSemantics(_id('push-early-bookmark-loose')).label.split(RegExp(r'\s+')),
+          'loose move from $from to $to'.split(' '),
+        );
+        rig.dispose();
+        semantics.dispose();
+      });
+
+      testWidgets('a dry run that finds another move than the lists replaces the line', (tester) async {
+        final _Rig rig = await opening(
+          tester,
+          configure: (sync) {
+            everyMove(sync);
+            sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+              'origin': <PushRef>[
+                pushRef(
+                  'fore',
+                  actionKind: PushActionKind.sideways,
+                  beforeChangeId: 'qpvuntsm',
+                  afterChangeId: 'ksxypqwm',
+                ),
+              ],
+            });
+          },
+        );
+        final ZsColors colors = ZsColors.of(tester.element(find.byType(PushSheet)));
+        expect(moves(tester, 'push-early-bookmark-fore').single.text, 'move forward from $from to $to');
+        await answer(tester, rig);
+        final ({Color? color, List<double> ids, String text}) line = moves(tester, 'push-row-bookmark-fore').single;
+        expect((line.text, line.color), ('move sideways from $from to $to', colors.warn));
+        rig.dispose();
+      });
     });
 
     testWidgets('the line of a remote that has the ref already gets "not sent" with the dry runs; no row moves', (
@@ -1199,13 +1516,13 @@ void main() {
         final _Rig rig = await opening(
           tester,
           remotes: <String>['origin', 'upstream'],
-          configure: (sync) => sync
+          configure: (sync) => movedTag(sync)
             ..pushAnswer = byMode
             ..dryRunGates['jj git push --dry-run'] = bare
             ..dryRunGates['jj git push --change @ --dry-run'] = change,
         );
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.byType(ZsSkeleton), findsNWidgets(12));
+        expect(find.byType(ZsSkeleton), findsNWidgets(6));
 
         /// Where the names and the first row's "from" start.
         List<double> texts() => <double>[
@@ -1223,7 +1540,7 @@ void main() {
             'gone': false,
             'v1': false,
           });
-          expect(find.byType(ZsSkeleton), findsNWidgets(7), reason: "the kinds' places stay open");
+          expect(find.byType(ZsSkeleton), findsOneWidget, reason: "the tag's direction stays open");
           for (final (int index, String id) in early.indexed) {
             expect(
               tester.getSemantics(_id('$id-check')),
@@ -1264,7 +1581,7 @@ void main() {
         final _Rig rig = await opening(
           tester,
           remotes: <String>['origin', 'upstream'],
-          configure: (sync) => sync
+          configure: (sync) => movedTag(sync)
             ..pushAnswer = byMode
             ..dryRunGates['jj git push --dry-run'] = (Completer<void>()..complete())
             ..dryRunGates['jj git push --deleted --dry-run'] = Completer<void>(),
@@ -1275,7 +1592,7 @@ void main() {
         await tester.tap(_id('push-mode-all'));
         await tester.pump();
         expect(ticks(tester).values, everyElement(isNull));
-        expect(find.byType(ZsSkeleton), findsNWidgets(12));
+        expect(find.byType(ZsSkeleton), findsNWidgets(6));
 
         await answer(tester, rig);
         expect(ticks(tester), <String, bool?>{'zeta': true, 'docs': true, 'clash': false, 'gone': false, 'v1': false});
@@ -1298,7 +1615,7 @@ void main() {
       await tester.tap(_id('push-remote-origin'));
       await tester.pump();
       expect(rows(tester), <String>[early[1], early[2], early[4]]);
-      expect(textOf(tester, early[1]), 'docs\nto dnewdnew ${'c' * 12}');
+      expect(textOf(tester, early[1]), 'docs\nnew on upstream, at dnewdnew ${'c' * 12}');
       rig.dispose();
     });
 
@@ -1761,7 +2078,6 @@ void main() {
               if (request.mode == PushMode.bare)
                 pushRef(
                   'fix/#123',
-                  action: null,
                   actionKind: null,
                   path: PushPath.skip,
                   refusal: refusal,
@@ -1811,14 +2127,13 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('an action names the change id before the dimmed commit id', (tester) async {
+    testWidgets('the line of a new bookmark names the change id before the dimmed commit id', (tester) async {
       final _Rig rig = await open(
         tester,
         configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
           'origin': <PushRef>[
             pushRef(
               'main',
-              action: 'add to 2d0dbb65bad8',
               actionKind: PushActionKind.add,
               after: '2d0dbb65bad8${'0' * 28}',
               afterChangeId: 'ksxypqwmzz',
@@ -1826,7 +2141,7 @@ void main() {
           ],
         }),
       );
-      expect(find.text('add to ksxypqwm 2d0dbb65bad8'), findsOneWidget);
+      expect(find.text('new on origin, at ksxypqwm 2d0dbb65bad8'), findsOneWidget);
       rig.dispose();
     });
 
@@ -2398,7 +2713,6 @@ void main() {
         'local conflicted',
         pushRef(
           'main',
-          action: null,
           actionKind: null,
           path: PushPath.skip,
           refusal: localConflicted,
@@ -2410,7 +2724,6 @@ void main() {
         'remote conflicted',
         pushRef(
           'main',
-          action: null,
           actionKind: null,
           path: PushPath.skip,
           refusal: remoteConflicted,
@@ -2423,7 +2736,6 @@ void main() {
         'remote untracked',
         pushRef(
           'main',
-          action: null,
           actionKind: null,
           path: PushPath.skip,
           refusal: untracked,
@@ -2433,14 +2745,19 @@ void main() {
       ),
       (
         'new remote, tracked on another remote',
-        pushRef('fresh', path: PushPath.skip, refusal: fresh, explicitRefusal: fresh),
+        pushRef(
+          'fresh',
+          actionKind: PushActionKind.add,
+          path: PushPath.skip,
+          refusal: fresh,
+          explicitRefusal: fresh,
+        ),
         'Like a Git branch without an upstream',
       ),
       (
         'deleted',
         pushRef(
           'old',
-          action: 'delete from aaaaaaaaaaaa',
           actionKind: PushActionKind.delete,
           path: PushPath.skip,
           refusal: const PushRefusal(kind: PushRefusalKind.deleted, message: 'Refusing to push deleted bookmark old'),
@@ -2500,7 +2817,6 @@ void main() {
             if (request.mode == PushMode.bare) ...<PushRef>[
               pushRef(
                 'main',
-                action: null,
                 actionKind: null,
                 path: PushPath.skip,
                 refusal: remoteConflicted,
@@ -2508,7 +2824,6 @@ void main() {
               ),
               pushRef(
                 'old',
-                action: 'delete from aaaaaaaaaaaa',
                 actionKind: PushActionKind.delete,
                 path: PushPath.skip,
                 refusal: const PushRefusal(
@@ -2543,7 +2858,6 @@ void main() {
     PushRef untracked(String name, PushUntracked kind, {PushRefKind refKind = PushRefKind.bookmark}) => pushRef(
       name,
       kind: refKind,
-      action: kind == PushUntracked.localAhead ? 'move forward from aaaaaaaaaaaa to bbbbbbbbbbbb' : null,
       actionKind: kind == PushUntracked.localAhead ? PushActionKind.forward : null,
       path: PushPath.skip,
       untracked: kind,
@@ -2559,7 +2873,6 @@ void main() {
           pushRef('main'),
           pushRef(
             'fresh',
-            action: 'add to 2d0dbb65bad8',
             actionKind: PushActionKind.add,
             path: PushPath.skip,
             refusal: const PushRefusal(
@@ -2645,7 +2958,7 @@ void main() {
       expect(
         find.descendant(
           of: _id('push-row-bookmark-ahead'),
-          matching: find.text('move forward from aaaaaaaaaaaa to bbbbbbbbbbbb'),
+          matching: find.text('move forward from kkkkkkkk aaaaaaaaaaaa to llllllll bbbbbbbbbbbb'),
         ),
         findsWidgets,
         reason: 'the local-ahead row\'s remote line, from the bare plan',
@@ -2845,9 +3158,7 @@ void main() {
             'upstream': <PushRef>[
               pushRef(
                 'fix/#123',
-                action: 'add to bbbbbbbbbbbb',
                 actionKind: PushActionKind.add,
-                after: 'b' * 40,
                 path: PushPath.skip,
                 refusal: const PushRefusal(
                   kind: PushRefusalKind.newRemote,
@@ -2977,7 +3288,6 @@ void main() {
             'origin': <PushRef>[
               pushRef(
                 'push-ovknlmro',
-                action: 'add to 7d6c5b4a3f2e',
                 actionKind: PushActionKind.add,
                 path: refused ? PushPath.abort : PushPath.push,
                 rejection: cleanChange ? null : changeRejection,
@@ -2994,7 +3304,6 @@ void main() {
         );
         return pushRef(
           name,
-          action: null,
           actionKind: null,
           path: PushPath.skip,
           untracked: kind,
@@ -3013,7 +3322,6 @@ void main() {
             if (request.mode == PushMode.bare) ...<PushRef>[
               pushRef(
                 'fresh',
-                action: 'add to 2d0dbb65bad8',
                 actionKind: PushActionKind.add,
                 path: PushPath.skip,
                 refusal: newRemote,
@@ -3657,35 +3965,141 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('an action line\'s tone follows its kind, not its words', (tester) async {
-      final _Rig rig = await open(
-        tester,
-        configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
-          'origin': <PushRef>[
-            if (request.mode == PushMode.bare) ...<PushRef>[
-              pushRef('a', action: 'created at 111111111111', actionKind: PushActionKind.add),
-              pushRef('b', action: 'went ahead to 222222222222'),
-              pushRef('c', action: 'went back to 333333333333', actionKind: PushActionKind.backward),
-              pushRef('d', action: 'went across to 444444444444', actionKind: PushActionKind.sideways),
-              pushRef('e', action: 'removed from 555555555555', actionKind: PushActionKind.delete),
-              pushRef('f', action: 'move forward from 666666666666', actionKind: null),
-            ],
-          ],
-        }),
-      );
-      final ZsColors colors = ZsColors.of(tester.element(find.byType(PushSheet)));
-      Color? tone(String line) => tester.widget<Text>(find.text(line)).style?.color;
-      expect(tone('created at 111111111111'), colors.add);
-      expect(tone('went ahead to 222222222222'), colors.textMuted);
-      for (final line in <String>[
-        'went back to 333333333333',
-        'went across to 444444444444',
-        'removed from 555555555555',
-      ]) {
-        expect(tone(line), colors.warn, reason: line);
+    group('a line says what the push does to the ref on its remote', () {
+      const from = 'kkkkkkkk aaaaaaaaaaaa';
+      const to = 'llllllll bbbbbbbbbbbb';
+
+      /// The texts of the row [id] after its name, which VoiceOver reads too, and the colour of each that names a commit.
+      List<(String, Color?)> linesOf(WidgetTester tester, String id) {
+        final lines = <(String, Color?)>[
+          for (final RichText(:InlineSpan text) in tester.widgetList<RichText>(
+            find.descendant(of: _id(id), matching: find.byType(RichText)),
+          ))
+            (text.toPlainText(), text.toPlainText().contains(RegExp('[ab]{12}')) ? text.style?.color : null),
+        ];
+        expect(tester.getSemantics(_id(id)).label.split('\n'), <String>[for (final (String text, _) in lines) text]);
+        return lines.sublist(1);
       }
-      expect(tone('move forward from 666666666666'), colors.textDim, reason: 'no kind: dim');
-      rig.dispose();
+
+      testWidgets(
+        'new and deleted on the remote, a move in jj\'s words, in the colour of its kind; with several remotes '
+        'the remote stands once, at the start',
+        (tester) async {
+          final SemanticsHandle semantics = tester.ensureSemantics();
+          final _Rig rig = await open(
+            tester,
+            configure: (sync) => sync
+              ..names = <String>['origin', 'upstream']
+              ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+                for (final String remote in request.remotes ?? const <String>['origin'])
+                  remote: <PushRef>[
+                    if (request.mode == PushMode.bare) ...<PushRef>[
+                      // Upstream has only the ref that is deleted here.
+                      for (final PushActionKind kind in PushActionKind.values)
+                        pushRef(
+                          kind.name,
+                          actionKind: remote == 'origin' || kind == PushActionKind.delete ? kind : PushActionKind.add,
+                        ),
+                      pushRef('v1', kind: PushRefKind.tag, actionKind: PushActionKind.add),
+                    ],
+                  ],
+              }),
+          );
+          final ZsColors colors = ZsColors.of(tester.element(find.byType(PushSheet)));
+          final moves = <(PushActionKind, Color)>[
+            (PushActionKind.forward, colors.textMuted),
+            (PushActionKind.backward, colors.warn),
+            (PushActionKind.sideways, colors.warn),
+          ];
+          expect(linesOf(tester, 'push-row-bookmark-add'), <(String, Color?)>[('new on origin, at $to', colors.add)]);
+          expect(linesOf(tester, 'push-row-tag-v1'), <(String, Color?)>[
+            ('TAG', null),
+            ('new on origin, at $to', colors.add),
+          ]);
+          expect(linesOf(tester, 'push-row-bookmark-delete'), <(String, Color?)>[
+            ('delete on origin, was at $from', colors.warn),
+          ]);
+          for (final (PushActionKind kind, Color color) in moves) {
+            expect(linesOf(tester, 'push-row-bookmark-${kind.name}'), <(String, Color?)>[
+              ('move ${kind.name} from $from to $to', color),
+            ]);
+          }
+
+          await tester.tap(_id('push-remote-upstream'));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(linesOf(tester, 'push-row-bookmark-add'), <(String, Color?)>[
+            ('origin', null),
+            ('new, at $to', colors.add),
+            ('upstream', null),
+            ('new, at $to', colors.add),
+          ]);
+          expect(linesOf(tester, 'push-row-bookmark-delete'), <(String, Color?)>[
+            ('origin', null),
+            ('delete, was at $from', colors.warn),
+            ('upstream', null),
+            ('delete, was at $from', colors.warn),
+          ]);
+          for (final (PushActionKind kind, Color color) in moves) {
+            expect(linesOf(tester, 'push-row-bookmark-${kind.name}'), <(String, Color?)>[
+              ('origin', null),
+              ('move ${kind.name} from $from to $to', color),
+              ('upstream', null),
+              ('new, at $to', colors.add),
+            ]);
+          }
+          rig.dispose();
+          semantics.dispose();
+        },
+      );
+
+      testWidgets('once the push failed in part, the lines stay beside what became of each ref', (tester) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        GitPushResult answer({required bool ran}) => pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[
+              pushRef(
+                'fresh',
+                actionKind: PushActionKind.add,
+                status: ran ? PushRefStatus.pushed : PushRefStatus.notReached,
+              ),
+              pushRef(
+                'old',
+                actionKind: PushActionKind.delete,
+                status: ran ? PushRefStatus.remoteRejected : PushRefStatus.notReached,
+              ),
+              pushRef('main', status: ran ? PushRefStatus.leaseRejected : PushRefStatus.notReached),
+            ],
+          },
+          recorded: ran,
+          failure: ran
+              ? const PushFailure(kind: PushFailureKind.someRefsFailed, message: 'Failed to push some bookmarks')
+              : null,
+        );
+        final _Rig rig = await open(
+          tester,
+          configure: (sync) => sync.pushAnswer = (request) => answer(ran: !request.dryRun),
+        );
+        await tester.tap(_id('push-submit'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(rig.model.pushSheet!.phase, PushSheetPhase.done);
+        final ZsColors colors = ZsColors.of(tester.element(find.byType(PushSheet)));
+        expect(linesOf(tester, 'push-result-bookmark-fresh'), <(String, Color?)>[
+          ('new on origin, at $to', colors.add),
+          ('pushed', null),
+        ]);
+        expect(linesOf(tester, 'push-result-bookmark-old'), <(String, Color?)>[
+          ('delete on origin, was at $from', colors.warn),
+          ('rejected', null),
+        ]);
+        expect(linesOf(tester, 'push-result-bookmark-main'), <(String, Color?)>[
+          ('move forward from $from to $to', colors.textMuted),
+          ('moved on origin', null),
+        ]);
+        rig.dispose();
+        semantics.dispose();
+      });
     });
   });
 
@@ -3961,6 +4375,10 @@ GitPushResult _bare(PushRequest request) => pushResult(<String, List<PushRef>>{
   for (final String remote in request.remotes ?? const <String>['origin'])
     remote: <PushRef>[if (request.mode != PushMode.deleted) pushRef('main')],
 });
+
+/// jj's counts of the commits that only one side of a tracked bookmark has.
+const _none = RefDistance(lower: 0, upper: 0);
+const _one = RefDistance(lower: 1, upper: 1);
 
 Finder _id(String identifier) => find.bySemanticsIdentifier(identifier);
 

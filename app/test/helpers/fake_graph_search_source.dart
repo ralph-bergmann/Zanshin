@@ -136,9 +136,17 @@ Tag localTag(String name, String? target, {String? commit}) => Tag(
 
 /// A remote tag [name]@[remote] on [target], tracked unless [tracked] is false; [synced]: tracked and where the local
 /// one is.
-Tag remoteTag(String name, String remote, String target, {bool tracked = true, bool synced = false}) => Tag(
+Tag remoteTag(
+  String name,
+  String remote,
+  String target, {
+  bool tracked = true,
+  bool synced = false,
+  String? commit,
+}) => Tag(
   name: name,
   target: target,
+  targetCommitId: commit,
   kind: RemoteTag(remote, tracked: tracked),
   conflicted: false,
   synced: synced,

@@ -224,10 +224,10 @@ GitPushResult gitSwitcherPlan(PushRequest request, {required bool tracked}) {
         'origin': <PushRef>[
           _ref(
             'push-ovknlmrozxyw',
-            action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
             actionKind: PushActionKind.add,
+            after: _currentCommit,
             path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
-            rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
+            rejection: _noDescription(_currentCommit.commit, workingCopy: true),
           ),
         ],
       },
@@ -251,7 +251,7 @@ GitPushResult gitSwitcherPlan(PushRequest request, {required bool tracked}) {
 }
 
 /// The demo commits: where `main` and `wip` are on the remotes and `feature/ZAN-412` is on origin, the one they move to,
-/// and `wip`'s without a description.
+/// `wip`'s without a description, and the working copy's, which has none either.
 const _Commit _oldCommit = (
   change: 'qpvuntsmwlqtpsluzzsnyyzlmlwvmlnu',
   commit: '4c1d0e2a9b770000000000000000000000000000',
@@ -268,25 +268,48 @@ const _Commit _undescribedCommit = (
   change: 'rlvkpnrzqnoozzzzzzzzzzzzzzzzzzzz',
   commit: '3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e',
 );
+const _Commit _currentCommit = (
+  change: 'ovknlmrozxywzzzzzzzzzzzzzzzzzzzz',
+  commit: '7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c',
+);
 
 typedef _Commit = ({String change, String commit});
 
-/// The bookmark [name] on the commit [at]: the local one, or the tracked one on [remote].
-Bookmark _bookmark(String name, _Commit at, {String? remote}) => Bookmark(
+/// The bookmark [name] on the commit [at]: the local one, or the tracked one on [remote], which has [ahead] commits that
+/// the local one lacks and lacks one of its own.
+Bookmark _bookmark(String name, _Commit at, {String? remote, int ahead = 0}) => Bookmark(
   name: name,
   target: at.change,
   targetCommitId: at.commit,
   targetPrefixLen: 2,
-  kind: remote == null ? const LocalBookmark() : RemoteBookmark(remote, tracked: true),
+  kind: remote == null
+      ? const LocalBookmark()
+      : RemoteBookmark(
+          remote,
+          tracked: true,
+          ahead: RefDistance(lower: ahead, upper: ahead),
+          behind: const RefDistance(lower: 1, upper: 1),
+        ),
   conflicted: false,
   synced: false,
 );
 
+/// The tag [name] on the commit [at]: the local one, or the tracked one on [remote].
+Tag _tag(String name, _Commit at, {String? remote}) => Tag(
+  name: name,
+  target: at.change,
+  targetCommitId: at.commit,
+  targetPrefixLen: 2,
+  kind: remote == null ? const LocalTag() : RemoteTag(remote, tracked: true),
+  conflicted: false,
+  synced: false,
+);
+
+/// A row as the bridge answers it: [actionKind] decides which of [before] and [after] it names, and jj's words.
 PushRef _ref(
   String name, {
   PushRefKind kind = PushRefKind.bookmark,
   PushPath path = PushPath.push,
-  String action = 'move forward from 4c1d0e2a9b77 to 9e8f7a6b5c4d', // l10n-ignore: demo data
   PushActionKind? actionKind = PushActionKind.forward,
   PushRefusal? refusal,
   PushRefusal? explicitRefusal,
@@ -294,29 +317,40 @@ PushRef _ref(
   PushUntracked? untracked,
   PushRefStatus status = PushRefStatus.notReached,
   String? statusReason,
-  _Commit? before,
-  _Commit? after,
-}) => PushRef(
-  untracked: untracked,
-  kind: kind,
-  name: name,
-  path: path,
-  action: action,
-  actionKind: actionKind,
-  before: before?.commit,
-  after: after?.commit,
-  beforeChangeId: before?.change,
-  beforeChangePrefixLen: before == null ? 0 : 2,
-  afterChangeId: after?.change,
-  afterChangePrefixLen: after == null ? 0 : 2,
-  refusal: refusal,
-  explicitRefusal: explicitRefusal,
-  rejection: rejection,
-  status: status,
-  statusReason: statusReason,
-);
+  _Commit before = _oldCommit,
+  _Commit after = _newCommit,
+}) {
+  final _Commit? from = actionKind == null || actionKind == PushActionKind.add ? null : before;
+  final _Commit? to = actionKind == null || actionKind == PushActionKind.delete ? null : after;
+  String short(_Commit at) => at.commit.substring(0, 12);
+  return PushRef(
+    untracked: untracked,
+    kind: kind,
+    name: name,
+    path: path,
+    action: switch (actionKind) {
+      null => null,
+      PushActionKind.add => 'add to ${short(after)}', // l10n-ignore: jj's text
+      PushActionKind.delete => 'delete from ${short(before)}', // l10n-ignore: jj's text
+      PushActionKind.forward || PushActionKind.backward || PushActionKind.sideways =>
+        'move ${actionKind.name} from ${short(before)} to ${short(after)}', // l10n-ignore: jj's text
+    },
+    actionKind: actionKind,
+    before: from?.commit,
+    after: to?.commit,
+    beforeChangeId: from?.change,
+    beforeChangePrefixLen: from == null ? 0 : 2,
+    afterChangeId: to?.change,
+    afterChangePrefixLen: to == null ? 0 : 2,
+    refusal: refusal,
+    explicitRefusal: explicitRefusal,
+    rejection: rejection,
+    status: status,
+    statusReason: statusReason,
+  );
+}
 
-/// `main` moved forward, with both change ids; a refused one keeps the move tracking leads to.
+/// `main` moved forward; a refused one keeps the move tracking leads to.
 PushRef _main({
   PushRefStatus status = PushRefStatus.notReached,
   PushPath path = PushPath.push,
@@ -329,8 +363,6 @@ PushRef _main({
   refusal: refusal,
   explicitRefusal: refusal,
   untracked: untracked,
-  before: _oldCommit,
-  after: _newCommit,
 );
 
 /// jj's rejection of [commit]: of the bookmark [skipped] that a push leaves out, else of the whole push.
@@ -344,7 +376,7 @@ PushCommitRejection _noDescription(String commit, {bool workingCopy = false, Str
       : "Won't push bookmark $skipped: commit ${commit.substring(0, 12)} has no description", // l10n-ignore: jj's text
 );
 
-/// `fresh`'s commit (the row names its change id before the commit id).
+/// `fresh`'s commit.
 const _Commit _freshCommit = (
   change: 'ovvzwvxvqnqnzzzzzzzzzzzzzzzzzzzz',
   commit: '2d0dbb65bad80000000000000000000000000000',
@@ -353,7 +385,6 @@ const _Commit _freshCommit = (
 /// `fresh`, new on origin: the bare push skips it ([skipped]), `--all` and `--bookmark` push it.
 PushRef _fresh({required bool skipped}) => _ref(
   'fresh',
-  action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
   actionKind: PushActionKind.add,
   after: _freshCommit,
   path: skipped ? PushPath.skip : PushPath.push,
@@ -389,7 +420,6 @@ GitPushResult _result(
 GitPushResult _untrackedPlan(PushRequest request) {
   PushRef untracked(String name, PushUntracked kind) => _ref(
     name,
-    action: '',
     actionKind: null,
     path: PushPath.skip,
     untracked: kind,
@@ -422,8 +452,8 @@ GitPushResult _pushedSkipping() {
     for (var i = 1; i <= 30; i++)
       _ref(
         'topic-$i',
-        action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
         actionKind: PushActionKind.add,
+        after: _freshCommit,
         path: PushPath.skip,
         refusal: PushRefusal(
           kind: PushRefusalKind.newRemote,
@@ -434,7 +464,8 @@ GitPushResult _pushedSkipping() {
       _ref(
         'wip-$i',
         path: PushPath.skip,
-        rejection: _noDescription('3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e', skipped: 'wip-$i'),
+        after: _undescribedCommit,
+        rejection: _noDescription(_undescribedCommit.commit, skipped: 'wip-$i'),
       ),
   ];
   return GitPushResult(
@@ -466,8 +497,8 @@ GitPushResult _pushedSkipping() {
   );
 }
 
-/// Demo plans: `main` forward, `wip` skipped for its empty description, the tag `v1.5.0` new, `feature/ZAN-412`
-/// sideways and new on upstream.
+/// Demo plans: `main` forward, `wip` skipped for its empty description, `feature/ZAN-412` sideways and the tag `nightly`
+/// forward, both new on upstream, and the tag `v1.5.0` new.
 class _DemoSync implements RemoteSync {
   _DemoSync({
     this.names = const <String>['origin'],
@@ -541,24 +572,19 @@ class _DemoSync implements RemoteSync {
   @override
   Future<List<Bookmark>> bookmarks() async => <Bookmark>[
     _bookmark('feature/ZAN-412', _newCommit),
-    _bookmark('feature/ZAN-412', _asideCommit, remote: 'origin'),
+    _bookmark('feature/ZAN-412', _asideCommit, remote: 'origin', ahead: 1),
     _bookmark('main', _newCommit),
     for (final String remote in names) _bookmark('main', _oldCommit, remote: remote),
     _bookmark('wip', _undescribedCommit),
     for (final String remote in names) _bookmark('wip', _oldCommit, remote: remote),
   ];
 
+  /// The tags [_plan] pushes; no list tells in which direction `nightly` moves.
   @override
   Future<List<Tag>> tags() async => <Tag>[
-    Tag(
-      name: 'v1.5.0',
-      target: _newCommit.change,
-      targetCommitId: _newCommit.commit,
-      targetPrefixLen: 2,
-      kind: const LocalTag(),
-      conflicted: false,
-      synced: false,
-    ),
+    _tag('nightly', _newCommit),
+    _tag('nightly', _oldCommit, remote: 'origin'),
+    _tag('v1.5.0', _newCommit),
   ];
 
   @override
@@ -653,10 +679,10 @@ class _DemoSync implements RemoteSync {
         remote: <PushRef>[
           _ref(
             'push-ovknlmrozxyw',
-            action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
             actionKind: PushActionKind.add,
+            after: _currentCommit,
             path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
-            rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
+            rejection: _noDescription(_currentCommit.commit, workingCopy: true),
           ),
           for (final String name in request.bookmarks) _ref(name),
         ],
@@ -740,27 +766,20 @@ class _DemoSync implements RemoteSync {
           _ref(
             'wip',
             path: PushPath.skip,
-            action: 'move forward from 4c1d0e2a9b77 to 3f2e1d0c9b8a', // l10n-ignore: demo data
-            before: _oldCommit,
             after: _undescribedCommit,
             rejection: _noDescription(_undescribedCommit.commit),
           ),
           _ref(
             'feature/ZAN-412',
-            action: remote == 'upstream'
-                ? 'add to 9e8f7a6b5c4d' // l10n-ignore: demo data
-                : 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
             actionKind: remote == 'upstream' ? PushActionKind.add : PushActionKind.sideways,
-            before: remote == 'upstream' ? null : _asideCommit,
-            after: _newCommit,
+            before: _asideCommit,
           ),
           _ref(
-            'v1.5.0',
+            'nightly',
             kind: PushRefKind.tag,
-            action: 'add to 9e8f7a6b5c4d', // l10n-ignore: demo data
-            actionKind: PushActionKind.add,
-            after: _newCommit,
+            actionKind: remote == 'upstream' ? PushActionKind.add : PushActionKind.forward,
           ),
+          _ref('v1.5.0', kind: PushRefKind.tag, actionKind: PushActionKind.add),
         ],
       },
   }, signPlan: signSkips ? _signPlan : null);
@@ -775,8 +794,8 @@ class _DemoSync implements RemoteSync {
           _ref(
             'feature/ZAN-412',
             status: PushRefStatus.leaseRejected,
-            action: 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
             actionKind: PushActionKind.sideways,
+            before: _asideCommit,
           ),
         ],
         alreadyMatches: const <PushRefName>[],

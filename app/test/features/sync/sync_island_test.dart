@@ -2020,26 +2020,17 @@ PushRef _skipped(
     PushRefKind.bookmark => 'Bookmark',
     PushRefKind.tag => 'Tag',
   };
-  final (String message, String? action, PushActionKind? actionKind) = switch (reason) {
-    PushRefusalKind.localConflicted => ('$title $name is conflicted', null, null),
-    PushRefusalKind.remoteConflicted => ('$title $name@$remote is conflicted', null, null),
-    PushRefusalKind.remoteUntracked => ('Non-tracking remote $word $name@$remote exists', null, null),
-    PushRefusalKind.newRemote => (
-      'Refusing to create new remote $word $name@$remote',
-      'add to bbbbbbbbbbbb',
-      PushActionKind.add,
-    ),
-    PushRefusalKind.deleted => (
-      'Refusing to push deleted $word $name',
-      'delete from aaaaaaaaaaaa',
-      PushActionKind.delete,
-    ),
+  final (String message, PushActionKind? actionKind) = switch (reason) {
+    PushRefusalKind.localConflicted => ('$title $name is conflicted', null),
+    PushRefusalKind.remoteConflicted => ('$title $name@$remote is conflicted', null),
+    PushRefusalKind.remoteUntracked => ('Non-tracking remote $word $name@$remote exists', null),
+    PushRefusalKind.newRemote => ('Refusing to create new remote $word $name@$remote', PushActionKind.add),
+    PushRefusalKind.deleted => ('Refusing to push deleted $word $name', PushActionKind.delete),
   };
   return pushRef(
     name,
     kind: kind,
     path: PushPath.skip,
-    action: action,
     actionKind: actionKind,
     refusal: PushRefusal(kind: reason, message: message),
   );

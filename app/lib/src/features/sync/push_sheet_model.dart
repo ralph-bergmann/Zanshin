@@ -27,8 +27,8 @@ typedef ProjectFetch = Future<void> Function({List<String>? remotes});
 ///   read ([choosable]), as both only change the command; everything else waits for the dry runs ([ready]).
 /// - **Early rows** ([earlyRows]) are a preview; the dry runs' rows count. From the opening and from each change of the
 ///   chosen remotes until all their dry runs have answered, the sheet lists the refs that differ from a chosen remote,
-///   read from the bookmarks and the tags. They carry no choice, no kind of move and no refusal, and the dry runs' rows
-///   replace them. Their ticks ([tickOf]) come with the dry run of the mode.
+///   read from the bookmarks and the tags. They name the kind of move as far as the lists tell it, carry no choice and
+///   no refusal, and the dry runs' rows replace them. Their ticks ([tickOf]) come with the dry run of the mode.
 /// - **Rows** are the union of the dry runs bare, `--tracked`, `--all` and `--deleted` for the chosen remotes, keyed by
 ///   kind and name: bookmarks before tags, each in the order `jj bookmark list` and `jj tag list` print them. The mode's
 ///   plan is its selection: a row it pushes is ticked, one it skips shows "skipped" with jj's reason and hint and never

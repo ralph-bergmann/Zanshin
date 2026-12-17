@@ -119,6 +119,7 @@ Bookmark remoteRow(
   String? target, {
   bool tracked = true,
   bool synced = true,
+  bool conflicted = false,
   RefDistance? ahead,
   RefDistance? behind,
   String? commit,
@@ -130,7 +131,7 @@ Bookmark remoteRow(
   targetPrefixLen: target == null ? 0 : 2,
   targetOffset: offset,
   kind: RemoteBookmark(remote, tracked: tracked, ahead: ahead, behind: behind),
-  conflicted: false,
+  conflicted: conflicted,
   synced: synced,
 );
 

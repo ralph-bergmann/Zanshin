@@ -6364,6 +6364,30 @@ abstract class AppLocalizations {
   /// **'TAG'**
   String get pushSheetTag;
 
+  /// A bookmark's or tag's line in the Push window when the remote does not have it yet. The commit is its change id and its commit id.
+  ///
+  /// In en, this message translates to:
+  /// **'new on {remote}, at {commit}'**
+  String pushSheetNew(String remote, String commit);
+
+  /// pushSheetNew with several remotes: the remote's name stands before the line.
+  ///
+  /// In en, this message translates to:
+  /// **'new, at {commit}'**
+  String pushSheetNewThere(String commit);
+
+  /// A bookmark's or tag's line in the Push window when the push deletes it on the remote. The commit is the change id and the commit id the remote has.
+  ///
+  /// In en, this message translates to:
+  /// **'delete on {remote}, was at {commit}'**
+  String pushSheetDelete(String remote, String commit);
+
+  /// pushSheetDelete with several remotes: the remote's name stands before the line.
+  ///
+  /// In en, this message translates to:
+  /// **'delete, was at {commit}'**
+  String pushSheetDeleteThere(String commit);
+
   /// A ref's line for a remote it does not go to.
   ///
   /// In en, this message translates to:

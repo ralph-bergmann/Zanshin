@@ -3029,6 +3029,32 @@
   "@pushFixRenameTooltip": {"description": "Tooltip of the Rename mine… chip."},
   "pushSheetTag": "TAG",
   "@pushSheetTag": {"description": "Marks a tag row in the Push sheet."},
+  "pushSheetNew": "new on {remote}, at {commit}",
+  "@pushSheetNew": {
+    "description": "A bookmark's or tag's line in the Push window when the remote does not have it yet. The commit is its change id and its commit id.",
+    "placeholders": {
+      "remote": {"type": "String", "example": "origin"},
+      "commit": {"type": "String", "example": "ksxypqwm 2d0dbb65bad8"}
+    }
+  },
+  "pushSheetNewThere": "new, at {commit}",
+  "@pushSheetNewThere": {
+    "description": "pushSheetNew with several remotes: the remote's name stands before the line.",
+    "placeholders": {"commit": {"type": "String", "example": "ksxypqwm 2d0dbb65bad8"}}
+  },
+  "pushSheetDelete": "delete on {remote}, was at {commit}",
+  "@pushSheetDelete": {
+    "description": "A bookmark's or tag's line in the Push window when the push deletes it on the remote. The commit is the change id and the commit id the remote has.",
+    "placeholders": {
+      "remote": {"type": "String", "example": "origin"},
+      "commit": {"type": "String", "example": "ksxypqwm 2d0dbb65bad8"}
+    }
+  },
+  "pushSheetDeleteThere": "delete, was at {commit}",
+  "@pushSheetDeleteThere": {
+    "description": "pushSheetDelete with several remotes: the remote's name stands before the line.",
+    "placeholders": {"commit": {"type": "String", "example": "ksxypqwm 2d0dbb65bad8"}}
+  },
   "pushSheetNotSent": "not sent",
   "@pushSheetNotSent": {"description": "A ref's line for a remote it does not go to."},
   "pushSheetSkipped": "skipped",

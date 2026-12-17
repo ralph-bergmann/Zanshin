@@ -4436,6 +4436,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushSheetTag => 'TAG';
 
   @override
+  String pushSheetNew(String remote, String commit) {
+    return 'new on $remote, at $commit';
+  }
+
+  @override
+  String pushSheetNewThere(String commit) {
+    return 'new, at $commit';
+  }
+
+  @override
+  String pushSheetDelete(String remote, String commit) {
+    return 'delete on $remote, was at $commit';
+  }
+
+  @override
+  String pushSheetDeleteThere(String commit) {
+    return 'delete, was at $commit';
+  }
+
+  @override
   String get pushSheetNotSent => 'not sent';
 
   @override

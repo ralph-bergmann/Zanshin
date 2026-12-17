@@ -1009,7 +1009,7 @@ void main() {
       final (PushSheetModel model, FakeRemoteSync sync, _) = await opening();
       expect(model.phase, PushSheetPhase.loading);
       expect(model.earlyRows.map((row) => row.key), <PushRowKey>[zeta, _wip, _main, _v1]);
-      final PushEarlyLine line = model.earlyRows.first.lines['origin']!;
+      final PushLine line = model.earlyRows.first.lines['origin']!;
       expect((line.from?.change.id, line.to?.change.id), ('old', 'new'));
       expect(model.rows, isEmpty, reason: 'the early rows are a preview: they are no rows to choose from');
 
@@ -1657,7 +1657,6 @@ void main() {
       return pushRef(
         name,
         kind: refKind,
-        action: null,
         actionKind: null,
         path: PushPath.skip,
         untracked: kind,
@@ -1920,9 +1919,7 @@ void main() {
             ..names = <String>['origin', 'upstream']
             ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
               'origin': <PushRef>[pushRef('main'), untracked('side', PushUntracked.equal)],
-              'upstream': <PushRef>[
-                pushRef('side', action: 'add to bbbbbbbbbbbb', actionKind: PushActionKind.add, after: 'b' * 40),
-              ],
+              'upstream': <PushRef>[pushRef('side', actionKind: PushActionKind.add)],
             }),
         );
         model.toggleRemote('upstream');
@@ -2008,10 +2005,11 @@ List<PushRef> _planRows(PushRequest request, String remote) {
     PushMode.bare => <PushRef>[
       pushRef('main'),
       pushRef('wip', path: PushPath.skip, rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription])),
-      pushRef('v1', kind: PushRefKind.tag, action: 'add to dddddddddddd', actionKind: PushActionKind.add),
+      pushRef('v1', kind: PushRefKind.tag, actionKind: PushActionKind.add),
       if (upstream)
         pushRef(
           'feature',
+          actionKind: PushActionKind.add,
           path: PushPath.skip,
           refusal: const PushRefusal(
             kind: PushRefusalKind.newRemote,
@@ -2025,7 +2023,6 @@ List<PushRef> _planRows(PushRequest request, String remote) {
       pushRef('main'),
       pushRef(
         'feature',
-        action: 'add to eeeeeeeeeeee',
         actionKind: PushActionKind.add,
         explicitRefusal: const PushRefusal(
           kind: PushRefusalKind.newRemote,
@@ -2039,7 +2036,6 @@ List<PushRef> _planRows(PushRequest request, String remote) {
       if (request.changes.isNotEmpty || request.named.isNotEmpty)
         pushRef(
           'push-ovknlmro',
-          action: 'add to ffffffffffff',
           actionKind: PushActionKind.add,
           path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
           rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription], workingCopy: true),
