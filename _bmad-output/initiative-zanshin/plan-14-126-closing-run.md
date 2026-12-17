@@ -27,6 +27,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet.dart, _DoneNote
     severity: low
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.128, item 1.
   - summary: >-
       When a push stops at the second of two remotes, the note says "origin already got their refs." of one remote.
     evidence: |-
@@ -36,6 +38,8 @@ deferred:
     location: >-
       app/lib/l10n/app_en.arb, pushSheetStoppedAt
     severity: low
+    resolved: >-
+      2026-12-17 — handed on (Ralph): Bug 14.128, item 2.
 ---
 
 <intent-contract>
