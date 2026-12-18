@@ -1,0 +1,46 @@
+# Sofia checks each ticket against this project's documents.
+# `.claude/skills/story-loop/check_settings.py` tests this file.
+
+[workflow]
+
+# WHY: BMad checks a ticket after the user's approval. The user should see the ticket as it will be built.
+refine_before = """
+Before you show the user a ticket that you wrote or refined, run the Ticket check of `references/validate.md` on your \
+draft. Then show the ticket together with what the check changed, and ask each open question on design, architecture, \
+terms or size with your pick. After the approval, check again only if the ticket has changed.
+
+A ticket that needs a decision no document holds is not refined yet. Say which decision is missing and who settles it: \
+mock-ups the user can click, or Sally (`bmad-agent-ux-designer`), for design, and Winston (`bmad-agent-architect`) for \
+architecture. The answer goes into the document first. Then the ticket refers to it."""
+
+# WHY each question names its documents by path: fresh subagents run the check, and they do not see rules.toml.
+checks.ticket = [
+  """This project has no `DESIGN.md` and no `EXPERIENCE.md`. Where a check asks for them or for UX files, use the \
+design rules in `_bmad-output/implementation-artifacts/design_system/readme.md` and the card of each component, the \
+`*.prompt.md` file beside it.""",
+  """**Architecture.** Does the ticket agree with \
+`_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md`? Name the decisions (`AD-n`) and the \
+layers it touches. A new dependency, layer, shared state, file format or public API that no decision covers is a \
+finding.""",
+  """**Reuse.** What does this job already, in `app/`, `packages/`, `crates/` or the design system? Search, and name \
+each find with its path, for the ticket's Notes. A ticket that asks for a second version without a reason is a \
+finding.""",
+  """**Same rule elsewhere.** Where else does the ticket's rule apply: the same control, text, window or kind of \
+error? Search, and list the places. The ticket must cover each of them or say why not.""",
+  """**Design.** Does a ticket with visible parts name the card of every component it touches, in `References` and in \
+`context:`? Do its criteria name the states, the keyboard and VoiceOver where these change?""",
+  """**Terms.** Is each thing named as in `_bmad-output/initiative-zanshin/glossary.md`? Does each UI text that the \
+ticket quotes follow the section "CONTENT FUNDAMENTALS" of the design rules? A thing without a term in the glossary is \
+a question to the user, with a proposal.""",
+  """**Broken rule.** Which written rule does a bug break? Name the document and the section. If no document holds the \
+rule, the ticket must add it to one or add a test, so that the next bug of this kind is caught earlier.""",
+  """**Size.** Does the ticket hold two outcomes that can each be built, checked and used without the other? Then it \
+is two tickets. Will it change more than about 500 lines without tests? Then propose a split, or say why the ticket \
+stays whole. Never split by layer, such as first Rust and then the UI, and never so that something is broken in \
+between.""",
+]
+checks.set = [
+  """This project has no `DESIGN.md` and no `EXPERIENCE.md`. Where a check asks for them or for UX files, use the \
+design rules in `_bmad-output/implementation-artifacts/design_system/readme.md` and the card of each component, the \
+`*.prompt.md` file beside it.""",
+]

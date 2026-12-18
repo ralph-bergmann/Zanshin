@@ -1,0 +1,19 @@
+# What every BMad agent must know about this project: Sofia, Sally, Winston and the others.
+# `.claude/skills/story-loop/check_settings.py` tests this file.
+
+[[rules]]
+id = "zanshin-documents"
+# WHY not "bmad-*": that would also match bmad-build-auto, which has no [agent] table, and BMad would warn. The runs of
+# the story loop get their rules from bmad-build-auto.toml.
+match = "bmad-agent-*"
+
+[rules.agent]
+persistent_facts = [
+  """The rules of this project stand in four documents. The list at the top of `_bmad-output/project-context.md` \
+names them and says what each one holds. Read those that your work touches before you write a ticket or a document.""",
+  """This project has no `DESIGN.md` and no `EXPERIENCE.md`. The design system takes their place: the rules in \
+`_bmad-output/implementation-artifacts/design_system/readme.md` and the card of each component, the `*.prompt.md` \
+file beside it.""",
+  """A decision that changes one of these documents is written there, after the user has approved its exact text. \
+Never leave it in a ticket alone.""",
+]

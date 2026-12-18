@@ -188,16 +188,16 @@ its questions and reviewers.
   It prints `bmad-method <version>`, then `All settings reach the runs.` (exit 0) or one line per problem (exit 1).
   Task 6 calls it in the preflight. The reviewers are called `project-rules` and `design-and-wording`.
 
-- [ ] **Step 1: Write the script.** For `bmad-agent-po` (settings: its own file and `rules.toml`) and `bmad-build-auto`:
+- [x] **Step 1: Write the script.** For `bmad-agent-po` (settings: its own file and `rules.toml`) and `bmad-build-auto`:
   1. Run `_bmad/scripts/resolve_customization.py --check`. Each error and each warning is a problem.
   2. Run `_bmad/scripts/render_skill.py --require-version 2`. The printed page names the folder of the rendered files.
   3. Every string in our TOML files, except the values of `id`, `match` and `review`, must stand in one of the folder's
      `*.md` files, compared with white space folded. Never read `manifest.json`: it also keeps fields BMad dropped.
   4. A missing settings file is a problem.
 
-- [ ] **Step 2: Run it.** Expected: exit 1, the two missing files are named.
+- [x] **Step 2: Run it.** Expected: exit 1, the two missing files are named.
 
-- [ ] **Step 3: Write the settings.** The wording comes from part 2 (questions 1 to 7) and part 3 (reviewers).
+- [x] **Step 3: Write the settings.** The wording comes from part 2 (questions 1 to 7) and part 3 (reviewers).
 
 ```toml
 # rules.toml. "bmad-*" would also match bmad-build-auto, which has no [agent] table, and give a warning.
@@ -242,12 +242,12 @@ instruction = """Launch a context-free subagent with this prompt: …"""
   nothing else. A reviewer's prompt gets the diff as `{diff_file}`, says what to read, what to look for, that a finding
   needs rule, place and consequence, and "Review by inspection only."
 
-- [ ] **Step 4: Run the script.** Expected: exit 0, `All settings reach the runs.`
+- [x] **Step 4: Run the script.** Expected: exit 0, `All settings reach the runs.`
 
-- [ ] **Step 5: Try two mistakes,** one at a time, and take each back: `when` → `whenn` in `bmad-build-auto.toml`, and
+- [x] **Step 5: Try two mistakes,** one at a time, and take each back: `when` → `whenn` in `bmad-build-auto.toml`, and
   `refine_before` → `refine_befor` in `bmad-agent-po.toml`. Expected each time: exit 1 and the name of the wrong field.
 
-- [ ] **Step 6: Commit** — `feat(loop): Sofia and the review check against Zanshin's rules`. `.gitignore` excludes
+- [x] **Step 6: Commit** — `feat(loop): Sofia and the review check against Zanshin's rules`. `.gitignore` excludes
   `_bmad/`, and `git status` does not show the two new files. Add them with `git add -f`. Expected:
   `git ls-files _bmad/custom` lists all three settings files.
 

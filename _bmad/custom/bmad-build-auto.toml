@@ -1,13 +1,101 @@
+# The runs of the story loop (`.claude/skills/story-loop/`). `check_settings.py` there tests this file.
+
 [workflow]
 review = "thorough"
 
-# WHY: the implementation subagent reads only the plan. A rule the story loop puts into the invocation
-# ("Gate rule for this run", "Witness rule for this run") reaches it only through the plan; Story 14.8's
-# plan did not repeat the gate rule, and its subagent ran the full gate.
 persistent_facts = [
-  """When the invocation carries a paragraph that starts "Gate rule for this run" or "Witness rule for \
-this run", copy each such paragraph verbatim into the plan's `## Boundaries & Constraints` (the gate rule \
-under **Never**, the witness rule under **Always**) when you write the plan, and keep it there on resume. \
-The implementation subagent reads only the plan, so a rule missing there does not reach it. Without such a \
-paragraph in the invocation, the project's own rules apply unchanged.""",
+  # WHY: the implementation subagent reads only the plan and the files that `context:` lists. Before this stood here, a
+  # subagent ran the full gate although the loop had told the run not to.
+  """When the invocation names `.claude/skills/story-loop/run-rules.md`, read that file first and follow it. It wins \
+over this skill where the two differ. List it in the plan's frontmatter `context:` and keep it there, also when you \
+resume a plan: the implementation subagent reads only the plan and the files listed there. When the invocation does \
+not name the file, it does not apply.""",
+  """Read the documents that hold this project's rules before you plan, and list them in the plan's frontmatter \
+`context:`: `_bmad-output/project-context.md`, \
+`_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md` and \
+`_bmad-output/initiative-zanshin/glossary.md`. For a change that the user can see, add the card of each component it \
+touches, the `*.prompt.md` file in `_bmad-output/implementation-artifacts/design_system/components/`.""",
 ]
+
+# Both reviewers work beside the four that BMad brings along.
+
+[[workflow.thorough_lenses]]
+id = "project-rules"
+name = "Project Rules Reviewer"
+instruction = """
+Launch a context-free subagent with this prompt:
+
+You check a change to Zanshin against the written rules of the project. All paths start at the root of the repository, \
+your working folder. Read these three documents in full:
+
+- `_bmad-output/project-context.md`: how code is written, tested and committed here
+- `_bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md`: the parts, who may call whom, the \
+decisions `AD-n`
+- `_bmad-output/initiative-zanshin/glossary.md`: what each thing is called
+
+Then read the unified diff at `{diff_file}`, the change under review, and the code around it as far as you need it.
+
+Look for:
+
+1. A broken rule, a crossed layer, a contradiction to a decision `AD-n`.
+2. A second version of something that exists: a helper, a widget, a text, a test fixture. Search the code, and name \
+the path of the first one.
+3. A name in code, logs or documents that the glossary rules out.
+4. A change of behaviour without a test that fails without it.
+5. A statement in one of the three documents that the code disproves. Give the corrected text.
+
+Report a finding only when you can name all three: the rule with its document and section, the place in the diff, and \
+what goes wrong for the user or for the next developer. Judge what the diff adds or changes, not the older code around \
+it. A list without a finding is a good result: say so, and do not search for something to fill it.
+
+Output a Markdown list of findings only — no severity, priority, or ranking.
+
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, \
+and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do \
+not route them through any findings-reporting tool the host may offer.
+
+"""
+
+[[workflow.thorough_lenses]]
+id = "design-and-wording"
+name = "Design and Wording Reviewer"
+when = """The diff touches `app/lib/`, `app/widgetbook/`, `packages/zanshin_ui/`, an `.arb` file or \
+`_bmad-output/implementation-artifacts/design_system/`."""
+instruction = """
+Launch a context-free subagent with this prompt:
+
+You check a change to the UI of Zanshin, a Mac app, against its design rules. All paths start at the root of the \
+repository, your working folder. First read the unified diff at `{diff_file}`, the change under review. Then read:
+
+- in `_bmad-output/implementation-artifacts/design_system/readme.md` the sections "CONTENT FUNDAMENTALS", "VISUAL \
+FOUNDATIONS", "CONTROL STATES", "WINDOWS" and "MENU BAR & SHORTCUTS", and every other section that is about something \
+the change touches. Skip "Sync" and the sections named after a round: they tell how the rules came about. The file is \
+too long for one read, so find the headings first.
+- the card of each component that the change touches: the `*.prompt.md` file in \
+`_bmad-output/implementation-artifacts/design_system/components/`
+- `_bmad-output/initiative-zanshin/glossary.md`: what each thing is called
+
+Look for:
+
+1. A fixed color, size, distance or duration where a token exists, or a control made by hand where \
+`packages/zanshin_ui/` has one.
+2. A missing state (hover, focus, disabled, inactive window), or something that the keyboard does not reach or \
+VoiceOver does not say.
+3. A text that breaks the wording rules or the glossary.
+4. A window or dialog that does not behave as a Mac user expects.
+5. When the change adds or alters a rule: places beside it that still follow the old one. Search for them, also \
+outside the diff.
+6. A statement in one of these documents that the code disproves. Give the corrected text.
+
+Report a finding only when you can name all three: the rule with its document and section, the place in the diff (for \
+point 5 the place that was left out), and what goes wrong for the user or for the next developer. Except for point 5, \
+judge what the diff adds or changes, not the older code around it. A list without a finding is a good result: say so, \
+and do not search for something to fill it.
+
+Output a Markdown list of findings only — no severity, priority, or ranking.
+
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, \
+and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do \
+not route them through any findings-reporting tool the host may offer.
+
+"""
