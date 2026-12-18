@@ -71,8 +71,8 @@ void main() {
         await tester.pump();
         await tester.tap(find.bySemanticsIdentifier('revset-configs-default'));
       },
-      question: 'Discard changes?',
-      confirm: 'Discard changes',
+      question: 'Discard your edits?',
+      confirm: 'Discard edits',
     ),
   ]) {
     testWidgets('a clone that ends while ${edited.key} is key with unsaved edits asks nothing; "${edited.question}" '

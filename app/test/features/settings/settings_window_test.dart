@@ -24,6 +24,7 @@ import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/window_zoom_box.dart' show bindWindowZoom;
+import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart'
@@ -343,7 +344,7 @@ void main() {
     const context = 'diff.color-words.context';
     const conflict = 'diff.color-words.conflict';
     const inline = 'diff.color-words.max-inline-alternation';
-    const contextHint = 'Unchanged lines shown around each change.';
+    const contextHint = 'Unchanged lines shown around each part.';
     const inlineHint =
         'How often a line may switch between removed and added words before it shows as an old and a new line. '
         'Experimental in jj.';
@@ -746,6 +747,13 @@ void main() {
       rig.env.configEntries[context] = <ConfigEntry>[_entry(context, '3', ConfigValueSource.envBase)];
       await rig.pump(project: false);
       expect(find.text('$contextHint From environment config'), findsOneWidget);
+    });
+
+    test('the source hint says "repository" for jj’s layer repo, and names the other layers as jj does', () {
+      String? hint(ConfigValueSource source) =>
+          settingsSourceHint(platformStrings(), _entry(context, '3', source), ConfigValueSource.system);
+      expect(hint(ConfigValueSource.repo), 'From repository config');
+      expect(hint(ConfigValueSource.user), 'From user config');
     });
 
     testWidgets('a failed write shows its error under the row and keeps the value', (tester) async {
@@ -1342,9 +1350,22 @@ void main() {
       expect(find.text('Released versions.'), findsOneWidget);
       expect(find.text('Fetched, but not yours to rewrite.'), findsOneWidget);
       expect(find.text('Fetched, but not yours to move.'), findsOneWidget);
-      expect(find.byKey(const ValueKey<String>('settings-immutable-result-count')), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('settings-immutable-heads')), findsNothing);
     });
+
+    for (final (int n, String line) in const <(int, String)>[
+      (14, '14 commits are immutable'),
+      (1, '1 commit is immutable'),
+    ]) {
+      testWidgets('the count line reads "$line"', (tester) async {
+        final rig = _Rig(tester);
+        rig.reads.count = RevsetCount(n: n, capped: false, error: null);
+        await rig.pump(target: SettingsTarget.immutableCommits);
+
+        final Text count = tester.widget(find.byKey(const ValueKey<String>('settings-immutable-result-count')));
+        expect(count.textSpan?.toPlainText(), line);
+      });
+    }
   });
 
   testWidgets('the Project segment draws the Nami mark, no folder glyph', (tester) async {

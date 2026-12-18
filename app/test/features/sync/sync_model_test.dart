@@ -1429,8 +1429,8 @@ void main() {
         expect(rig.toasts.current?.tone, ZsToastTone.success);
         expect(
           await _toastText(tester, rig.toasts),
-          'Push stopped. origin may already have taken some refs; jj recorded none of them. A Fetch shows what origin '
-          'has.',
+          'Push stopped. origin may already have taken some bookmarks or tags; jj recorded none of them. A Fetch '
+          'shows what origin has.',
         );
       });
 
@@ -1905,8 +1905,8 @@ void main() {
       expect((push.ended, push.failure), (true, null));
       expect(
         await _toastText(tester, rig.toasts),
-        'Push stopped. origin may already have taken more refs; jj recorded none of those. A Fetch shows what origin '
-        'has.',
+        'Push stopped. origin may already have taken more bookmarks or tags; jj recorded none of those. A Fetch '
+        'shows what origin has.',
       );
     });
 
@@ -2386,7 +2386,7 @@ void main() {
         expect((push.ended, push.failure), (true, null));
         expect(
           await _toastText(tester, rig.toasts),
-          startsWith('Push stopped. origin may already have taken some refs'),
+          startsWith('Push stopped. origin may already have taken some bookmarks or tags'),
         );
       });
 

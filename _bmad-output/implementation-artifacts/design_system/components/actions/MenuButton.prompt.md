@@ -4,7 +4,7 @@ A Button that opens a Menu: the label, then a chevron. Use it where one button o
 <MenuButton title="Squash or absorb into earlier changes" items={[
   { id: "squash", label: "Squash into parent", cmd: "jj squash -r kmnvxoqp", title: "jj squash -r kmnvxoqp" },
   { id: "absorb", label: "Absorb into ancestors", cmd: "jj absorb --from kmnvxoqp", disabled: true,
-    title: "Nothing to absorb: no hunk belongs to an earlier change." },
+    title: "Nothing to absorb: no part belongs to an earlier change." },
 ]} onSelect={run}>Squash</MenuButton>
 ~~~
 

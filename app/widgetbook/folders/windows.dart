@@ -490,7 +490,7 @@ class _OpenFloatingShell extends StatelessWidget {
 
 /// Opens Story 11.6's Projects window content over the demo registry in a real dialog window with the app's own
 /// spec ([projectsWindowSpec]: 900 × 640, resizable down to 680 × 440), so a reviewer drags it through the narrow
-/// header, a Finder folder onto it and presses Add directory for the real folder picker.
+/// header, a Finder folder onto it and presses Add folder for the real folder picker.
 class _OpenProjectsWindow extends StatelessWidget {
   const _OpenProjectsWindow();
 

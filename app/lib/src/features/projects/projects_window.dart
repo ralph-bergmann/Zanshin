@@ -50,11 +50,11 @@ final _log = Logger('zanshin.projects');
 /// failed read hides the footer.
 ///
 /// **Header** (the scaffold's): "Projects" at sidebar + 12 (600 13/1.2, `--text-dim` in an inactive window), then the
-/// controls — the search (230; not focused on open — Ralph, 2026-10-29; Esc clears it and never closes; ↓ moves into the tree), Add directory
-/// (the gold primary), Clone… and New group (ghost, icon-only). Below 800 wide the search is 120 and Clone… icon-only
-/// (Claude's proposal from the floating export's `geo.w < 800`, design/windows.jsx:149).
+/// controls — the search (230; not focused on open — Ralph, 2026-10-29; Esc clears it and never closes; ↓ moves into
+/// the tree), Add folder (the gold primary), Clone… and New group (ghost, icon-only). Below 800 wide the search is 120
+/// and Clone… icon-only (Claude's proposal from the floating export's `geo.w < 800`, design/windows.jsx:149).
 ///
-/// **Adding** (CLI parity, FR-JJ-17): Add directory, a Finder drop and the tree's Open detect first. A jj workspace is
+/// **Adding** (CLI parity, FR-JJ-17): Add folder, a Finder drop and the tree's Open detect first. A jj workspace is
 /// registered (canonical path) and opened; a Git repository gets the offer to convert it (`jj git init --colocate`), a
 /// plain folder the offer to create one (`jj git init --no-colocate`), a folder inside a repository the offer to add
 /// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. Offers
@@ -93,7 +93,7 @@ final _log = Logger('zanshin.projects');
 /// group; for a creation the same folder and place), so quitting asks about it too. While that sheet waits it shows the
 /// work's failure, which then has no dialog of its own here, except for the config file it leads to when the user keeps
 /// the window open ([ProjectsOperation.seen], [ProjectsOperation.answered]). A failure or an offer nobody has seen yet
-/// keeps the window, so its dialog shows first. **Opening** a project here (a double-click, ••• › Open, Add directory, an
+/// keeps the window, so its dialog shows first. **Opening** a project here (a double-click, ••• › Open, Add folder, an
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
 /// Open verbs; a clone or creation that ends while it shows is only listed, so the chosen project opens instead. One
 /// added folder is checked before that sheet: one that would not open gets its offer or failure instead, and only the
@@ -494,7 +494,7 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
     notifyListeners();
   }
 
-  /// Runs Add directory's flow for [path], as if the folder picker had answered it.
+  /// Runs Add folder's flow for [path], as if the folder picker had answered it.
   Future<void> addDirectory(String path) => _addFolders(<String>[path], (group: _targetGroup, index: null));
 
   /// Opens the clone form with the cursor in its URL field, its URL [url] when given.
@@ -1507,7 +1507,7 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
     }
   }
 
-  /// Add directory: the folder picker over the window's view [viewId].
+  /// Add folder: the folder picker over the window's view [viewId].
   Future<void> _chooseDirectory(int viewId) async {
     final String? path = await _pickFolder(
       viewId,

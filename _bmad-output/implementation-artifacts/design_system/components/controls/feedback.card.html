@@ -70,7 +70,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
             <ConfirmDialog scrim={false} title="Delete feature/auth-flow?" confirmLabel="Delete" defaultValue="push" choicesLabel="Where to delete" onConfirm={() => {}} onCancel={() => {}}
               choices={[
                 { id: "here", label: "Only here — keep it on origin", cmd: ["jj bookmark forget feature/auth-flow"], note: "Undo works. origin keeps it; it stays here as an untracked remote bookmark." },
-                { id: "push", label: "Here, and on origin when you push the deletion", cmd: ["jj bookmark delete feature/auth-flow"], note: "Undo works until you push. A plain push skips deletions; the Push sheet offers to push them." },
+                { id: "push", label: "Here, and on origin when you push the deletion", cmd: ["jj bookmark delete feature/auth-flow"], note: "Undo works until you push. A plain push skips deletions; the Push window offers to push them." },
                 { id: "now", label: "Here and on origin now", cmd: ["jj bookmark delete feature/auth-flow", "jj git push --remote origin --bookmark feature/auth-flow"], note: "Can’t be undone: origin loses the bookmark.", danger: true },
               ]}>
               The bookmark is also on origin. Where should it go?

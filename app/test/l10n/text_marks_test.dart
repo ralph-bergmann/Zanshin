@@ -18,6 +18,7 @@ void main() {
       ('Here we go', TextRule.word),
       ('Tell us more', TextRule.word),
       ('One of our settings', TextRule.word),
+      ('Pick 2 hunks', TextRule.hunk),
       ('Pushed ✅', TextRule.emoji),
       ('Made with ❤\u{FE0F}', TextRule.emoji),
     ]) {
@@ -103,6 +104,7 @@ enum TextRule {
   ellipsis(r'\.\.\.', 'an ellipsis is the one character …'),
   exclamation('!', 'no exclamation mark'),
   word(r'\b(please|we|us|our)\b', 'no "please", "we", "us" or "our"'),
+  hunk(r'\bhunks?\b', 'a piece of a diff is a "part", not a "hunk"'),
   // `\p{Emoji}` would also match ↩, ↗ and digits. So a symbol that Unicode shows as text, such as a bare ⚠, passes.
   emoji(r'\p{Emoji_Presentation}|\u{FE0F}', 'no emoji');
 

@@ -74,7 +74,7 @@ export function ImmutablePage({ config, onChange, trunkName = "main", project = 
   const expr = zsImmExpr(c);
   return (
     <SettingsPage className={("zs-imm " + className).trim()} back={project} onBack={onBack} title="Immutable commits"
-      intro="jj won’t rewrite these changes or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they’re hatched.">
+      intro="jj won’t rewrite these commits or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they’re hatched.">
       <SettingsGroup title="Built in" meta="builtin_immutable_heads()">
         <SettingsRow label="Trunk" hint={"Your main line. trunk() is " + trunkName + ", set under History."} configKey="trunk()">{sw("trunk", "Trunk")}</SettingsRow>
         <SettingsRow label="Tags" hint={"Released versions: " + list(tags) + "."} configKey="tags()">{sw("tags", "Tags")}</SettingsRow>
@@ -107,7 +107,7 @@ export function ImmutablePage({ config, onChange, trunkName = "main", project = 
           <pre className="zs-imm-toml">{"[revset-aliases]\n"}<b>{'"immutable_heads()"'}</b>{" = " + zsTomlStr(expr)}</pre>
           {count != null && (
             <div className="zs-imm-sum">
-              <span className="zs-imm-n"><HatchSwatch /><span><b>{count}</b> {count === 1 ? "change is" : "changes are"} immutable</span></span>
+              <span className="zs-imm-n"><HatchSwatch /><span><b>{count}</b> {count === 1 ? "commit is" : "commits are"} immutable</span></span>
               {heads.length > 0 && <span className="zs-imm-heads">{heads.join(" · ")}</span>}
             </div>
           )}

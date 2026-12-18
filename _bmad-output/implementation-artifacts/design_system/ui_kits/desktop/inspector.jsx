@@ -42,7 +42,7 @@ function ZKDescFields({ s, setS, b, setB, size = "lg", placeholder, onSubmit, on
   };
   return (
     <div className="zk-desc-fields" onKeyDown={key}>
-      <TextField size={size} inputRef={inputRef} value={s} onChange={(e) => setS(e.target.value)} placeholder={placeholder || "Summary"} aria-label="Summary"/>
+      <TextField size={size} inputRef={inputRef} value={s} onChange={(e) => setS(e.target.value)} placeholder={placeholder || "Subject"} aria-label="Subject"/>
       <TextField multiline size={size === "md" ? "md" : undefined} value={b} onChange={(e) => setB(e.target.value)} placeholder="Details (optional)" rows={2} aria-label="Details"/>
     </div>
   );
@@ -64,7 +64,9 @@ function ZKDescribe({ c, onSave, onCancel }) {
   );
 }
 
-function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
+function ZKComposer({ c, isWC, files, sel: picks, onRun, onClear }) {
+  // On @ with nothing picked every file goes into the commit.
+  const commitsAll = isWC && !picks.size, sel = commitsAll ? new Set(files.flatMap((f) => f.hunks.map((h) => h.id))) : picks;
   const [subj, setSubj] = React.useState(""), [body, setBody] = React.useState("");
   const id8 = c.id.slice(0, 8), msg = joinMsg(subj, body);
   const selF = files.map((f) => ({ f, hs: f.hunks.filter((h) => sel.has(h.id)) })).filter((x) => x.hs.length);
@@ -86,14 +88,14 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
   // them to the parent's content, with Undo in the toast.
   const [hot, setHot] = React.useState(false);
   const restore = "jj restore" + (isWC ? "" : " -c " + id8) + (partial ? " -i" : " " + selF.map((x) => x.f.path).join(" "));
-  const hotNow = hot && sel.size > 0;
-  const discard = sel.size > 0 && <Button variant="danger" title={restore} onClick={() => { setHot(false); onClear(); }}
+  const hotNow = hot && picks.size > 0;
+  const discard = picks.size > 0 && <Button variant="danger" title={restore} onClick={() => { setHot(false); onClear(); }}
     onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)}>Discard</Button>;
   // Every change picked (Story 10.40): only the hint, Discard and Cancel; the draft stays and shows again once a pick goes.
   if (splitsAll) return (
     <div className="zk-comp" role="group" aria-label="Split">
       <div className="zk-comp-ft">
-        <div className="zk-comp-hint" style={{ flex: 1 }}>Every change is picked — Split needs something left behind. To describe this change, click its title.</div>
+        <div className="zk-comp-hint" style={{ flex: 1 }}>Everything is picked — Split needs something left behind. To describe this change, click its description.</div>
         {discard}
         <Button onClick={onClear}>Cancel</Button>
       </div>
@@ -101,7 +103,7 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
   );
   return (
     <div className="zk-comp" role="group" aria-label={isWC ? "Commit" : "Split"}>
-      <ZKDescFields size="md" s={subj} setS={setSubj} b={body} setB={setBody} onSubmit={go} placeholder={isWC ? "Summary of what you did" : "Summary of the selected changes"}/>
+      <ZKDescFields size="md" s={subj} setS={setSubj} b={body} setB={setBody} onSubmit={go} placeholder={isWC ? "Subject: what you did" : "Subject: what the picked parts do"}/>
       <div className="zk-comp-result" aria-label="Result">
         <div className={"zk-comp-node is-rest" + (isWC ? " is-wc" : "")}>
           <span className="zk-comp-dot"></span>
@@ -112,8 +114,8 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
         </div>
         <div className={"zk-comp-node is-sel" + (hotNow ? " is-gone" : "")}>
           <span className="zk-comp-dot"></span>
-          <span className="zk-comp-l">{hotNow ? "Discarded" : "Selected"}</span>
-          <span className="zk-comp-m">{sel.size ? <>{nf(selF.length)} {stat(s)}</> : "nothing yet"}</span>
+          <span className="zk-comp-l">{hotNow ? "Discarded" : commitsAll ? "Everything" : "Picked"}</span>
+          <span className="zk-comp-m">{nf(selF.length)} {stat(s)}</span>
           <span className={"zk-comp-n" + (msg && !hotNow ? " is-msg" : "")}>{hotNow ? "set back to the parent’s content" : msg ? <>“{first(msg)}”</> : "no description yet"}</span>
         </div>
       </div>
@@ -124,7 +126,7 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
           : <code className="zk-comp-cmd" title={cmd}><span className="v">{verb}{m && ' -m "'}</span>{m && <span className="m">{m}</span>}<span className="v">{m && '"'}</span><span className="p">{paths}</span></code>}
         {discard}
         {!isWC && <Button onClick={onClear}>Cancel</Button>}
-        <Button variant="primary" disabled={!valid} onClick={go} title="⌘↩">{isWC ? "Commit" : "Split"}</Button>
+        <Button variant="primary" disabled={!valid} onClick={go} title="⌘↩">{commitsAll ? "Commit all" : isWC ? "Commit" : "Split"}</Button>
       </div>
     </div>
   );
@@ -232,7 +234,8 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
   const payload = (ids) => {
     const set = new Set(ids), fs = files.map((f) => ({ f, hs: f.hunks.filter((h) => set.has(h.id)) })).filter((x) => x.hs.length);
     const st = window.zkCount(fs.map((x) => ({ hunks: x.hs }))), whole = fs.every((x) => x.hs.length === x.f.hunks.length);
-    const label = fs.length === 1 ? (whole ? fname(fs[0].f.path) : (ids.length === 1 ? "a hunk of " : ids.length + " hunks of ") + fname(fs[0].f.path)) : whole ? fs.length + " files" : ids.length + " hunks from " + fs.length + " files";
+    const n = fs.flatMap((x) => x.hs).reduce((sum, h) => sum + partsOf(h), 0);
+    const label = fs.length === 1 ? (whole ? fname(fs[0].f.path) : (n === 1 ? "a part of " : n + " parts of ") + fname(fs[0].f.path)) : whole ? fs.length + " files" : n + " parts from " + fs.length + " files";
     return { kind: "diff", from: c.id, hunkIds: ids, files: fs.map((x) => ({ path: x.f.path, status: x.f.status })), whole, a: st.a, r: st.r, label };
   };
   const dragFile = (e, f) => { const ids = f.hunks.map((h) => h.id); beginDrag(e, payload(sel.size > 1 && ids.some((id) => sel.has(id)) ? [...sel] : ids)); };
@@ -248,13 +251,13 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
         onSelect={(id) => id === "squash" && onSquash()} items={[
         { id: "squash", label: "Squash into parent", cmd: "jj squash -r " + c.id.slice(0, 8), disabled: !canSquash, title: canSquash ? "jj squash -r " + c.id.slice(0, 8) : "Cannot squash merge commits without a specified destination" },
         // The kit keeps no line history, so nothing is ever absorbable here.
-        { id: "absorb", label: "Absorb into ancestors", cmd: "jj absorb --from " + c.id.slice(0, 8), disabled: true, title: "Nothing to absorb: no hunk belongs to an earlier change." },
+        { id: "absorb", label: "Absorb into ancestors", cmd: "jj absorb --from " + c.id.slice(0, 8), disabled: true, title: "Nothing to absorb: no part belongs to an earlier change." },
       ]} />,
       <Button key="ab" variant="danger" className="zk-push" onClick={onAbandon} title="jj abandon">Abandon</Button>,
     ];
 
   return (
-    <Island shape="panel" className={"zk-ins" + (composing ? " is-composing" : "")} role="complementary" aria-label="Change details" data-screen-label={"Detail " + c.id}>
+    <Island shape="panel" className={"zk-ins" + (composing ? " is-composing" : "")} role="complementary" aria-label="Inspector" data-screen-label={"Detail " + c.id}>
       <header className="zk-ins-hd">
         <span className="zk-ins-ids">
           <CopyId {...window.zkCid(c)} tool="jj"/>
@@ -277,7 +280,7 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
         ) : (
           <div className={"zk-ins-title" + (mutable ? " is-editable" : "")} onClick={mutable ? () => setEditing(true) : undefined}
             onKeyDown={mutable ? (e) => { if (e.key === "Enter") { e.preventDefault(); setEditing(true); } } : undefined}
-            role={mutable ? "button" : undefined} tabIndex={mutable ? 0 : undefined} title={mutable ? "Edit description — jj describe" : undefined}>
+            role={mutable ? "button" : undefined} tabIndex={mutable ? 0 : undefined} title={mutable ? "Describe — jj describe" : undefined}>
             <h2 className={"zk-ins-subj" + (undescribed ? " is-dim" : "")}>{undescribed ? (mutable ? "Describe this change…" : "(no description set)") : c.subject}{mutable && <Icon name="describe" size="sm" className="zk-ins-pen"/>}</h2>
             {c.description && <ZKDesc key={c.id} text={c.description}/>}
           </div>
@@ -309,14 +312,14 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
         {!editing && <div className="zk-ins-act">{actions}</div>}
       </div>
           {files.length === 0 ? (
-            <div className="zk-ins-body"><div className="zk-ch-empty">{isWC ? "No changes yet — whatever you edit in your editor lands here." : c.merge ? "A merge — no changes of its own." : "This change has no file changes."}</div></div>
+            <div className="zk-ins-body"><div className="zk-ch-empty">{isWC ? "No file changes yet — whatever you edit in your editor lands here." : c.merge ? "A merge — no file changes of its own." : "This change has no file changes."}</div></div>
           ) : (
           <div ref={splitRef} className={"zk-ins-split" + (wide ? " is-wide" : " is-narrow")}>
             <div className="zk-ins-files" style={{ flex: "0 0 " + filesPx + "px" }}>
             <div className="zk-ch-hd">
-              {mutable && <Checkbox checked={allState === "all"} mixed={allState === "some"} onChange={() => { setSel(allState === "all" ? new Set() : new Set(allIds)); setPartSel({}); }} label={allState === "all" ? "Deselect all" : "Select all"}/>}
-              <span className="zk-ch-title">Changes</span>
-              <span className="zk-ch-meta">{files.length} {files.length === 1 ? "file" : "files"}</span>
+              {mutable && <Checkbox checked={allState === "all"} mixed={allState === "some"} onChange={() => { setSel(allState === "all" ? new Set() : new Set(allIds)); setPartSel({}); }} label={allState === "all" ? "Unpick all" : "Pick all"}/>}
+              <span className="zk-ch-title">Files</span>
+              <span className="zk-ch-meta" role="img" aria-label={files.length + (files.length === 1 ? " file" : " files")}>{files.length}</span>
               {viewedN > 0 && (
                 <span className="zk-ch-viewed" title={viewedN + " of " + files.length + " files viewed"}>
                   {viewedN === files.length ? <><Icon name="check" size="xs"/>all viewed</> : <>{viewedN}/{files.length} viewed</>}

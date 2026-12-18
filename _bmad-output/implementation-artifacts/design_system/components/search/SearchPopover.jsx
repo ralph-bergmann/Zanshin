@@ -79,7 +79,7 @@ export function SearchMatch({ text = "", match, split = 0 }) {
   return <>{out}</>;
 }
 
-// SearchTag — "not in view", "glob", "you · mine()", "Default"
+// SearchTag — "not in the graph", "glob", "you · mine()", "Default"
 export function SearchTag({ children }) {
   return <span className="zs-gs-tag">{children}</span>;
 }

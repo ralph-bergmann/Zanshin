@@ -629,7 +629,7 @@ class InspectorViewModel extends ChangeNotifier {
   /// Whether every listed file is checked whole.
   bool get allPicked => _listed.isNotEmpty && _listed.every(_picked.contains);
 
-  /// Select all's checkbox: every listed file whole → true, no pick → false, else mixed.
+  /// Pick all's checkbox: every listed file whole → true, no pick → false, else mixed.
   bool? get allState => allPicked ? true : (_picked.isEmpty && _partial.isEmpty ? false : null);
 
   /// What the selection's composer fields hold: its draft, else the text an untouched composer showed when its run found
@@ -1187,7 +1187,7 @@ class InspectorViewModel extends ChangeNotifier {
     _setPartial(path, (keys: pick.keys, mode: !pick.mode));
   }
 
-  /// Select all: checks every listed file whole, or clears every pick when all are checked whole.
+  /// Pick all: checks every listed file whole, or clears every pick when all are checked whole.
   void pickAll() {
     if (!selectable) {
       return;
@@ -4370,7 +4370,7 @@ const _parentPeekClose = Duration(milliseconds: 150);
 /// A click, ↩ or Space selects the parent ([GraphViewModel.goTo]: select, reveal, pulse, open a folded stack) and
 /// closes the peek. Resting on the id, or keyboard focus landing on it, opens the card peek ([GraphPeek]) of the parent
 /// after `--delay-peek`: a 2-line description, the distance line and Select parent in the hint's place. A right-click
-/// offers Copy change id and Select parent. A Tab stop: VoiceOver reads "Parent ‹id›, ‹subject›. Press to select it.";
+/// offers Copy change ID and Select parent. A Tab stop: VoiceOver reads "Parent ‹id›, ‹subject›. Press to select it.";
 /// Tab goes on into the peek: its change id, its commit id, Select parent.
 // WHY: Flutter needs a State for the peek's AnimationController (vsync) and the link's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
@@ -4484,7 +4484,7 @@ class _ParentLinkBody extends StatelessWidget {
   }
 }
 
-/// The parent link's id under its right-click menu: Copy change id and Select parent.
+/// The parent link's id under its right-click menu: Copy change ID and Select parent.
 class _ParentLinkMenu extends StatelessWidget {
   const _ParentLinkMenu({
     required this.link,
@@ -5405,7 +5405,7 @@ class InspectorSplit {
 /// the files' size. The files keep 220 / 110 and the diff 320 / 140 (wide / narrow), and when both cannot fit the
 /// diff's minimum wins.
 ///
-/// The files pane: the header "Changes" 12.5 600 and the file count, then the rows in a scroll of their own (DS
+/// The files pane: the header "Files" 12.5 600 and the file count, then the rows in a scroll of their own (DS
 /// components/content/FileRow, content.css:2-14). The list is one Tab stop with Finder's keys: ↑ ↓ move the current
 /// row and show its diff at once — while a key repeats the row moves at once and the diff loads after an 80 ms pause
 /// without further repeats; Space toggles the current file's pick on a mutable change; V toggles its Viewed mark; ↩
@@ -6019,7 +6019,7 @@ class _ChangesFiles extends StatelessWidget {
   }
 }
 
-/// The files pane's header of [files] in [model]: Select all, the title and count, the viewed count, the file masks
+/// The files pane's header of [files] in [model]: Pick all, the title and count, the viewed count, the file masks
 /// funnel of [masks] and the file list switch.
 class _ChangesHeader extends StatelessWidget {
   const _ChangesHeader({required this.model, required this.files, required this.masks});
@@ -6051,8 +6051,9 @@ class _ChangesHeader extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              strings.inspectorFileCount(files.length),
+              '${files.length}', // l10n-ignore: a count
               key: const ValueKey<String>('inspector-files-meta'),
+              semanticsLabel: strings.inspectorFileCount(files.length),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ZsType.secondary.copyWith(color: colors.textDim),
@@ -6073,7 +6074,7 @@ class _ChangesHeader extends StatelessWidget {
   }
 }
 
-/// The header's Select all in the rows' check column: checks or unchecks every file of [model].
+/// The header's Pick all in the rows' check column: checks or unchecks every file of [model].
 class _ChangesSelectAll extends StatelessWidget {
   const _ChangesSelectAll({required this.model});
 
@@ -7289,7 +7290,10 @@ class _ComposerSelectedRow extends StatelessWidget {
     return _PartRow(
       dot: _PartDot(chosen: true, hot: hot, isAt: isAt),
       label: <Widget>[
-        Text(strings.inspectorComposerSelected, style: styles.label),
+        Text(
+          model.commitsAll ? strings.inspectorComposerEverything : strings.inspectorComposerSelected,
+          style: styles.label,
+        ),
         if (bookmarks.isNotEmpty)
           Flexible(
             child: _ComposerChips(part: ComposerPart.selected, bookmarks: bookmarks),

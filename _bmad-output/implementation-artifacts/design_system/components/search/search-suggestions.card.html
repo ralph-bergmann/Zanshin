@@ -23,7 +23,7 @@
     { k: "f3", icon: "file", mono: true, label: <SearchMatch text="lib/settings/theme_picker.dart" match={q} split={13}/>, meta: "1 change", cmd: "jj log -r 'files(file:\"lib/settings/theme_picker.dart\")'" },
     { k: "fm", more: true, label: "4 more in Files" },
     { g: "Changes" },
-    { k: "c1", icon: "change", before: <ChangeId id="qmsvtlkr" length={8}/>, label: <SearchMatch text="feat(settings): section-based layout" match={q}/>, meta: <><SearchTag>not in view</SearchTag><span>Lena · 2d</span></>, go: "Not in this view — switches to all() and selects it" },
+    { k: "c1", icon: "change", before: <ChangeId id="qmsvtlkr" length={8}/>, label: <SearchMatch text="feat(settings): section-based layout" match={q}/>, meta: <><SearchTag>not in the graph</SearchTag><span>Lena · 2d</span></>, go: "Not in the graph — switches to all() and selects it" },
     { k: "c2", icon: "change", before: <ChangeId id="wrnxqpsz" length={8}/>, label: <SearchMatch text="feat(settings): theme picker with live preview" match={q}/>, meta: "Lena · 2d", go: "Selects the change — the graph stays as it is" },
     { k: "cm", more: true, label: "4 more in Changes" },
     { g: "Descriptions" },
@@ -56,7 +56,7 @@
     const [hi, setHi] = React.useState(start);
     const cur = nav[hi];
     const footer = cur.more ? { text: "Narrows the search to " + cur.label.split(" in ")[1].toLowerCase(), verb: "Show" }
-      : cur.go ? { text: cur.go, verb: /Not in this view/.test(cur.go) ? "Show" : "Select", alt: cur.at ? { verb: "New change here", key: "⌘↵" } : undefined }
+      : cur.go ? { text: cur.go, verb: /Not in the graph/.test(cur.go) ? "Show" : "Select", alt: cur.at ? { verb: "New change here", key: "⌘↵" } : undefined }
       : { text: <code>{cur.cmd}</code>, verb: "Filter" };
     return (
       <SearchPopover footer={footer}>

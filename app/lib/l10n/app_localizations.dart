@@ -157,10 +157,10 @@ abstract class AppLocalizations {
   /// Button that adds a directory to the Projects list.
   ///
   /// In en, this message translates to:
-  /// **'Add directory'**
+  /// **'Add folder'**
   String get projectsAddDirectory;
 
-  /// Confirm button of the folder picker opened by Add directory.
+  /// Confirm button of the folder picker opened by Add folder.
   ///
   /// In en, this message translates to:
   /// **'Add'**
@@ -391,7 +391,7 @@ abstract class AppLocalizations {
   /// Hint shown while a folder is dragged over the Projects window.
   ///
   /// In en, this message translates to:
-  /// **'Drop to add directory'**
+  /// **'Drop to add folder'**
   String get dropToAddDirectory;
 
   /// VoiceOver name of the projects tree.
@@ -403,7 +403,7 @@ abstract class AppLocalizations {
   /// The projects tree with no projects.
   ///
   /// In en, this message translates to:
-  /// **'No projects yet. Add a directory or drop a folder here.'**
+  /// **'No projects yet. Add a folder or drop one here.'**
   String get treeEmpty;
 
   /// The projects tree when the search matches nothing.
@@ -559,7 +559,7 @@ abstract class AppLocalizations {
   /// Project status: a fetch or push runs.
   ///
   /// In en, this message translates to:
-  /// **'syncing'**
+  /// **'fetching or pushing'**
   String get statusSyncing;
 
   /// When a project was last opened, an operation ran or a message came: under a minute ago. VoiceOver speaks it too.
@@ -976,16 +976,16 @@ abstract class AppLocalizations {
   /// **'Actions'**
   String get cardActions;
 
-  /// VoiceOver custom action that adds a bookmark to a card.
+  /// VoiceOver custom action that opens a card's bookmark popover, which creates a bookmark or moves one there.
   ///
   /// In en, this message translates to:
-  /// **'Add bookmark'**
+  /// **'Create or move a bookmark here'**
   String get cardAddBookmark;
 
   /// Tooltip of the tag circle a card without tags shows on hover, and the VoiceOver custom action that opens its tag popover.
   ///
   /// In en, this message translates to:
-  /// **'Add a tag'**
+  /// **'Create or move a tag here'**
   String get cardAddTag;
 
   /// VoiceOver custom action listing a card's bookmarks (comma-separated).
@@ -1021,19 +1021,19 @@ abstract class AppLocalizations {
   /// The hover card's hint line on a mutable change; 'jj edit' is jj's command.
   ///
   /// In en, this message translates to:
-  /// **'Click: details · Double-click: jj edit'**
+  /// **'Click: select · Double-click: jj edit'**
   String get peekHintMutable;
 
   /// The hover card's hint line on an immutable change.
   ///
   /// In en, this message translates to:
-  /// **'Click: details'**
+  /// **'Click: select'**
   String get peekHintImmutable;
 
   /// The hover card's hint line on the working copy (@).
   ///
   /// In en, this message translates to:
-  /// **'Working copy (@) · Click for details'**
+  /// **'Working copy (@) · Click: select'**
   String get peekHintWorkingCopy;
 
   /// The @ pill's label: it scrolls to the working copy.
@@ -1081,7 +1081,7 @@ abstract class AppLocalizations {
   /// Heading of the View options popover (shown in caps).
   ///
   /// In en, this message translates to:
-  /// **'Graph view'**
+  /// **'View options'**
   String get graphViewTitle;
 
   /// View options row: the graph's layout mode.
@@ -1159,13 +1159,13 @@ abstract class AppLocalizations {
   /// Title of the gap callout on a dashed edge: the revset skips commits between the two changes.
   ///
   /// In en, this message translates to:
-  /// **'Commits hidden between these changes'**
+  /// **'Commits elided between these changes'**
   String get gapTitleIndirect;
 
   /// Title of the gap callout when the change's only parent is hidden and is itself a merge.
   ///
   /// In en, this message translates to:
-  /// **'A hidden merge sits below this change'**
+  /// **'An elided merge sits below this change'**
   String get gapTitleHiddenMerge;
 
   /// Title of the gap callout on an end stub: a parent has no ancestor in the revset.
@@ -1177,7 +1177,7 @@ abstract class AppLocalizations {
   /// Gap callout, the middle line of the chain on a dashed edge.
   ///
   /// In en, this message translates to:
-  /// **'Hidden commits'**
+  /// **'Elided commits'**
   String get gapHiddenCommits;
 
   /// Gap callout, the middle line of the chain on an end stub.
@@ -1201,7 +1201,7 @@ abstract class AppLocalizations {
   /// Gap callout description on a hidden merge.
   ///
   /// In en, this message translates to:
-  /// **'The only parent is hidden and is itself a merge, so the gap leads to two visible ancestors.'**
+  /// **'The only parent is elided and is itself a merge, so the gap leads to two visible ancestors.'**
   String get gapDescHiddenMerge;
 
   /// Gap callout description on an end stub.
@@ -1231,7 +1231,7 @@ abstract class AppLocalizations {
   /// Title of the gap legend popover.
   ///
   /// In en, this message translates to:
-  /// **'This revset hides part of the history'**
+  /// **'This revset leaves out part of the history'**
   String get gapLegendTitle;
 
   /// Gap legend row name: a solid edge.
@@ -1255,7 +1255,7 @@ abstract class AppLocalizations {
   /// Gap legend: what a dashed edge means.
   ///
   /// In en, this message translates to:
-  /// **'commits in between are hidden'**
+  /// **'commits in between are elided'**
   String get gapLegendDashedText;
 
   /// Gap legend row name: an end stub.
@@ -1363,7 +1363,7 @@ abstract class AppLocalizations {
   /// The search field's placeholder in a scope, in a narrow window.
   ///
   /// In en, this message translates to:
-  /// **'{scope, select, change{Change ID or hash} bookmark{Bookmark name} tag{Tag name} author{Author name} file{Path or glob} description{Text} other{Search…}}'**
+  /// **'{scope, select, change{Change or commit ID} bookmark{Bookmark name} tag{Tag name} author{Author name} file{Path or glob} description{Text} other{Search…}}'**
   String graphSearchScopePlaceholderShort(String scope);
 
   /// The menu's Change row: what it searches.
@@ -1390,10 +1390,10 @@ abstract class AppLocalizations {
   /// **'untracked'**
   String get graphSearchUntracked;
 
-  /// Tooltip of the search field's ✕: it shows the default search again; name is jj's command (jj log).
+  /// Tooltip of the search field's ✕: it shows the default configuration again; name is jj's command (jj log).
   ///
   /// In en, this message translates to:
-  /// **'Back to the default search — {name}'**
+  /// **'Back to the default configuration — {name}'**
   String graphSearchBackToDefault(String name);
 
   /// The search field's ✕ while it only holds a draft, and Recent's Clear action.
@@ -1495,7 +1495,7 @@ abstract class AppLocalizations {
   /// Tag on a suggestion whose change the graph does not show.
   ///
   /// In en, this message translates to:
-  /// **'not in view'**
+  /// **'not in the graph'**
   String get graphSearchNotInView;
 
   /// Tag on the author row of the user (followed by jj's mine()).
@@ -1549,7 +1549,7 @@ abstract class AppLocalizations {
   /// Footer of a go-to row whose change is not shown; all is jj's all().
   ///
   /// In en, this message translates to:
-  /// **'Not in this view — switches to {all} and selects it'**
+  /// **'Not in the graph — switches to {all} and selects it'**
   String graphSearchSwitches(String all);
 
   /// Footer key label: Enter shows (a scope, or a change beyond the view).
@@ -1582,10 +1582,10 @@ abstract class AppLocalizations {
   /// **'Showing {name}'**
   String graphSearchShowing(String name);
 
-  /// Tooltip of the search pill at the default search; name is jj's command.
+  /// Tooltip of the search pill at the default configuration; name is jj's command.
   ///
   /// In en, this message translates to:
-  /// **'Default search: {name}'**
+  /// **'Default configuration: {name}'**
   String graphSearchDefault(String name);
 
   /// The top bar's primary button: runs jj new on the working copy.
@@ -1603,7 +1603,7 @@ abstract class AppLocalizations {
   /// VoiceOver name of the inspector panel showing the selected change.
   ///
   /// In en, this message translates to:
-  /// **'Change details'**
+  /// **'Inspector'**
   String get inspectorLabel;
 
   /// VoiceOver name of the inspector's resize edge.
@@ -1633,13 +1633,13 @@ abstract class AppLocalizations {
   /// Accessibility hint of a change id or commit id in the inspector's header and in a parent's peek: activating it copies the full id.
   ///
   /// In en, this message translates to:
-  /// **'Copies the full id'**
+  /// **'Copies the full ID'**
   String get inspectorCopyIdHint;
 
   /// Announced to assistive tech when the clipboard write failed and a popover shows the id as selectable text.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t copy. Select the id to copy it.'**
+  /// **'Couldn’t copy. Select the ID to copy it.'**
   String get inspectorIdCopyFailed;
 
   /// Inspector header flag: the change is the working copy (@ is jj's symbol).
@@ -1693,13 +1693,13 @@ abstract class AppLocalizations {
   /// VoiceOver hint of the inspector's title on a mutable change: activating it opens the describe form.
   ///
   /// In en, this message translates to:
-  /// **'Edit description'**
+  /// **'Describe'**
   String get inspectorDescribeHint;
 
   /// Describe form: the description's first line.
   ///
   /// In en, this message translates to:
-  /// **'Summary'**
+  /// **'Subject'**
   String get inspectorSummary;
 
   /// Describe form: the rest of the description.
@@ -1714,7 +1714,7 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get inspectorCancel;
 
-  /// Describe form: runs jj describe with the summary and details.
+  /// Describe form: runs jj describe with the subject and details.
   ///
   /// In en, this message translates to:
   /// **'Save'**
@@ -1747,7 +1747,7 @@ abstract class AppLocalizations {
   /// Parent id menu item: copies the parent's full change id.
   ///
   /// In en, this message translates to:
-  /// **'Copy change id'**
+  /// **'Copy change ID'**
   String get inspectorParentCopy;
 
   /// Parent peek button and parent id menu item: selects the parent in the graph.
@@ -1825,7 +1825,7 @@ abstract class AppLocalizations {
   /// Why the inspector's Absorb into ancestors is disabled: jj would change nothing.
   ///
   /// In en, this message translates to:
-  /// **'Nothing to absorb: no hunk belongs to an earlier change.'**
+  /// **'Nothing to absorb: no part belongs to an earlier change.'**
   String get inspectorAbsorbNothing;
 
   /// The hint in the describe form and the composer under an edited draft: the change's description changed since the draft was started. Beside the Load new button.
@@ -1846,16 +1846,16 @@ abstract class AppLocalizations {
   /// **'Squash'**
   String get inspectorSquashConfirm;
 
-  /// The Changes header's checkbox: checks every file for the composer.
+  /// The Files header's checkbox: checks every file for the composer.
   ///
   /// In en, this message translates to:
-  /// **'Select all'**
+  /// **'Pick all'**
   String get inspectorSelectAll;
 
-  /// The Changes header's checkbox while every file is checked: unchecks them all.
+  /// The Files header's checkbox while every file is checked: unchecks them all.
   ///
   /// In en, this message translates to:
-  /// **'Deselect all'**
+  /// **'Unpick all'**
   String get inspectorDeselectAll;
 
   /// Composer on the working copy: runs jj commit with the checked files — the button while everything (or nothing) is picked, else the row under its chevron.
@@ -1900,28 +1900,28 @@ abstract class AppLocalizations {
   /// **'{names} {count, plural, =1{moves} other{move}} to the new working copy'**
   String inspectorComposerBookmarksMove(String names, int count);
 
-  /// Composer split button's menu: the quiet line under the row whose verb leaves the change's bookmarks on the change, which keeps the selected part. names is one name, two joined by and, or a count of bookmarks.
+  /// Composer split button's menu: the quiet line under the row whose verb leaves the change's bookmarks on the change, which keeps the picked part. names is one name, two joined by and, or a count of bookmarks.
   ///
   /// In en, this message translates to:
-  /// **'{names} {count, plural, =1{stays} other{stay}} on this change, with the selected part'**
+  /// **'{names} {count, plural, =1{stays} other{stay}} on this change, with what you picked'**
   String inspectorComposerBookmarksStay(String names, int count);
 
   /// Composer on another change: the only text beside Cancel while every file is picked (no fields, no Split button).
   ///
   /// In en, this message translates to:
-  /// **'Every change is picked — Split needs something left behind. To describe this change, click its title.'**
+  /// **'Everything is picked — Split needs something left behind. To describe this change, click its description.'**
   String get inspectorSplitAllHint;
 
   /// Composer on the working copy: the placeholder of the new commit's first line.
   ///
   /// In en, this message translates to:
-  /// **'Summary of what you did'**
+  /// **'Subject: what you did'**
   String get inspectorComposerSummaryAt;
 
   /// Composer on another change: the placeholder of the selected part's first line.
   ///
   /// In en, this message translates to:
-  /// **'Summary of the selected changes'**
+  /// **'Subject: what the picked parts do'**
   String get inspectorComposerSummarySplit;
 
   /// Composer result preview on the working copy: the new @ that keeps the unchecked files.
@@ -1951,8 +1951,14 @@ abstract class AppLocalizations {
   /// Composer result preview: the part with the checked files.
   ///
   /// In en, this message translates to:
-  /// **'Selected'**
+  /// **'Picked'**
   String get inspectorComposerSelected;
+
+  /// inspectorComposerSelected on the working copy while nothing is picked: every file goes into the commit.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything'**
+  String get inspectorComposerEverything;
 
   /// Composer result preview: a part without files.
   ///
@@ -1966,7 +1972,7 @@ abstract class AppLocalizations {
   /// **'nothing yet'**
   String get inspectorComposerNothingYet;
 
-  /// Composer result preview: the summary field is empty.
+  /// Composer result preview: the subject field is empty.
   ///
   /// In en, this message translates to:
   /// **'no description yet'**
@@ -2047,16 +2053,16 @@ abstract class AppLocalizations {
   /// Heading of the inspector's file list.
   ///
   /// In en, this message translates to:
-  /// **'Changes'**
+  /// **'Files'**
   String get inspectorChanges;
 
   /// VoiceOver label of the inspector's file list and diff while the change's files load.
   ///
   /// In en, this message translates to:
-  /// **'Loading changes'**
+  /// **'Loading files'**
   String get inspectorLoadingChanges;
 
-  /// The number of changed files beside the Changes heading.
+  /// The number of files in a row of the composer. VoiceOver also reads it for the number beside the Files heading.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 file} other{{count} files}}'**
@@ -2083,13 +2089,13 @@ abstract class AppLocalizations {
   /// File list of an empty working copy.
   ///
   /// In en, this message translates to:
-  /// **'No changes yet — whatever you edit in your editor lands here.'**
+  /// **'No file changes yet — whatever you edit in your editor lands here.'**
   String get inspectorEmptyWorkingCopy;
 
   /// File list of a merge that changes nothing itself.
   ///
   /// In en, this message translates to:
-  /// **'A merge — no changes of its own.'**
+  /// **'A merge — no file changes of its own.'**
   String get inspectorEmptyMerge;
 
   /// File list of the root commit.
@@ -2128,31 +2134,31 @@ abstract class AppLocalizations {
   /// **'Revision `{id}` doesn\'t exist'**
   String toastRevisionNotFound(String id);
 
-  /// Changes header: how many of the listed files are marked Viewed.
+  /// Files header: how many of the listed files are marked Viewed.
   ///
   /// In en, this message translates to:
   /// **'{viewed}/{total} viewed'**
   String inspectorViewedCount(int viewed, int total);
 
-  /// Tooltip of the Changes header's viewed counter.
+  /// Tooltip of the Files header's viewed counter.
   ///
   /// In en, this message translates to:
   /// **'{viewed} of {total} files viewed'**
   String inspectorViewedCountTooltip(int viewed, int total);
 
-  /// Changes header when every listed file is marked Viewed (after a check mark).
+  /// Files header when every listed file is marked Viewed (after a check mark).
   ///
   /// In en, this message translates to:
   /// **'all viewed'**
   String get inspectorAllViewed;
 
-  /// Changes header button: mark every listed file Viewed.
+  /// Files header button: mark every listed file Viewed.
   ///
   /// In en, this message translates to:
   /// **'Mark all'**
   String get inspectorMarkAllViewed;
 
-  /// Changes header button: clear every listed file's Viewed mark.
+  /// Files header button: clear every listed file's Viewed mark.
   ///
   /// In en, this message translates to:
   /// **'Reset'**
@@ -2197,10 +2203,10 @@ abstract class AppLocalizations {
   /// The folded diff of a viewed file; a click unfolds it and clears Viewed.
   ///
   /// In en, this message translates to:
-  /// **'Viewed — diff folded away. Click to show it again.'**
+  /// **'Viewed — diff collapsed. Click to expand it.'**
   String get inspectorViewedFolded;
 
-  /// Story 10.39: accessible name of the Changes header's flat / tree switch.
+  /// Accessible name of the Files header's flat / tree switch.
   ///
   /// In en, this message translates to:
   /// **'File list'**
@@ -2503,7 +2509,7 @@ abstract class AppLocalizations {
   /// VoiceOver name and tooltip of the mode-change row's checkbox: whether Commit / Split takes the file's new executable bit.
   ///
   /// In en, this message translates to:
-  /// **'Select the executable bit change'**
+  /// **'Pick the executable bit'**
   String get inspectorModeCheck;
 
   /// The diff of a file with no hunks otherwise (a pure rename, an empty file).
@@ -2587,7 +2593,7 @@ abstract class AppLocalizations {
   /// The note at the end of the diff options menu.
   ///
   /// In en, this message translates to:
-  /// **'Every diff follows these. A Context lines pick writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see.'**
+  /// **'Every diff follows these. Choosing Context lines writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see.'**
   String get diffOptionsNote;
 
   /// Story 10.41: the row that stands for lines jj diff -w / -b skips because they changed only in whitespace, while they are hidden; its Show button reveals them below it.
@@ -2872,16 +2878,16 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 file} other{{count} files}}'**
   String dragDiffFiles(int count);
 
-  /// Label of dragged hunks of one file (Story 10.27); name is the file's name.
+  /// Label of dragged parts of one file; name is the file's name.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{a hunk of {name}} other{{count} hunks of {name}}}'**
+  /// **'{count, plural, =1{a part of {name}} other{{count} parts of {name}}}'**
   String dragDiffHunksOf(int count, String name);
 
-  /// Label of dragged hunks of several files (Story 10.27).
+  /// Label of dragged parts of several files.
   ///
   /// In en, this message translates to:
-  /// **'{count} hunks from {files} files'**
+  /// **'{count} parts from {files} files'**
   String dragDiffHunksFrom(int count, int files);
 
   /// Operation toast after dragged files or hunks ran jj squash --from … --into (Story 10.27); what is the drag's label, target a change id.
@@ -2911,7 +2917,7 @@ abstract class AppLocalizations {
   /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj moves it and warns).
   ///
   /// In en, this message translates to:
-  /// **'Moves the bookmark back. A push drops the later commits from the shared branch.'**
+  /// **'The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.'**
   String get dragBackwardsWarning;
 
   /// VoiceOver label of the drop menu that opens over a change while something is dragged onto it.
@@ -2956,11 +2962,17 @@ abstract class AppLocalizations {
   /// **'Forgot {name}'**
   String toastBookmarkForgot(String name);
 
-  /// Operation toast after jj tag set; names are tag names, target a change id.
+  /// Operation toast after jj tag set made a new tag; names are tag names, target a change id.
   ///
   /// In en, this message translates to:
-  /// **'Set tag {names} on {target}'**
+  /// **'Created tag {names} on {target}'**
   String toastTagSet(String names, String target);
+
+  /// Operation toast after jj tag set --allow-move; names are tag names, target a change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved tag {names} to {target}'**
+  String toastTagMoved(String names, String target);
 
   /// Operation toast after jj tag delete; names are tag names.
   ///
@@ -3049,7 +3061,7 @@ abstract class AppLocalizations {
   /// Warn toast instead of the ignore dialog: every .gitignore that could take the rule is a link, which jj does not read, and the project has no other ignore file.
   ///
   /// In en, this message translates to:
-  /// **'No ignore file can take the rule'**
+  /// **'Nothing ignored — every .gitignore here is a link, and jj skips those.'**
   String get toastNoIgnoreFile;
 
   /// Warn toast when a confirmed delete or rename could not run; reason says why (another action runs, or the working copy is stale).
@@ -3448,11 +3460,17 @@ abstract class AppLocalizations {
   /// **'Forget Bookmark {name}'**
   String menuBookmarkForget(String name);
 
-  /// Names jj tag set in Undo/Redo.
+  /// Names jj tag set of a new tag in Undo/Redo.
   ///
   /// In en, this message translates to:
-  /// **'Set Tag {names}'**
+  /// **'Create Tag {names}'**
   String menuTagSet(String names);
+
+  /// Names jj tag set --allow-move in Undo/Redo.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Tag {names}'**
+  String menuTagMove(String names);
 
   /// Names jj tag delete in Undo/Redo.
   ///
@@ -3592,10 +3610,10 @@ abstract class AppLocalizations {
   /// **'No file changes'**
   String get operationChangesNoFiles;
 
-  /// Why the Undo Timeline's actions are disabled: the project window shows no commit graph yet.
+  /// Why the Undo Timeline's actions are disabled: the project window shows no graph yet.
   ///
   /// In en, this message translates to:
-  /// **'Available once the commit graph is shown'**
+  /// **'Available once the graph is shown'**
   String get undoTimelineNoRunner;
 
   /// Why the Undo Timeline's actions are disabled while another jj action runs.
@@ -3901,7 +3919,7 @@ abstract class AppLocalizations {
   /// Note under the delete sheet's default choice.
   ///
   /// In en, this message translates to:
-  /// **'Undo works until you push. A plain push skips deletions; the Push sheet offers to push them.'**
+  /// **'Undo works until you push. A plain push skips deletions; the Push window offers to push them.'**
   String get refDeleteOnPushNote;
 
   /// Delete sheet choice: delete it and push the deletion at once.
@@ -4099,7 +4117,7 @@ abstract class AppLocalizations {
   /// Ignore dialog: note while a matched file is not checked.
   ///
   /// In en, this message translates to:
-  /// **'jj keeps tracking the files without a check, despite the rule.'**
+  /// **'jj keeps tracking the files you don’t pick, despite the rule.'**
   String get ignoreKept;
 
   /// Ignore dialog: shown instead of the list of matched files (@ is jj's symbol).
@@ -4213,7 +4231,7 @@ abstract class AppLocalizations {
   /// Card menu Copy submenu row: copies the full change id.
   ///
   /// In en, this message translates to:
-  /// **'Change id'**
+  /// **'Change ID'**
   String get cardMenuCopyChangeId;
 
   /// Card menu Copy submenu row: copies the full description.
@@ -4618,19 +4636,19 @@ abstract class AppLocalizations {
   /// **'Name'**
   String get revsetConfigsName;
 
-  /// The editor's Default search switch row.
+  /// The editor's Default configuration switch row.
   ///
   /// In en, this message translates to:
-  /// **'Default search'**
+  /// **'Default configuration'**
   String get revsetConfigsDefaultSearch;
 
-  /// The Default search row's hint.
+  /// The Default configuration row's hint.
   ///
   /// In en, this message translates to:
   /// **'Listed first in the search menu — ✕ in the search field returns to it'**
   String get revsetConfigsDefaultHint;
 
-  /// The Default search row's hint for jj log while it is the default (the switch is locked on).
+  /// The Default configuration row's hint for jj log while it is the default (the switch is locked on).
   ///
   /// In en, this message translates to:
   /// **'Used whenever no other configuration is the default'**
@@ -4729,7 +4747,7 @@ abstract class AppLocalizations {
   /// A configuration without rules; expression is all().
   ///
   /// In en, this message translates to:
-  /// **'No filters — shows every commit ({expression}).'**
+  /// **'No filters — shows every change ({expression}).'**
   String revsetConfigsNoFilters(String expression);
 
   /// A mine() rule, before the project's user.email (bold) and jj's key · user.email.
@@ -4789,19 +4807,19 @@ abstract class AppLocalizations {
   /// The sheet before unsaved configuration edits are dropped.
   ///
   /// In en, this message translates to:
-  /// **'Discard changes?'**
+  /// **'Discard your edits?'**
   String get revsetConfigsDiscardTitle;
 
-  /// The Discard changes? sheet's body.
+  /// The Discard your edits? sheet's body.
   ///
   /// In en, this message translates to:
   /// **'Your edits to the configurations haven’t been applied. Cancel keeps them here.'**
   String get revsetConfigsDiscardBody;
 
-  /// The Discard changes? sheet's destructive button.
+  /// The Discard your edits? sheet's destructive button.
   ///
   /// In en, this message translates to:
-  /// **'Discard changes'**
+  /// **'Discard edits'**
   String get revsetConfigsDiscard;
 
   /// The Settings window's title (Window menu, Mission Control) on the General tab and the user's config file page.
@@ -4870,10 +4888,10 @@ abstract class AppLocalizations {
   /// **'Back to {name}'**
   String settingsBackTo(String name);
 
-  /// A jj row's hint when its value comes from another config layer; scope is jj's layer name (user, repo, …).
+  /// A jj row's hint when its value comes from another config layer; scope is jj's layer name (user, repo, …), shown as it is but for repo.
   ///
   /// In en, this message translates to:
-  /// **'From {scope} config'**
+  /// **'From {scope, select, repo{repository} other{{scope}}} config'**
   String settingsFromScope(String scope);
 
   /// After an identity write: the working copy's author still differs; command is jj's command, verbatim.
@@ -5221,7 +5239,7 @@ abstract class AppLocalizations {
   /// The Context lines row's hint.
   ///
   /// In en, this message translates to:
-  /// **'Unchanged lines shown around each change.'**
+  /// **'Unchanged lines shown around each part.'**
   String get settingsDiffContextHint;
 
   /// Story 10.39: Settings › General › Diffs row: the inspector's file list.
@@ -5539,7 +5557,7 @@ abstract class AppLocalizations {
   /// Plain sentence after jj's refusal of the reserved remote name git.
   ///
   /// In en, this message translates to:
-  /// **'jj uses the name git for the repository on disk. Pick another name.'**
+  /// **'jj uses the name git for the repository on disk. Choose another name.'**
   String get settingsRemoteReservedHelp;
 
   /// Plain sentence after jj's 'nonstandard configuration' refusal; command is the git command that removes the remote.
@@ -5587,7 +5605,7 @@ abstract class AppLocalizations {
   /// The Config file page's sentence under its title in the Project tab (the repo config file); name is shown semibold.
   ///
   /// In en, this message translates to:
-  /// **'jj’s settings for {name} only. They win over your user file.'**
+  /// **'jj’s settings for {name} only. They win over your user config.'**
   String settingsConfigIntroProject(String name);
 
   /// The editor's bar while the text differs from the saved file.
@@ -5809,7 +5827,7 @@ abstract class AppLocalizations {
   /// The Immutable commits page's sentence under its title.
   ///
   /// In en, this message translates to:
-  /// **'jj won’t rewrite these changes or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they’re hatched.'**
+  /// **'jj won’t rewrite these commits or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they’re hatched.'**
   String get settingsImmutableIntro;
 
   /// Immutable commits group heading.
@@ -5962,10 +5980,10 @@ abstract class AppLocalizations {
   /// **'Result'**
   String get settingsImmutableResult;
 
-  /// After the bold count of immutable changes.
+  /// After the bold count of immutable commits.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{change is immutable} other{changes are immutable}}'**
+  /// **'{count, plural, =1{commit is immutable} other{commits are immutable}}'**
   String settingsImmutableCountSuffix(int count);
 
   /// The note under the result; root is jj's root() revset, flag jj's --ignore-immutable.
@@ -6277,7 +6295,7 @@ abstract class AppLocalizations {
   /// Tooltip of the Tracked choice (--tracked); kinds is 'tag' while the sheet lists tags.
   ///
   /// In en, this message translates to:
-  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send, except the ones you deleted here — on any branch, not only up to @.'**
+  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send, except the ones you deleted here — also those outside @’s history.'**
   String pushSheetTrackedTooltip(String kinds);
 
   /// Bulk choice: --all.
@@ -6307,13 +6325,13 @@ abstract class AppLocalizations {
   /// The Push sheet with nothing to send and no change row; kinds is 'tag' while the sheet lists tags.
   ///
   /// In en, this message translates to:
-  /// **'Nothing to push. Tick a {kinds, select, tag{bookmark or tag} other{bookmark}}.'**
+  /// **'Nothing to push. Pick a {kinds, select, tag{bookmark or tag} other{bookmark}}.'**
   String pushSheetNothingToPush(String kinds);
 
   /// The Push sheet with nothing to send and a change row; kinds is 'tag' while the sheet lists tags; rev is @ or a change id.
   ///
   /// In en, this message translates to:
-  /// **'Nothing to push. Tick a {kinds, select, tag{bookmark or tag} other{bookmark}}, or push {rev} as a new one.'**
+  /// **'Nothing to push. Pick a {kinds, select, tag{bookmark or tag} other{bookmark}}, or push {rev} as a new one.'**
   String pushSheetNothingToPushOrChange(String kinds, String rev);
 
   /// A remote's line for a ref whose untracked remote counterpart is ahead of it.
@@ -6481,13 +6499,13 @@ abstract class AppLocalizations {
   /// Note while revsets.git-sign-on-push is not none(), before the dry run tells what the push signs.
   ///
   /// In en, this message translates to:
-  /// **'revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.'**
+  /// **'revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed commit IDs can differ from this preview; immutable commits go out unsigned.'**
   String get pushSheetSigning;
 
   /// Story 11.30: note while revsets.git-sign-on-push is not none(), once the dry run tells how many commits the push signs.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{Signs nothing: revsets.git-sign-on-push names no mutable commit to push.} =1{Signs 1 commit: revsets.git-sign-on-push names it, so the push signs it and rebases its descendants, and the pushed ids can differ from this preview.} other{Signs {count} commits: revsets.git-sign-on-push names them, so the push signs them and rebases their descendants, and the pushed ids can differ from this preview.}}'**
+  /// **'{count, plural, =0{Signs nothing: revsets.git-sign-on-push names no mutable commit to push.} =1{Signs 1 commit: revsets.git-sign-on-push names it, so the push signs it and rebases its descendants, and the pushed commit IDs can differ from this preview.} other{Signs {count} commits: revsets.git-sign-on-push names them, so the push signs them and rebases their descendants, and the pushed commit IDs can differ from this preview.}}'**
   String pushSheetSigningPlan(int count);
 
   /// Story 11.30: warning above the list of commits revsets.git-sign-on-push names that the push skips because they are immutable.
@@ -6547,7 +6565,7 @@ abstract class AppLocalizations {
   /// The Push window's note and the toast after the user stopped a push that git had run for; remotes are the remotes it reached, joined as a list (a, b and c), and count is how many they are.
   ///
   /// In en, this message translates to:
-  /// **'Push stopped. {remotes} may already have taken some refs; jj recorded none of them. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.'**
+  /// **'Push stopped. {remotes} may already have taken some bookmarks or tags; jj recorded none of them. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.'**
   String pushStopped(String remotes, int count);
 
   /// The Push window's note and the toast after the user stopped a push before git ran for any remote.
@@ -6559,7 +6577,7 @@ abstract class AppLocalizations {
   /// pushStopped when the Push window runs several jj git push in a row and an earlier one went through before the stopped one.
   ///
   /// In en, this message translates to:
-  /// **'Push stopped. {remotes} may already have taken more refs; jj recorded none of those. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.'**
+  /// **'Push stopped. {remotes} may already have taken more bookmarks or tags; jj recorded none of those. A Fetch shows what {remotes} {count, plural, =1{has} other{have}}.'**
   String pushStoppedLater(String remotes, int count);
 
   /// pushStoppedNothing when an earlier jj git push of the same click went through.
@@ -6577,13 +6595,13 @@ abstract class AppLocalizations {
   /// Title of the sheet that asks, before the project window or the Projects window closes, the app switches to another project, the Projects window opens a project or the app quits, whether to wait for the running push, fetch, clone or creation or stop it. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many run.
   ///
   /// In en, this message translates to:
-  /// **'{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} operations run}}?'**
+  /// **'{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} actions run}}?'**
   String leaveTitle(String kind, String operation, int count);
 
   /// Title of the leave sheet once a push, fetch, clone or creation it waited for failed. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many failed.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{{operation, select, push{The push failed.} fetch{The fetch failed.} clone{The clone failed.} other{Creating the project failed.}}} other{{count} operations failed.}} {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} anyway?'**
+  /// **'{count, plural, =1{{operation, select, push{The push failed.} fetch{The fetch failed.} clone{The clone failed.} other{Creating the project failed.}}} other{{count} actions failed.}} {kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} anyway?'**
   String leaveFailedTitle(String kind, String operation, int count);
 
   /// The leave sheet's line for a running push; remotes are its remotes joined as a list (a, b and c), count is how many they are.
@@ -6601,7 +6619,7 @@ abstract class AppLocalizations {
   /// The leave sheet's line over its progress bar after Wait: operation is push or fetch and remotes its remotes joined as a list while count is 1; count is how many run.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{{operation, select, push{Waiting for the push to {remotes}…} other{Waiting for the fetch from {remotes}…}}} other{Waiting for {count} operations…}}'**
+  /// **'{count, plural, =1{{operation, select, push{Waiting for the push to {remotes}…} other{Waiting for the fetch from {remotes}…}}} other{Waiting for {count} actions…}}'**
   String leaveWaiting(String operation, String remotes, int count);
 
   /// The leave sheet's line over its progress bar after Wait, while it waits for one clone or creation: operation is clone or creation, folder the folder it clones or creates into.
@@ -6739,13 +6757,13 @@ abstract class AppLocalizations {
   /// A push error at one remote after earlier remotes were pushed; earlier are those remotes joined as a list (a, b and c), and count is how many they are.
   ///
   /// In en, this message translates to:
-  /// **'The push stopped at {remote}. {earlier} already got {count, plural, =1{its} other{their}} refs.'**
+  /// **'The push stopped at {remote}. The {count, plural, =1{push to {earlier} is} other{pushes to {earlier} are}} done.'**
   String pushSheetStoppedAt(String remote, String earlier, int count);
 
   /// A push error at the first remote.
   ///
   /// In en, this message translates to:
-  /// **'The push stopped at {remote}. No remote got its refs.'**
+  /// **'The push stopped at {remote}. Nothing was pushed.'**
   String pushSheetStoppedAtFirst(String remote);
 
   /// A ref's result: pushed.
@@ -6787,13 +6805,13 @@ abstract class AppLocalizations {
   /// Story 11.22: plain explanation under jj's 'has no description' commit check.
   ///
   /// In en, this message translates to:
-  /// **'jj won’t push a commit without a message. Describe it first, or allow it.'**
+  /// **'jj won’t push a commit without a description (Git: commit message). Describe it first, or allow it.'**
   String get pushHelpNoDescription;
 
   /// Story 11.22: plain explanation under jj's 'has no description' commit check when the commit is @.
   ///
   /// In en, this message translates to:
-  /// **'jj won’t push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.'**
+  /// **'jj won’t push a commit without a description (Git: commit message). @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.'**
   String get pushHelpNoDescriptionWorkingCopy;
 
   /// Story 11.22: plain explanation under jj's 'has no author and/or committer set' commit check.
@@ -6841,7 +6859,7 @@ abstract class AppLocalizations {
   /// Story 11.22: the explanation in the tooltip of the Opened toast with untracked remote bookmarks.
   ///
   /// In en, this message translates to:
-  /// **'In Git a branch follows its remote counterpart; jj links a local bookmark to its remote one only once you track it — then fetches and pushes keep them together.'**
+  /// **'In Git a branch follows its remote counterpart; in jj a local bookmark does so only once you track it — then fetches and pushes keep them together.'**
   String get toastUntrackedHelp;
 
   /// Story 11.22: Opened toast action tracking the one untracked remote bookmark.
@@ -6937,19 +6955,19 @@ abstract class AppLocalizations {
   /// Tooltip of the inspector Squash menu's Absorb into ancestors row (jj absorb).
   ///
   /// In en, this message translates to:
-  /// **'Moves each piece of this change’s work into the earlier change that last touched those lines.'**
+  /// **'Moves each part of this change into the earlier change that last touched those lines.'**
   String get tipAbsorb;
 
   /// Tooltip of the composer's Discard, above jj restore.
   ///
   /// In en, this message translates to:
-  /// **'Sets the picked work back to the parent’s content (Git: restore).'**
+  /// **'Sets the picked parts back to the parent’s content (Git: restore).'**
   String get tipDiscard;
 
   /// Tooltip of the composer's Commit, above jj commit; @ is the working copy.
   ///
   /// In en, this message translates to:
-  /// **'Puts the picked work into a change with this description; the rest stays in a new @ (Git: commit).'**
+  /// **'Puts the picked parts into a change with this description; the rest stays in a new @ (Git: commit).'**
   String get tipCommit;
 
   /// Tooltip of the composer's Commit all, above jj commit; @ is the working copy.
@@ -6961,7 +6979,7 @@ abstract class AppLocalizations {
   /// Tooltip of the composer's Split, above jj split.
   ///
   /// In en, this message translates to:
-  /// **'Splits the picked work off into a change of its own, with this description.'**
+  /// **'Splits the picked parts off into a change of their own, with this description.'**
   String get tipSplit;
 
   /// Tooltip of an Undo timeline row's Restore to here, above jj op restore.
@@ -7021,7 +7039,7 @@ abstract class AppLocalizations {
   /// Tooltip of the small checkbox of a Push row's line, and of its text, while it is off.
   ///
   /// In en, this message translates to:
-  /// **'{name} isn’t on {remote} yet, and jj doesn’t create it there by itself. Tick the box to create it.'**
+  /// **'{name} isn’t on {remote} yet, and jj doesn’t create it there by itself. Pick this line to create it there.'**
   String tipPushNotCreated(String name, String remote);
 
   /// Tooltip of the small checkbox of a Push row's line, and of its text, while it is on; above jj bookmark track while the push runs that first.
@@ -7075,13 +7093,13 @@ abstract class AppLocalizations {
   /// Tooltip of a graph search menu's view row, above the jj log command it shows.
   ///
   /// In en, this message translates to:
-  /// **'Shows these commits in the graph.'**
+  /// **'Shows these changes in the graph.'**
   String get tipLogVariant;
 
   /// Tooltip of the graph search's filter footer, above the jj log command of the filter.
   ///
   /// In en, this message translates to:
-  /// **'Shows only the commits this filter matches.'**
+  /// **'Shows only the changes this filter matches.'**
   String get tipFilter;
 }
 

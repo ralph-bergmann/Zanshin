@@ -2,7 +2,7 @@ import React from "react";
 import { Icon } from "../brand/Icon.jsx";
 import { Checkbox } from "../forms/Checkbox.jsx";
 
-// FileRow — one changed file in the inspector's Changes list (Story 10.39, calmed in Story 10.42): the name first, then its quiet word —
+// FileRow — one changed file in the inspector's Files list (Story 10.39, calmed in Story 10.42): the name first, then its quiet word —
 // "new" (A), "deleted" (D), "from <old>" (R / C with from: the old name, the old path when the folder changed), nothing for a
 // modification — then (flat) its folder dimmed and cut in its middle: the head gives way first, then the last folder, then the name
 // with its word. No status letter, no +/− counts. selectable reserves a 22 px check column at the row's left edge; inside a pane with
@@ -29,7 +29,7 @@ export function FileRow({ status = "M", path = "", from, name, folder, tree = fa
     <div role={tree || isDir ? "treeitem" : "listitem"} aria-expanded={isDir ? open : undefined} tabIndex={0}
       className={["zs-file", isDir && "is-dir", selectable && "has-gut", selected && "is-sel", viewed && "is-viewed", masked && "is-masked", lifted && "is-lifted", className].filter(Boolean).join(" ")}
       onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(e); } }} title={(masked ? (path || file) + " · hidden by a file mask" : from ? from + " → " + path : path || file) + (conflict ? " · conflict" : "")} {...rest}>
-      {selectable && <span className="zs-file-gut"><Checkbox size="sm" checked={checked} mixed={mixed} onChange={onCheck} label={"Select " + file} /></span>}
+      {selectable && <span className="zs-file-gut"><Checkbox size="sm" checked={checked} mixed={mixed} onChange={onCheck} label={path || file} /></span>}
       <span className="zs-file-ind" style={indent ? { paddingLeft: indent } : undefined}>
         {isDir && <span className="zs-file-fold"><Icon name={open ? "folder-open" : "folder"} size="md" /></span>}
         <span className="zs-file-name">{file}{note}{masked && !isDir && <span className="zs-file-mask" aria-label="hidden by a file mask"><Icon name="eye-off" size="sm" /></span>}</span>

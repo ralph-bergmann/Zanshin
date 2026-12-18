@@ -719,7 +719,7 @@ void main() {
       ];
       await show(tester);
       const all = 'Stop tracking all: Committed';
-      expect(find.text('jj keeps tracking the files without a check, despite the rule.'), findsOneWidget);
+      expect(find.text('jj keeps tracking the files you don’t pick, despite the rule.'), findsOneWidget);
       expect(_id('ignore-warning'), findsNothing);
       expect(find.textContaining('0 of 2', findRichText: true), findsOneWidget);
 
@@ -733,7 +733,7 @@ void main() {
       await _tap(tester, _box(all));
       expect(_checks(tester).values, everyElement(isTrue));
       expect(_boxText(tester, 'ignore-warning'), startsWith('2 files are already committed.'));
-      expect(find.text('jj keeps tracking the files without a check, despite the rule.'), findsNothing);
+      expect(find.text('jj keeps tracking the files you don’t pick, despite the rule.'), findsNothing);
       expect(find.text('Ignore and stop tracking'), findsOneWidget);
 
       await _tap(tester, _id('ignore-what-extension'));
@@ -833,7 +833,7 @@ void main() {
     });
 
     testWidgets('the warning, its tone, the count and the note show while the groups are folded', (tester) async {
-      const note = 'jj keeps tracking the files without a check, despite the rule.';
+      const note = 'jj keeps tracking the files you don’t pick, despite the rule.';
       reads.files = _many(312, 40);
       await show(tester);
       expect(find.text(note), findsOneWidget, reason: 'the committed files have no check');
@@ -1128,7 +1128,7 @@ void main() {
     await flow.open('a', folder: false);
     await tester.pump();
     expect(find.byType(ZsConfirmDialog), findsNothing);
-    expect(_toastText(tester, toasts), 'No ignore file can take the rule');
+    expect(_toastText(tester, toasts), 'Nothing ignored — every .gitignore here is a link, and jj skips those.');
     expect(toasts.current!.tone, ZsToastTone.warn);
     expect(reads.asked, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -136,9 +136,9 @@ families = {k: v.strip() for k, v in re.findall(r'--font-(sans|mono|kanji):([^;]
 tracking = {'inspector-title': '-0.012em', 'dialog-title': '-0.01em', 'caps': '0.1em'}
 samples = {
     'inspector-title': 'feat(onboarding): swipe gestures', 'dialog-title': 'jj log Configurations',
-    'panel-title': 'Changes', 'card-subject': 'exp: drop legacy ChangeNotifier wrappers',
-    'body': 'No changes yet — whatever you edit in your editor lands here.', 'control': 'Squash into parent',
-    'secondary': '4 files · +149 −140', 'meta': 'Ralph Stein · 3h', 'caps': 'GRAPH VIEW', 'id': 'ovknlmro',
+    'panel-title': 'Files', 'card-subject': 'exp: drop legacy ChangeNotifier wrappers',
+    'body': 'No file changes yet — whatever you edit in your editor lands here.', 'control': 'Squash into parent',
+    'secondary': '4 files · +149 −140', 'meta': 'Ralph Stein · 3h', 'caps': 'VIEW OPTIONS', 'id': 'ovknlmro',
     'command': 'jj rebase -s ovknlmro -o vruxwmqv', 'code': '+  void onEnd(DragEndDetails d) {',
 }
 groups = {'sans': [], 'mono': []}

@@ -231,7 +231,7 @@ void main() {
     }
   });
 
-  test('Copy › Change id puts the whole id with /n on the clipboard', () async {
+  test('Copy › Change ID puts the whole id with /n on the clipboard', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final copied = <Object?>[];
     final TestDefaultBinaryMessenger messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

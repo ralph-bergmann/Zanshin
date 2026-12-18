@@ -517,7 +517,7 @@ void main() {
 
     expect(find.text("Git remote named 'git' is reserved for local Git repository"), findsOneWidget);
     expect(
-      find.text('jj uses the name git for the repository on disk. Pick another name.', findRichText: true),
+      find.text('jj uses the name git for the repository on disk. Choose another name.', findRichText: true),
       findsOneWidget,
     );
   });

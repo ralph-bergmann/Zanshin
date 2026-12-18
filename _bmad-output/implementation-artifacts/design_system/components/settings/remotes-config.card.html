@@ -35,7 +35,7 @@
     const run = (op) => {
       const has = (n) => list.some((r) => r.name === n);
       if ((op.verb === "add" && op.name === "git") || (op.verb === "rename" && op.newName === "git"))
-        return { refusal: { message: "Git remote named 'git' is reserved for local Git repository", help: "jj uses the name git for the repository on disk. Pick another name." } };
+        return { refusal: { message: "Git remote named 'git' is reserved for local Git repository", help: "jj uses the name git for the repository on disk. Choose another name." } };
       if ((op.verb === "add" && has(op.name)) || (op.verb === "rename" && has(op.newName)))
         return { refusal: { message: "Git remote named '" + (op.newName || op.name) + "' already exists" } };
       if (op.verb === "remove" && (list.find((r) => r.name === op.name) || {}).pushUrl) return { refusal: NONSTD(op.name) };

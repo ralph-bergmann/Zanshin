@@ -367,8 +367,8 @@ void main() {
     });
 
     for (final (String gone, String others) in <(String, String)>[
-      ('origin', 'No remote got its refs.'),
-      ('upstream', 'origin already got its refs.'),
+      ('origin', 'Nothing was pushed.'),
+      ('upstream', 'The push to origin is done.'),
     ]) {
       testWidgets('git fails at $gone: the note has the error text once, then where the push stopped', (tester) async {
         final rig = _Rig(tester);
@@ -409,7 +409,7 @@ void main() {
               find.descendant(of: find.bySemanticsIdentifier('push-done-note'), matching: find.byType(Text)),
             )
             .data,
-        '${failure.trimRight()}\nThe push stopped at origin. No remote got its refs.\nNothing was recorded.',
+        '${failure.trimRight()}\nThe push stopped at origin. Nothing was pushed.\nNothing was recorded.',
       );
       await rig.close();
     });

@@ -4,7 +4,7 @@ Command menu: right-click / ••• on a change, the text context menu, pull-d
 <Menu id="kmnvxoqp" subject="feat(onboarding): swipe gestures" autoFocus onSelect={run} onClose={close} items={[
   { id: "new", label: "New change on top", icon: "plus", cmd: "jj new" },
   { id: "edit", label: "Edit", icon: "working-copy-at", cmd: "jj edit" },
-  { id: "copy", label: "Copy", icon: "copy", submenu: [{ id: "cid", label: "Change id" }, { id: "msg", label: "Description" }] },
+  { id: "copy", label: "Copy", icon: "copy", submenu: [{ id: "cid", label: "Change ID" }, { id: "msg", label: "Description" }] },
   "sep",
   { header: "Show" },
   { id: "diff", label: "Diff stats", checked: true },

@@ -9,7 +9,7 @@ import { BookmarkChip } from "./BookmarkChip.jsx";
 // · dim · drop (rebase target) · dragging "src" | "from" · flash (just changed) · menuOpen (its card menu is showing — right-click, the
 // context-menu key, ⇧F10 or VoiceOver's "Show menu"; there is no ••• button)
 // Hover affordance: without bookmarks, a round bookmark button (onBookmark) on the top edge; without tags, a round tag button
-// (onTag, "Add a tag") on the bottom edge, where the tag legend sits once there is a tag.
+// (onTag, "Create or move a tag here") on the bottom edge, where the tag legend sits once there is a tag.
 // tags: the tag legend on the bottom edge, right — the bookmark pill's shape, calmer (tag glyph, dim regular text, a plain border),
 // at most half the card less 34px so the line to the parent stays free; with onTags a click opens the tag popover.
 // workspaces: the workspaces whose working copy is this commit — pass them only when the repo has two or more (jj prints no marker
@@ -72,7 +72,7 @@ export function ChangeCard({
       )}
       {bookmarks.length > 0 && !root && <BookmarkChip name={bookmarks[0]} more={bookmarks.length - 1} />}
       {!bookmarks.length && !root && onBookmark && (
-        <button type="button" className="zs-card-bmadd" aria-label="Bookmarks" title="Bookmarks" onClick={(e) => { stop(e); onBookmark(e); }} onPointerDown={stop}>
+        <button type="button" className="zs-card-bmadd" aria-label="Create or move a bookmark here" title="Create or move a bookmark here" onClick={(e) => { stop(e); onBookmark(e); }} onPointerDown={stop}>
           <Icon name="bookmark" size="sm" />
         </button>
       )}
@@ -87,7 +87,7 @@ export function ChangeCard({
         </span>
       )}
       {!tags.length && !root && onTag && (
-        <button type="button" className="zs-card-bmadd zs-card-tagadd" aria-label="Add a tag" title="Add a tag" onClick={(e) => { stop(e); onTag(e); }} onPointerDown={stop}>
+        <button type="button" className="zs-card-bmadd zs-card-tagadd" aria-label="Create or move a tag here" title="Create or move a tag here" onClick={(e) => { stop(e); onTag(e); }} onPointerDown={stop}>
           <Icon name="tag" size="sm" />
         </button>
       )}

@@ -1701,7 +1701,8 @@ class _SuggestionContent extends StatelessWidget {
   );
 }
 
-/// A change row's content: @, the change id, the hash on a hash match and the subject; "not in view" and the byline.
+/// A change row's content: @, the change id, the hash on a hash match and the subject; "not in the graph" and the
+/// byline.
 class _ChangeRowContent extends StatelessWidget {
   const _ChangeRowContent({required this.field, required this.row, required this.base, required this.meta});
 
@@ -1790,8 +1791,8 @@ class _ChangeRowMain extends StatelessWidget {
   }
 }
 
-/// A bookmark or tag row's content: its name ("untracked" on an untracked remote ref); "not in view", its buttons
-/// on the button row, the warn tag glyph when a tag shares a bookmark's name, and its target's change id.
+/// A bookmark or tag row's content: its name ("untracked" on an untracked remote ref); "not in the graph", its
+/// buttons on the button row, the warn tag glyph when a tag shares a bookmark's name, and its target's change id.
 class _BookmarkRowContent extends StatelessWidget {
   const _BookmarkRowContent({required this.field, required this.row, required this.index, required this.base});
 

@@ -45,9 +45,9 @@ function ZKGaps({ n, onShowAll }) {
       </button>
       <div className="zk-gaps-pop">
         <div className="zk-gaps-inner">
-          <div className="zk-gaps-title">This revset hides part of the history</div>
+          <div className="zk-gaps-title">This revset leaves out part of the history</div>
           <div className="zk-gaps-row">{glyph(false)}<span><b>Solid</b> — direct parent</span></div>
-          <div className="zk-gaps-row">{glyph(true)}<span><b>Dashed</b> — commits in between are hidden</span></div>
+          <div className="zk-gaps-row">{glyph(true)}<span><b>Dashed</b> — commits in between are elided</span></div>
           <div className="zk-gaps-row">{glyph("end")}<span><b>End</b> — older history isn’t in the revset</span></div>
           <div className="zk-gaps-desc">Stacks never span a gap. Hover a marker for details.</div>
           <div><button type="button" className="zk-gaps-all" onClick={onShowAll}>Show <code>all()</code></button></div>
@@ -89,7 +89,7 @@ function ZKTopBar({ D, project, recent, activeId, onPickProject, onAllProjects, 
           <IconButton icon="view-options" label="View options" active={vw} onClick={() => setVw(!vw)} aria-expanded={vw}/>
           {vw && (
             <Popover className="zk-pop-r" aria-label="View options">
-              <PopoverHeader>Graph view</PopoverHeader>
+              <PopoverHeader>View options</PopoverHeader>
               <OptionRow label="Layout"><Segmented label="Layout" value={opts.layout} onChange={(v) => setOpt("layout", v)} options={[{ value: "free", label: "Free", title: "Rows follow commit time" }, { value: "compact", label: "Compact", title: "Rows = dependency depth" }]}/></OptionRow>
               <OptionRow label="Detailed cards"><Switch label="Detailed cards" checked={opts.detailed} onChange={(v) => setOpt("detailed", v)}/></OptionRow>
               <OptionRow label="Group stacks" title="Collapse linear runs of changes into one stack card"><Switch label="Group stacks" checked={opts.stacks} onChange={(v) => setOpt("stacks", v)}/></OptionRow>

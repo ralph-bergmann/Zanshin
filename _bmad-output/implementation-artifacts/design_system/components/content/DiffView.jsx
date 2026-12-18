@@ -70,7 +70,7 @@ export function zsDiffOptionItems({ whitespace = "show", context = 3 }) {
     ...ZS_WS.map(([id, label, cmd]) => ({ id: "ws:" + id, label, cmd, checked: whitespace === id, radio: true })),
     "sep", { header: "Context lines" },
     ...ns.map((n) => ({ id: "ctx:" + n, label: String(n), shortcut: n === 3 ? "jj’s default" : undefined, checked: context === n, radio: true })),
-    "sep", { note: "Every diff follows these. Context lines is jj’s diff.color-words.context in your user config, as in Settings › General › Diffs. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see." },
+    "sep", { note: "Every diff follows these. Choosing Context lines writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see." },
   ];
 }
 
@@ -116,7 +116,7 @@ export function DiffView({ file, copyPath, tools, lines = [], wordMarks = true, 
         </div>
       )}
       {viewed && onViewedChange ? (
-        <button type="button" className="zs-diff-collapsed" onClick={() => onViewedChange(false)}><Icon name="check" size="sm" /><span>Viewed — diff folded away. Click to show it again.</span></button>
+        <button type="button" className="zs-diff-collapsed" onClick={() => onViewedChange(false)}><Icon name="check" size="sm" /><span>Viewed — diff collapsed. Click to expand it.</span></button>
       ) : onlyWhitespace ? (
         <div className="zs-diff-note">Only whitespace changed in this file.</div>
       ) : children ? (

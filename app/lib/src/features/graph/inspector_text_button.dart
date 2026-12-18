@@ -5,7 +5,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import 'inspector_flat_button.dart';
 
-/// A small text button in the Changes header, "Mark all" / "Reset" (DS kit.css:121-122): padding 2 7, radius 6,
+/// A small text button in the Files header, "Mark all" / "Reset" (DS kit.css:121-122): padding 2 7, radius 6,
 /// `--text-muted`, hover `--fl-hover` and `--text`.
 class InspectorTextButton extends StatelessWidget {
   /// A button reading [label].

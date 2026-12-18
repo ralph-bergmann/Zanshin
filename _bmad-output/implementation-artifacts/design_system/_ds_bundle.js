@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"875dbbed880a","components/content/FileRow.jsx":"4cdd6e9d61a8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"bb068d275c9d","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"3a1e22c1a7d2","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"f72f2f4c6b70","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"a11ae6c0727a","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"84bad35a873d","components/search/GraphSearch.jsx":"5c91cd2b202c","components/search/RevsetDialog.jsx":"5bdcbf8e40d7","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"55ca603970b0","components/settings/ConfigFilePage.jsx":"d91c5ab5155f","components/settings/ImmutablePage.jsx":"806f9f049985","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"a0a5a67a63d3","ui_kits/desktop/chrome.jsx":"7803bef03347","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"927fde5ac685","ui_kits/desktop/graph.jsx":"94bc8cacee45","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"32a635f0d967","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"0e2c133ccd30"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"bea92bc11872","components/content/FileRow.jsx":"47b60f83af8f","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"7d4249e48226","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"0d6f0e407b85","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"3a1e22c1a7d2","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"7c9cf204504c","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"a11ae6c0727a","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"f8fe9909e4dd","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"042f99b9d53f","components/search/GraphSearch.jsx":"a6043fe3019d","components/search/RevsetDialog.jsx":"1d5c9e405ab8","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"0e53b95bc0d8","components/settings/ConfigFilePage.jsx":"d581b8140e41","components/settings/ImmutablePage.jsx":"a593405f323d","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"a0a5a67a63d3","ui_kits/desktop/chrome.jsx":"3d27034d8e4b","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"f3479fba3af6","ui_kits/desktop/graph.jsx":"05a4cb26e52d","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"0758f70dd543","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"597f7ed15885"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -313,7 +313,7 @@ const zsProjectStatus = {
   },
   syncing: {
     color: "var(--proj-syncing)",
-    label: "syncing"
+    label: "fetching or pushing"
   },
   stale: {
     color: "var(--proj-stale)",
@@ -1449,7 +1449,7 @@ function zsDiffOptionItems({
     checked: context === n,
     radio: true
   })), "sep", {
-    note: "Every diff follows these. Context lines is jj’s diff.color-words.context in your user config, as in Settings › General › Diffs. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see."
+    note: "Every diff follows these. Choosing Context lines writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see."
   }];
 }
 
@@ -1550,7 +1550,7 @@ function DiffView({
   }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
     name: "check",
     size: "sm"
-  }), /*#__PURE__*/React.createElement("span", null, "Viewed \u2014 diff folded away. Click to show it again.")) : onlyWhitespace ? /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, "Viewed \u2014 diff collapsed. Click to expand it.")) : onlyWhitespace ? /*#__PURE__*/React.createElement("div", {
     className: "zs-diff-note"
   }, "Only whitespace changed in this file.") : children ?
   /*#__PURE__*/
@@ -1844,7 +1844,7 @@ Object.assign(__ds_scope, { zsDiffSides, DiffHunk });
 // components/content/FileRow.jsx
 try { (() => {
 function _extends() { return _extends = Object.assign ? Object.assign.bind() : function (n) { for (var e = 1; e < arguments.length; e++) { var t = arguments[e]; for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]); } return n; }, _extends.apply(null, arguments); }
-// FileRow — one changed file in the inspector's Changes list (Story 10.39, calmed in Story 10.42): the name first, then its quiet word —
+// FileRow — one changed file in the inspector's Files list (Story 10.39, calmed in Story 10.42): the name first, then its quiet word —
 // "new" (A), "deleted" (D), "from <old>" (R / C with from: the old name, the old path when the folder changed), nothing for a
 // modification — then (flat) its folder dimmed and cut in its middle: the head gives way first, then the last folder, then the name
 // with its word. No status letter, no +/− counts. selectable reserves a 22 px check column at the row's left edge; inside a pane with
@@ -1902,7 +1902,7 @@ function FileRow({
         onClick(e);
       }
     },
-    title: (masked ? (path || file) + " \xB7 hidden by a file mask" : from ? from + " \u2192 " + path : path || file) + (conflict ? " \xB7 conflict" : "")
+    title: (masked ? (path || file) + " · hidden by a file mask" : from ? from + " → " + path : path || file) + (conflict ? " · conflict" : "")
   }, rest), selectable && /*#__PURE__*/React.createElement("span", {
     className: "zs-file-gut"
   }, /*#__PURE__*/React.createElement(__ds_scope.Checkbox, {
@@ -1910,7 +1910,7 @@ function FileRow({
     checked: checked,
     mixed: mixed,
     onChange: onCheck,
-    label: "Select " + file
+    label: path || file
   })), /*#__PURE__*/React.createElement("span", {
     className: "zs-file-ind",
     style: indent ? {
@@ -2523,7 +2523,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // · dim · drop (rebase target) · dragging "src" | "from" · flash (just changed) · menuOpen (its card menu is showing — right-click, the
 // context-menu key, ⇧F10 or VoiceOver's "Show menu"; there is no ••• button)
 // Hover affordance: without bookmarks, a round bookmark button (onBookmark) on the top edge; without tags, a round tag button
-// (onTag, "Add a tag") on the bottom edge, where the tag legend sits once there is a tag.
+// (onTag, "Create or move a tag here") on the bottom edge, where the tag legend sits once there is a tag.
 // tags: the tag legend on the bottom edge, right — the bookmark pill's shape, calmer (tag glyph, dim regular text, a plain border),
 // at most half the card less 34px so the line to the parent stays free; with onTags a click opens the tag popover.
 // workspaces: the workspaces whose working copy is this commit — pass them only when the repo has two or more (jj prints no marker
@@ -2636,8 +2636,8 @@ function ChangeCard({
   }), !bookmarks.length && !root && onBookmark && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "zs-card-bmadd",
-    "aria-label": "Bookmarks",
-    title: "Bookmarks",
+    "aria-label": "Create or move a bookmark here",
+    title: "Create or move a bookmark here",
     onClick: e => {
       stop(e);
       onBookmark(e);
@@ -2670,8 +2670,8 @@ function ChangeCard({
   }, "+", tags.length - 1)), !tags.length && !root && onTag && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "zs-card-bmadd zs-card-tagadd",
-    "aria-label": "Add a tag",
-    title: "Add a tag",
+    "aria-label": "Create or move a tag here",
+    title: "Create or move a tag here",
     onClick: e => {
       stop(e);
       onTag(e);
@@ -4632,7 +4632,7 @@ const SearchScopes = {
     prefix: "c:",
     desc: "change ID · commit ID · description",
     placeholder: "Change ID, commit ID or description",
-    short: "Change ID or hash",
+    short: "Change or commit ID",
     mono: true
   },
   bookmark: {
@@ -4770,7 +4770,7 @@ function GraphSearch({
     }
     if (onKeyDown) onKeyDown(e);
   };
-  const title = focus || view === "search" ? "Search in: " + sc.label + (sc.go ? " — selects a change" : scope === "any" ? "" : " — filters the graph") : atDefault ? "Default search: " + defaultName : "Showing " + variantName;
+  const title = focus || view === "search" ? "Search in: " + sc.label + (sc.go ? " — selects a change" : scope === "any" ? "" : " — filters the graph") : atDefault ? "Default configuration: " + defaultName : "Showing " + variantName;
   const inCls = "zs-gs-in" + (showVariant ? " is-val" + (variantMono ? " is-mono" : "") : sc.mono ? " is-mono" : "");
   const ph = placeholder || (showVariant ? variantName : size === "narrow" ? sc.short || sc.placeholder : sc.placeholder);
   return /*#__PURE__*/React.createElement("div", {
@@ -4827,8 +4827,8 @@ function GraphSearch({
       if (focus) e.preventDefault();
     },
     onClick: onClear,
-    "aria-label": atDefault ? "Clear" : "Back to the default search",
-    title: atDefault ? "Clear" : "Back to the default search — " + defaultName
+    "aria-label": atDefault ? "Clear" : "Back to the default configuration",
+    title: atDefault ? "Clear" : "Back to the default configuration — " + defaultName
   }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
     name: "close",
     size: "xs"
@@ -5121,7 +5121,7 @@ function SearchMatch({
   return /*#__PURE__*/React.createElement(React.Fragment, null, out);
 }
 
-// SearchTag — "not in view", "glob", "you · mine()", "Default"
+// SearchTag — "not in the graph", "glob", "you · mine()", "Default"
 function SearchTag({
   children
 }) {
@@ -5365,7 +5365,7 @@ function ImmutablePage({
     back: project,
     onBack: onBack,
     title: "Immutable commits",
-    intro: "jj won\u2019t rewrite these changes or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they\u2019re hatched."
+    intro: "jj won\u2019t rewrite these commits or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they\u2019re hatched."
   }, /*#__PURE__*/React.createElement(__ds_scope.SettingsGroup, {
     title: "Built in",
     meta: "builtin_immutable_heads()"
@@ -5459,7 +5459,7 @@ function ImmutablePage({
     className: "zs-imm-sum"
   }, /*#__PURE__*/React.createElement("span", {
     className: "zs-imm-n"
-  }, /*#__PURE__*/React.createElement(__ds_scope.HatchSwatch, null), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, count), " ", count === 1 ? "change is" : "changes are", " immutable")), heads.length > 0 && /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement(__ds_scope.HatchSwatch, null), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, count), " ", count === 1 ? "commit is" : "commits are", " immutable")), heads.length > 0 && /*#__PURE__*/React.createElement("span", {
     className: "zs-imm-heads"
   }, heads.join(" · ")))), /*#__PURE__*/React.createElement("div", {
     className: "zs-imm-note"
@@ -5483,7 +5483,7 @@ ImmutablePage.summary = config => zsImmSummary({
   ...ZS_IMM_DEFAULTS,
   ...(config || {})
 });
-ImmutablePage.toml = (config) => "[revset-aliases]\n" + '"immutable_heads()" = ' + zsTomlStr(ImmutablePage.expr(config));
+ImmutablePage.toml = config => "[revset-aliases]\n" + '"immutable_heads()" = ' + zsTomlStr(ImmutablePage.expr(config));
 Object.assign(__ds_scope, { ImmutablePage });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/settings/ImmutablePage.jsx", error: String((e && e.message) || e) }); }
 
@@ -5610,17 +5610,17 @@ function ConfigFilePage({
   return /*#__PURE__*/React.createElement("div", {
     className: ("zs-cfg-page " + className).trim(),
     onKeyDown: onKey
-  },/*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", {
     className: "zs-cfg-scroll",
     ref: scr
   }, /*#__PURE__*/React.createElement(__ds_scope.SettingsPage, {
     back: back,
     onBack: onBack,
     title: "Config file",
-    intro: scope === "user" ? "jj’s settings for every repository on this Mac, as TOML. The rows in General write here too." : /*#__PURE__*/React.createElement(React.Fragment, null, "jj’s settings for ", /*#__PURE__*/React.createElement("b", null, project || "this project"), " only. They win over your user file.")
+    intro: scope === "user" ? "jj’s settings for every repository on this Mac, as TOML. The rows in General write here too." : /*#__PURE__*/React.createElement(React.Fragment, null, "jj\u2019s settings for ", /*#__PURE__*/React.createElement("b", null, project || "this project"), " only. They win over your user config.")
   }, /*#__PURE__*/React.createElement("div", {
     className: "zs-cfg" + (error ? " has-error" : "")
-  },/*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", {
     className: "zs-cfg-bar"
   }, /*#__PURE__*/React.createElement("code", {
     className: "zs-cfg-path",
@@ -5658,7 +5658,7 @@ function ConfigFilePage({
     className: "zs-cfg-mirror",
     "aria-hidden": "true",
     ref: mir
-  }, marked ?/*#__PURE__*/React.createElement(React.Fragment, null, draft.slice(0, error.start), /*#__PURE__*/React.createElement("mark", null, draft.slice(error.start, error.end) || " "), draft.slice(error.end)) : draft, "\n"), /*#__PURE__*/React.createElement("textarea", {
+  }, marked ? /*#__PURE__*/React.createElement(React.Fragment, null, draft.slice(0, error.start), /*#__PURE__*/React.createElement("mark", null, draft.slice(error.start, error.end) || " "), draft.slice(error.end)) : draft, "\n"), /*#__PURE__*/React.createElement("textarea", {
     ref: ta,
     value: draft,
     onChange: e => setDraft(e.target.value),
@@ -5684,9 +5684,9 @@ function ConfigFilePage({
     onClick: show
   }, "Show")))), /*#__PURE__*/React.createElement("div", {
     className: "zs-cfg-ft"
-  },/*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", {
     className: "zs-cfg-key"
-  }, "⌘S saves"), /*#__PURE__*/React.createElement(__ds_scope.Button, {
+  }, "\u2318S saves"), /*#__PURE__*/React.createElement(__ds_scope.Button, {
     size: "md",
     disabled: !dirty,
     onClick: () => {
@@ -5699,7 +5699,7 @@ function ConfigFilePage({
     variant: "primary",
     disabled: !dirty,
     onClick: save,
-    title: "⌘S"
+    title: "\u2318S"
   }, "Save")));
 }
 ConfigFilePage.position = zsCfgPos;
@@ -6831,7 +6831,7 @@ function PushDialog({
     const tip = (x, at) => blocked ? x : /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
       className: at,
       cmd: on && tracking.includes(zsTrack(b, r)) ? zsTrack(b, r) : undefined,
-      label: on ? "Push creates " + n + " on " + r + ". From then on jj git push keeps it up to date there too." : n + " isn’t on " + r + " yet, and jj doesn’t create it there by itself. Tick the box to create it."
+      label: on ? "Push creates " + n + " on " + r + ". From then on jj git push keeps it up to date there too." : n + " isn’t on " + r + " yet, and jj doesn’t create it there by itself. Pick this line to create it there."
     }, x);
     return {
       on,
@@ -6918,7 +6918,7 @@ function PushDialog({
   // sync #35: each bulk chip's tooltip says what it picks, then the command (Story 11.35's rule)
   const refWord = hasTags ? "bookmark or tag" : "bookmark",
     refsWord = hasTags ? "bookmarks and tags" : "bookmarks";
-  const bulks = [["default", "As jj git push", "What jj git push sends without options: the " + refsWord + " you track, on the commits between " + to.join(" / ") + " and @.", "jj git push"], ["tracked", "Tracked", "Every " + refWord + " you track that has something to send, except the ones you deleted here — on any branch, not only up to @.", "jj git push --tracked"], ["all", "All", "Every " + refWord + " that has something to send, except the ones you deleted here — new ones too, jj tracks them.", "jj git push --all"], ["deleted", "Deleted", "Deletes on " + to.join(" / ") + " the " + refsWord + " you deleted here (only the ones you track).", "jj git push --deleted"]];
+  const bulks = [["default", "As jj git push", "What jj git push sends without options: the " + refsWord + " you track, on the commits between " + to.join(" / ") + " and @.", "jj git push"], ["tracked", "Tracked", "Every " + refWord + " you track that has something to send, except the ones you deleted here — also those outside @’s history.", "jj git push --tracked"], ["all", "All", "Every " + refWord + " that has something to send, except the ones you deleted here — new ones too, jj tracks them.", "jj git push --all"], ["deleted", "Deleted", "Deletes on " + to.join(" / ") + " the " + refsWord + " you deleted here (only the ones you track).", "jj git push --deleted"]];
   const sheet = /*#__PURE__*/React.createElement("div", {
     ref: box,
     role: "dialog",
@@ -7068,7 +7068,7 @@ function PushDialog({
   }, warnN === 1 ? "One ref" : warnN + " refs", " will rewrite or remove history on ", to.join(", "), " \u2014 moved backwards, sideways or deleted. jj checks each one against what you last fetched; one that has moved there since isn\u2019t pushed.")), empty && !err && !done && /*#__PURE__*/React.createElement("div", {
     className: "zs-push-empty",
     role: "status"
-  }, "Nothing to push. Tick a ", refWord, change ? ", or push @ as a new one" : "", ".")), /*#__PURE__*/React.createElement("div", {
+  }, "Nothing to push. Pick a ", refWord, change ? ", or push @ as a new one" : "", ".")), /*#__PURE__*/React.createElement("div", {
     className: "zs-push-ft"
   }, busy ? /*#__PURE__*/React.createElement("div", {
     className: "zs-push-run",
@@ -7653,7 +7653,7 @@ const zsNewRule = fn => fn === "mine" ? {
 const zsRsdId = () => "c-" + Math.random().toString(36).slice(2, 8);
 
 // RevsetDialog — "jj log Configurations" (the floating client's dialog, withHome). Built-ins (jj log, all()) are selectable and read-only;
-// custom configurations combine filters (author, committer, mine, subject, description, files). Every entry has a Default search switch:
+// custom configurations combine filters (author, committer, mine, subject, description, files). Every entry has a Default configuration switch:
 // the default is listed first in the search menu and ✕ in the search field returns to it; it carries a Default tag in the list.
 // jj log is the fallback default — its switch is locked on while it is the default; removing the default configuration falls back to it.
 // Controlled: configs/selected/defaultId come in, onChange/onSelect/onDefaultChange go out; Cancel · Apply (dirty) · OK.
@@ -7661,7 +7661,7 @@ const zsRsdId = () => "c-" + Math.random().toString(36).slice(2, 8);
 // 880 × 580 by default, resizable (min 680 × 460), the list stays 240 and the editor grows; close and zoom active, minimise grey. It floats
 // above the project window while Zanshin is active, moves freely and closes with the project window. Count, mine() and Apply / OK refer to
 // the project in the project window (`project`). ↩ outside the fields = OK · Esc, ⌘W and the red button = Cancel — with unsaved changes
-// it asks first ("Discard changes?", a sheet on this window). active false = the graph is key (tokens/inactive.css).
+// it asks first ("Discard your edits?", a sheet on this window). active false = the graph is key (tokens/inactive.css).
 function RevsetDialog({
   builtins = RevsetDialog.builtins,
   configs = [],
@@ -7789,10 +7789,10 @@ function RevsetDialog({
     className: "zs-rsd-opt"
   }, /*#__PURE__*/React.createElement("span", {
     className: "zs-rsd-opt-t"
-  }, /*#__PURE__*/React.createElement("span", null, "Default search"), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", null, "Default configuration"), /*#__PURE__*/React.createElement("span", {
     className: "zs-rsd-dim"
   }, lockHome ? "Used whenever no other configuration is the default" : "Listed first in the search menu — ✕ in the search field returns to it")), /*#__PURE__*/React.createElement(__ds_scope.Switch, {
-    label: "Default search",
+    label: "Default configuration",
     checked: isHome,
     disabled: lockHome,
     onChange: () => onDefaultChange && onDefaultChange(isHome ? "default" : selected)
@@ -8007,7 +8007,7 @@ function RevsetDialog({
     size: "xs"
   })))), !(cur.rules || []).length && /*#__PURE__*/React.createElement("div", {
     className: "zs-rsd-none"
-  }, "No filters \u2014 shows every commit (", /*#__PURE__*/React.createElement("code", null, "all()"), ").")), /*#__PURE__*/React.createElement("div", {
+  }, "No filters \u2014 shows every change (", /*#__PURE__*/React.createElement("code", null, "all()"), ").")), /*#__PURE__*/React.createElement("div", {
     className: "zs-rsd-add"
   }, ZS_RSD_FNS.map(f => /*#__PURE__*/React.createElement("button", {
     key: f,
@@ -8061,8 +8061,8 @@ function RevsetDialog({
     className: "zs-rsd-btn is-primary",
     onClick: onOk
   }, "OK")), ask && /*#__PURE__*/React.createElement(__ds_scope.ConfirmDialog, {
-    title: "Discard changes?",
-    confirmLabel: "Discard changes",
+    title: "Discard your edits?",
+    confirmLabel: "Discard edits",
     onConfirm: discard,
     onCancel: () => setAsk(false)
   }, "Your edits to the configurations haven\u2019t been applied. Cancel keeps them here."));
@@ -10395,11 +10395,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "zk-gaps-inner"
     }, /*#__PURE__*/React.createElement("div", {
       className: "zk-gaps-title"
-    }, "This revset hides part of the history"), /*#__PURE__*/React.createElement("div", {
+    }, "This revset leaves out part of the history"), /*#__PURE__*/React.createElement("div", {
       className: "zk-gaps-row"
     }, glyph(false), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "Solid"), " \u2014 direct parent")), /*#__PURE__*/React.createElement("div", {
       className: "zk-gaps-row"
-    }, glyph(true), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "Dashed"), " \u2014 commits in between are hidden")), /*#__PURE__*/React.createElement("div", {
+    }, glyph(true), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "Dashed"), " \u2014 commits in between are elided")), /*#__PURE__*/React.createElement("div", {
       className: "zk-gaps-row"
     }, glyph("end"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("b", null, "End"), " \u2014 older history isn\u2019t in the revset")), /*#__PURE__*/React.createElement("div", {
       className: "zk-gaps-desc"
@@ -10528,7 +10528,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }), vw && /*#__PURE__*/React.createElement(Popover, {
       className: "zk-pop-r",
       "aria-label": "View options"
-    }, /*#__PURE__*/React.createElement(PopoverHeader, null, "Graph view"), /*#__PURE__*/React.createElement(OptionRow, {
+    }, /*#__PURE__*/React.createElement(PopoverHeader, null, "View options"), /*#__PURE__*/React.createElement(OptionRow, {
       label: "Layout"
     }, /*#__PURE__*/React.createElement(Segmented, {
       label: "Layout",
@@ -12184,7 +12184,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         variant: "primary",
         icon: "plus",
         iconSize: "sm"
-      }, "Add directory"), /*#__PURE__*/React.createElement(Button, {
+      }, "Add folder"), /*#__PURE__*/React.createElement(Button, {
         size: "md",
         icon: "cloud"
       }, "Clone\u2026"), /*#__PURE__*/React.createElement(Button, {
@@ -12305,7 +12305,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     if ((op.verb === "add" || op.verb === "rename") && name === "git") return {
       refusal: {
         message: "Git remote named 'git' is reserved for local Git repository",
-        help: "jj uses the name git for the repository on disk. Pick another name."
+        help: "jj uses the name git for the repository on disk. Choose another name."
       }
     };
     if ((op.verb === "add" || op.verb === "rename") && has(name)) return {
@@ -12591,7 +12591,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     })), /*#__PURE__*/React.createElement(SettingsRow, {
       label: "Context lines",
       configKey: "diff.color-words.context",
-      hint: "Unchanged lines shown around each change."
+      hint: "Unchanged lines shown around each part."
     }, /*#__PURE__*/React.createElement(Select, {
       label: "Context lines",
       value: d.context,
@@ -12838,7 +12838,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
   }) {
     const st = zkCount(n.files || []);
     // an immutable change can't be edited: its hint leaves out the double-click, its eyebrow says why
-    const hint = (isWC ? "Working copy (@) · Click for details" : n.immutable ? "Click: details" : "Click: details · Double-click: jj edit") + " · Drag: onto another change · Right-click: actions";
+    const hint = (isWC ? "Working copy (@) · Click: select" : n.immutable ? "Click: select" : "Click: select · Double-click: jj edit") + " · Drag: onto another change · Right-click: actions";
     return /*#__PURE__*/React.createElement("div", _extends({
       className: "zk-peek",
       style: style
@@ -13525,8 +13525,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       inputRef: inputRef,
       value: s,
       onChange: e => setS(e.target.value),
-      placeholder: placeholder || "Summary",
-      "aria-label": "Summary"
+      placeholder: placeholder || "Subject",
+      "aria-label": "Subject"
     }), /*#__PURE__*/React.createElement(TextField, {
       multiline: true,
       size: size === "md" ? "md" : undefined,
@@ -13579,10 +13579,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     c,
     isWC,
     files,
-    sel,
+    sel: picks,
     onRun,
     onClear
   }) {
+    // On @ with nothing picked every file goes into the commit.
+    const commitsAll = isWC && !picks.size,
+      sel = commitsAll ? new Set(files.flatMap(f => f.hunks.map(h => h.id))) : picks;
     const [subj, setSubj] = React.useState(""),
       [body, setBody] = React.useState("");
     const id8 = c.id.slice(0, 8),
@@ -13630,8 +13633,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     // them to the parent's content, with Undo in the toast.
     const [hot, setHot] = React.useState(false);
     const restore = "jj restore" + (isWC ? "" : " -c " + id8) + (partial ? " -i" : " " + selF.map(x => x.f.path).join(" "));
-    const hotNow = hot && sel.size > 0;
-    const discard = sel.size > 0 && /*#__PURE__*/React.createElement(Button, {
+    const hotNow = hot && picks.size > 0;
+    const discard = picks.size > 0 && /*#__PURE__*/React.createElement(Button, {
       variant: "danger",
       title: restore,
       onClick: () => {
@@ -13653,7 +13656,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       style: {
         flex: 1
       }
-    }, "Every change is picked \u2014 Split needs something left behind. To describe this change, click its title."), discard, /*#__PURE__*/React.createElement(Button, {
+    }, "Everything is picked \u2014 Split needs something left behind. To describe this change, click its description."), discard, /*#__PURE__*/React.createElement(Button, {
       onClick: onClear
     }, "Cancel")));
     return /*#__PURE__*/React.createElement("div", {
@@ -13667,7 +13670,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       b: body,
       setB: setBody,
       onSubmit: go,
-      placeholder: isWC ? "Summary of what you did" : "Summary of the selected changes"
+      placeholder: isWC ? "Subject: what you did" : "Subject: what the picked parts do"
     }), /*#__PURE__*/React.createElement("div", {
       className: "zk-comp-result",
       "aria-label": "Result"
@@ -13689,9 +13692,9 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "zk-comp-dot"
     }), /*#__PURE__*/React.createElement("span", {
       className: "zk-comp-l"
-    }, hotNow ? "Discarded" : "Selected"), /*#__PURE__*/React.createElement("span", {
+    }, hotNow ? "Discarded" : commitsAll ? "Everything" : "Picked"), /*#__PURE__*/React.createElement("span", {
       className: "zk-comp-m"
-    }, sel.size ? /*#__PURE__*/React.createElement(React.Fragment, null, nf(selF.length), " ", stat(s)) : "nothing yet"), /*#__PURE__*/React.createElement("span", {
+    }, nf(selF.length), " ", stat(s)), /*#__PURE__*/React.createElement("span", {
       className: "zk-comp-n" + (msg && !hotNow ? " is-msg" : "")
     }, hotNow ? "set back to the parent’s content" : msg ? /*#__PURE__*/React.createElement(React.Fragment, null, "\u201C", first(msg), "\u201D") : "no description yet"))), /*#__PURE__*/React.createElement("div", {
       className: "zk-comp-ft"
@@ -13718,7 +13721,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       disabled: !valid,
       onClick: go,
       title: "\u2318\u21A9"
-    }, isWC ? "Commit" : "Split")));
+    }, commitsAll ? "Commit all" : isWC ? "Commit" : "Split")));
   }
 
   // The description under the subject: 3 lines, then "Show more" while it is cut; open → "Show less". A new selection starts closed
@@ -13961,7 +13964,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           hunks: x.hs
         }))),
         whole = fs.every(x => x.hs.length === x.f.hunks.length);
-      const label = fs.length === 1 ? whole ? fname(fs[0].f.path) : (ids.length === 1 ? "a hunk of " : ids.length + " hunks of ") + fname(fs[0].f.path) : whole ? fs.length + " files" : ids.length + " hunks from " + fs.length + " files";
+      const n = fs.flatMap(x => x.hs).reduce((sum, h) => sum + partsOf(h), 0);
+      const label = fs.length === 1 ? whole ? fname(fs[0].f.path) : (n === 1 ? "a part of " : n + " parts of ") + fname(fs[0].f.path) : whole ? fs.length + " files" : n + " parts from " + fs.length + " files";
       return {
         kind: "diff",
         from: c.id,
@@ -14022,7 +14026,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         label: "Absorb into ancestors",
         cmd: "jj absorb --from " + c.id.slice(0, 8),
         disabled: true,
-        title: "Nothing to absorb: no hunk belongs to an earlier change."
+        title: "Nothing to absorb: no part belongs to an earlier change."
       }]
     }), /*#__PURE__*/React.createElement(Button, {
       key: "ab",
@@ -14035,7 +14039,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       shape: "panel",
       className: "zk-ins" + (composing ? " is-composing" : ""),
       role: "complementary",
-      "aria-label": "Change details",
+      "aria-label": "Inspector",
       "data-screen-label": "Detail " + c.id
     }, /*#__PURE__*/React.createElement("header", {
       className: "zk-ins-hd"
@@ -14087,7 +14091,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       } : undefined,
       role: mutable ? "button" : undefined,
       tabIndex: mutable ? 0 : undefined,
-      title: mutable ? "Edit description — jj describe" : undefined
+      title: mutable ? "Describe — jj describe" : undefined
     }, /*#__PURE__*/React.createElement("h2", {
       className: "zk-ins-subj" + (undescribed ? " is-dim" : "")
     }, undescribed ? mutable ? "Describe this change…" : "(no description set)" : c.subject, mutable && /*#__PURE__*/React.createElement(Icon, {
@@ -14146,7 +14150,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       className: "zk-ins-body"
     }, /*#__PURE__*/React.createElement("div", {
       className: "zk-ch-empty"
-    }, isWC ? "No changes yet — whatever you edit in your editor lands here." : c.merge ? "A merge — no changes of its own." : "This change has no file changes.")) : /*#__PURE__*/React.createElement("div", {
+    }, isWC ? "No file changes yet — whatever you edit in your editor lands here." : c.merge ? "A merge — no file changes of its own." : "This change has no file changes.")) : /*#__PURE__*/React.createElement("div", {
       ref: splitRef,
       className: "zk-ins-split" + (wide ? " is-wide" : " is-narrow")
     }, /*#__PURE__*/React.createElement("div", {
@@ -14163,12 +14167,14 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         setSel(allState === "all" ? new Set() : new Set(allIds));
         setPartSel({});
       },
-      label: allState === "all" ? "Deselect all" : "Select all"
+      label: allState === "all" ? "Unpick all" : "Pick all"
     }), /*#__PURE__*/React.createElement("span", {
       className: "zk-ch-title"
-    }, "Changes"), /*#__PURE__*/React.createElement("span", {
-      className: "zk-ch-meta"
-    }, files.length, " ", files.length === 1 ? "file" : "files"), viewedN > 0 && /*#__PURE__*/React.createElement("span", {
+    }, "Files"), /*#__PURE__*/React.createElement("span", {
+      className: "zk-ch-meta",
+      role: "img",
+      "aria-label": files.length + (files.length === 1 ? " file" : " files")
+    }, files.length), viewedN > 0 && /*#__PURE__*/React.createElement("span", {
       className: "zk-ch-viewed",
       title: viewedN + " of " + files.length + " files viewed"
     }, viewedN === files.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Icon, {
@@ -15589,7 +15595,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       if (pop === "sugg") close();
       revert();
     };
-    const notInView = c => c && !visible.has(c.id) && /*#__PURE__*/React.createElement(SearchTag, null, "not in view");
+    const notInView = c => c && !visible.has(c.id) && /*#__PURE__*/React.createElement(SearchTag, null, "not in the graph");
     // as the ref tree's bookmark row: jj new <name> starts on the tag's commit
     const tagTwin = r => {
       if (!r.tag) return null;
@@ -15705,7 +15711,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         const c = r.c || changes.find(x => x.id === r.go),
           hidden = c && !visible.has(c.id);
         return hidden ? {
-          text: /*#__PURE__*/React.createElement(React.Fragment, null, "Not in this view \u2014 switches to ", /*#__PURE__*/React.createElement("code", null, "all()"), " and selects it"),
+          text: /*#__PURE__*/React.createElement(React.Fragment, null, "Not in the graph \u2014 switches to ", /*#__PURE__*/React.createElement("code", null, "all()"), " and selects it"),
           verb: "Show"
         } : {
           text: "Selects the change — the graph stays as it is",

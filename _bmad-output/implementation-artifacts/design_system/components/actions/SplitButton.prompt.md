@@ -3,7 +3,7 @@ A button with two parts: the label runs its command, the divided chevron opens t
 ~~~jsx
 <SplitButton variant="primary" label="Split" title="jj split -r qkynoyuu -m 'x' root:a root:b" onRun={split} onSelect={run} items={[
   { id: "split", label: "Split", cmd: "jj split -r qkynoyuu", note: "feature moves to the new working copy", noteIcon: "bookmark" },
-  { id: "commit", label: "Commit", cmd: "jj commit", note: "feature stays on this change, with the selected part", noteIcon: "bookmark" },
+  { id: "commit", label: "Commit", cmd: "jj commit", note: "feature stays on this change, with what you picked", noteIcon: "bookmark" },
 ]} />
 ~~~
 

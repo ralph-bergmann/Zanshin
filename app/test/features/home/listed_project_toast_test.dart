@@ -102,7 +102,7 @@ void main() {
 
   for (final (String how, AsyncValueSetter<_Rig> open) in <(String, AsyncValueSetter<_Rig>)>[
     ('a double-click', (rig) => rig.openOther()),
-    ('Add directory', (rig) => rig.addOther()),
+    ('Add folder', (rig) => rig.addOther()),
     ('the offer to add the repository around a folder', (rig) => rig.addInsideOther()),
   ]) {
     testWidgets('a clone only listed while another project waits to open by $how shows its warnings in that project', (
@@ -395,7 +395,7 @@ class _Rig {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  /// Adds the folder of the project `other` by the Add directory button.
+  /// Adds the folder of the project `other` by the Add folder button.
   Future<void> addOther() async {
     await pickOther();
     await settle(() => _id('leave-sheet').evaluate().isNotEmpty);
@@ -408,14 +408,14 @@ class _Rig {
     await settle(() => _id('leave-sheet').evaluate().isNotEmpty);
   }
 
-  /// Picks the folder of the project `other` by the Add directory button.
+  /// Picks the folder of the project `other` by the Add folder button.
   Future<void> pickOther() async {
     _env.pickerAnswers.add('$home/other');
     await tester.tap(_id('projects-add-directory'));
     await tester.pump();
   }
 
-  /// Picks a folder inside the project `other` by the Add directory button, which gets the offer to add that project.
+  /// Picks a folder inside the project `other` by the Add folder button, which gets the offer to add that project.
   Future<void> pickInsideOther() async {
     final path = '$home/other/lib';
     repos.detections[path] = RepoDetectResult(

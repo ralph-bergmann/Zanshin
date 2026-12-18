@@ -7,7 +7,7 @@ import '../../l10n/strings.dart';
 import 'inspector_check_gutter.dart';
 
 /// The files pane while `jj show` reads the change (DS components/controls/Skeleton.prompt.md, design sync #38):
-/// the "Changes" heading with a bar in the file count's place, then `row` skeletons — flat, or as a [tree] with
+/// the "Files" heading with a bar in the file count's place, then `row` skeletons — flat, or as a [tree] with
 /// folder rows (no stat) and files indented like the real rows.
 class InspectorLoadingFiles extends StatelessWidget {
   /// The files pane of the loading inspector.
@@ -45,7 +45,7 @@ class InspectorLoadingFiles extends StatelessWidget {
                   color: colors.text,
                 ),
               ),
-              const ZsSkeleton(width: 54, height: 8),
+              const ZsSkeleton(width: 14, height: 8),
             ],
           ),
         ),

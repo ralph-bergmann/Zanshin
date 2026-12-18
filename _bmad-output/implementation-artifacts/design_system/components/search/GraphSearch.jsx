@@ -5,7 +5,7 @@ import { Icon } from "../brand/Icon.jsx";
 // Description) redraws it — a typed search replaces the view and runs in all(). "Any" has no menu row: it is the field without a scope.
 export const SearchScopes = {
   any: { label: "Any", icon: "search", placeholder: "Search changes, bookmarks, authors, files…", short: "Search…" },
-  change: { label: "Change", icon: "change", go: true, prefix: "c:", desc: "change ID · commit ID · description", placeholder: "Change ID, commit ID or description", short: "Change ID or hash", mono: true },
+  change: { label: "Change", icon: "change", go: true, prefix: "c:", desc: "change ID · commit ID · description", placeholder: "Change ID, commit ID or description", short: "Change or commit ID", mono: true },
   bookmark: { label: "Bookmark", icon: "bookmark", go: true, prefix: "b:", desc: "name", placeholder: "Bookmark name" },
   author: { label: "Author", icon: "user", prefix: "a:", desc: "author()", placeholder: "Author name" },
   file: { label: "File", icon: "file", prefix: "f:", desc: "files()", placeholder: "Path, folder or glob", short: "Path or glob", mono: true },
@@ -56,7 +56,7 @@ export function GraphSearch({ scope = "any", value = "", view = "default", varia
     if (onKeyDown) onKeyDown(e);
   };
   const title = focus || view === "search" ? "Search in: " + sc.label + (sc.go ? " — selects a change" : scope === "any" ? "" : " — filters the graph")
-    : atDefault ? "Default search: " + defaultName : "Showing " + variantName;
+    : atDefault ? "Default configuration: " + defaultName : "Showing " + variantName;
   const inCls = "zs-gs-in" + (showVariant ? " is-val" + (variantMono ? " is-mono" : "") : sc.mono ? " is-mono" : "");
   const ph = placeholder || (showVariant ? variantName : size === "narrow" ? sc.short || sc.placeholder : sc.placeholder);
   return (
@@ -72,7 +72,7 @@ export function GraphSearch({ scope = "any", value = "", view = "default", varia
       {!value && !focus && atDefault && size !== "narrow" && <kbd className="zs-gs-k" aria-hidden="true">⌘F</kbd>}
       {(value || !atDefault) && (
         <button type="button" className="zs-gs-x" onMouseDown={(e) => { if (focus) e.preventDefault(); }} onClick={onClear}
-          aria-label={atDefault ? "Clear" : "Back to the default search"} title={atDefault ? "Clear" : "Back to the default search — " + defaultName}>
+          aria-label={atDefault ? "Clear" : "Back to the default configuration"} title={atDefault ? "Clear" : "Back to the default configuration — " + defaultName}>
           <Icon name="close" size="xs"/>
         </button>
       )}

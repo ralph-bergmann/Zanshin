@@ -8,7 +8,7 @@ A page inside a Settings tab — for a setting too big for one row. A **navigati
   </SettingsRow>
 </SettingsGroup>
 
-{page === "immutable" && <SettingsPage back="MyApp" onBack={() => setPage(null)} title="Immutable commits" intro="jj won’t rewrite these changes …">…groups…</SettingsPage>}
+{page === "immutable" && <SettingsPage back="MyApp" onBack={() => setPage(null)} title="Immutable commits" intro="jj won’t rewrite these commits …">…groups…</SettingsPage>}
 ~~~
 
 - **The navigation row** (`SettingsRow onOpen`): label, the current setting in words (hint), the config key, then a value (a count) and ›. The whole row is the button: hover `--fl-on`, pressed `--fl-press`, focus inside.

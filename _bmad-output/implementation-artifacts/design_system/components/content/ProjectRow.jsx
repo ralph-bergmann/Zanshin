@@ -11,7 +11,7 @@ export const zsProjectStatus = {
   diverged: { color: "var(--proj-diverged)", label: "diverged" },
   conflict: { color: "var(--proj-conflict)", label: "conflict" },
   missing: { color: "var(--proj-missing)", label: "path missing" },
-  syncing: { color: "var(--proj-syncing)", label: "syncing" },
+  syncing: { color: "var(--proj-syncing)", label: "fetching or pushing" },
   stale: { color: "var(--proj-stale)", label: "working copy is stale" },
 };
 

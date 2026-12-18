@@ -81,7 +81,7 @@ enum DiffWhitespaceSetting {
   ignoreAll,
 }
 
-/// How the inspector lists a change's files (Story 10.39; the Changes header and Settings › Diffs bind it).
+/// How the inspector lists a change's files (Story 10.39; the Files header and Settings › Diffs bind it).
 enum DiffFileListSetting {
   /// One row per file in jj's order, the name first (the default).
   flat,

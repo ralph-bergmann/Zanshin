@@ -666,8 +666,8 @@ final class GraphDiffDrag extends GraphDragPayload {
   DropSource get source => SelectionDropSource(key, paths);
 }
 
-/// [what]'s label (Story 10.27): every file whole — one file its name, else "N files"; any partial — one file "a hunk
-/// of x" / "N hunks of x", else "N hunks from M files".
+/// [what]'s label: every file whole — one file its name, else "N files"; any partial — one file "a part of x" /
+/// "N parts of x", else "N parts from M files".
 String graphDiffLabel(AppLocalizations s, GraphDiffWhat what) {
   final String? name = what.name;
   if (what.whole) {

@@ -44,7 +44,7 @@ typedef FolderExists = bool Function(String path);
 /// - **Following the session:** when a project opens the project window opens (or comes forward); when the open
 ///   project closes, Projects opens first and then the project window, jj log Configurations and Push go, so no moment
 ///   counts zero windows that keep the app alive.
-/// - **The red button** on the project window asks the close guards (10.22's "Discard changes?"), then closes the
+/// - **The red button** on the project window asks the close guards ("Discard your edits?"), then closes the
 ///   project — or, with none open, shows Projects instead of the window.
 /// - **Projects' opens** (the Projects content's `onOpened`): the project window opens or switches, then Projects
 ///   closes — always: a creation's warnings show in the project window's toast (Story 10.23, I2).

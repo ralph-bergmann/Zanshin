@@ -6,7 +6,7 @@ A macOS window of its own — **Settings**, **Projects** and **jj log Configurat
   …settings groups…
 </Window>
 <Window title="Projects" buttons={{ close: true, zoom: true }} sidebar={<…brand, sections, signed in…/>}
-  header={<><span className="zs-win-grow" /><SearchField … /><Button variant="primary">Add directory</Button></>}>
+  header={<><span className="zs-win-grow" /><SearchField … /><Button variant="primary">Add folder</Button></>}>
   …tree…
 </Window>
 ~~~

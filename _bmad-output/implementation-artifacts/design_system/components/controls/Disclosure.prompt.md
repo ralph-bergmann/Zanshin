@@ -1,7 +1,7 @@
 Disclosure for collapsible sections (inspector groups, Projects groups, "Hidden variants").
 
 ~~~jsx
-<Disclosure label="Changes" meta="4 files" defaultOpen>…FileRows…</Disclosure>
+<Disclosure label="Files" meta="4" defaultOpen>…FileRows…</Disclosure>
 ~~~
 
 - 30px header, radius 8, 600 12px `--text-muted`; hover `--fl-hover`, pressed `--fl-on`, focus inside (−2px). Chevron `--text-dim` turns 90° and the body's height and opacity animate together (`--dur-panel` 200ms, glide); the body clips while it moves. Reduce motion: it jumps.

@@ -69,7 +69,7 @@ export function ConfigFilePage({ scope = "user", path, text = "", back, project,
       <div className="zs-cfg-scroll" ref={scr}>
         <SettingsPage back={back} onBack={onBack} title="Config file"
           intro={scope === "user" ? "jj’s settings for every repository on this Mac, as TOML. The rows in General write here too."
-            : <>jj’s settings for <b>{project || "this project"}</b> only. They win over your user file.</>}>
+            : <>jj’s settings for <b>{project || "this project"}</b> only. They win over your user config.</>}>
           <div className={"zs-cfg" + (error ? " has-error" : "")}>
             <div className="zs-cfg-bar">
               <code className="zs-cfg-path" title={path}>{path}</code>

@@ -546,8 +546,8 @@ void main() {
           find.descendant(
             of: _id('push-stopped-note'),
             matching: find.textContaining(
-              'Push stopped. origin may already have taken some refs; jj recorded none of them. A Fetch shows what '
-              'origin has.',
+              'Push stopped. origin may already have taken some bookmarks or tags; jj recorded none of them. A '
+              'Fetch shows what origin has.',
               findRichText: true,
             ),
           ),
@@ -597,8 +597,8 @@ void main() {
       await settle(tester);
       expect(
         find.textContaining(
-          'Push stopped. origin and upstream may already have taken some refs; jj recorded none of them. A Fetch shows '
-          'what origin and upstream have.',
+          'Push stopped. origin and upstream may already have taken some bookmarks or tags; jj recorded none of them. '
+          'A Fetch shows what origin and upstream have.',
           findRichText: true,
         ),
         findsOneWidget,
@@ -733,7 +733,7 @@ void main() {
           find.descendant(of: _id('push-done-note'), matching: find.byType(Text)),
         )
         .data!;
-    expect(note, contains('The push stopped at upstream. origin already got its refs.'));
+    expect(note, contains('The push stopped at upstream. The push to origin is done.'));
     expect(note, contains('Nothing was recorded.'));
     expect(note, isNot(contains('Undo')));
     expect(find.text('Done'), findsOneWidget);
@@ -3069,8 +3069,8 @@ void main() {
         'jj git push',
       ));
       expect(tip(PushMode.tracked), (
-        'Every bookmark or tag you track that has something to send, except the ones you deleted here — on any branch, '
-            'not only up to @.',
+        'Every bookmark or tag you track that has something to send, except the ones you deleted here — also those '
+            'outside @’s history.',
         'jj git push --tracked',
       ));
       expect(tip(PushMode.all), (
@@ -3090,8 +3090,8 @@ void main() {
       final _Rig rig = await open(tester);
       expect(
         tipOf(tester, _id('push-mode-tracked')).$1,
-        'Every bookmark you track that has something to send, except the ones you deleted here — on any branch, not only '
-        'up to @.',
+        'Every bookmark you track that has something to send, except the ones you deleted here — also those outside '
+        '@’s history.',
       );
       expect(
         tipOf(tester, _id('push-mode-all')).$1,
@@ -3187,7 +3187,7 @@ void main() {
         tester,
         configure: (sync) => sync.pushAnswer = (_) => pushResult(const <String, List<PushRef>>{}),
       );
-      expect(text(tester, 'push-nothing'), 'Nothing to push. Tick a bookmark, or push @ as a new one.');
+      expect(text(tester, 'push-nothing'), 'Nothing to push. Pick a bookmark, or push @ as a new one.');
       expect(find.text('Nothing changed.'), findsNothing);
       rig.dispose();
       semantics.dispose();
@@ -3209,7 +3209,7 @@ void main() {
       );
       expect(
         paintedMarks(tester, of: _id('push-nothing')),
-        contains('Nothing to push. Tick a bookmark, or push *xs*ytzwlp*/1* as a new one.'),
+        contains('Nothing to push. Pick a bookmark, or push *xs*ytzwlp*/1* as a new one.'),
       );
       expect(checked.expand((changes) => changes).toSet(), <String>{commit});
       rig.dispose();
@@ -3235,7 +3235,7 @@ void main() {
               }),
       );
       expect(rig.model.pushSheet!.changeTickable, isFalse);
-      expect(text(tester, 'push-nothing'), 'Nothing to push. Tick a bookmark.');
+      expect(text(tester, 'push-nothing'), 'Nothing to push. Pick a bookmark.');
       rig.dispose();
       semantics.dispose();
     });

@@ -910,13 +910,13 @@ void main() {
 
         expect(rig.editorText, _brokenText);
         expect(find.text(_broken.file), findsOneWidget, reason: "the well's bar");
-        final Finder intro = find.text('jj’s settings for broken only. They win over your user file.');
+        final Finder intro = find.text('jj’s settings for broken only. They win over your user config.');
         expect(
           boldMarks(
             tester.widget<RichText>(find.descendant(of: intro, matching: find.byType(RichText))).text,
             weight: ZsType.fwSemibold,
           ),
-          'jj’s settings for *broken* only. They win over your user file.',
+          'jj’s settings for *broken* only. They win over your user config.',
         );
         final Finder scope = find.byKey(const ValueKey<String>('settings-scope'));
         expect(

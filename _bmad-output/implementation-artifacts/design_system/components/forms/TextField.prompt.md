@@ -1,7 +1,7 @@
 Inset text field for settings, the describe title, the composer and the Push sheet's bookmark name; `mono` for revsets and config values.
 
 ~~~jsx
-<TextField size="lg" placeholder="Summary" defaultValue="feat(onboarding): swipe gestures" />
+<TextField size="lg" placeholder="Subject" defaultValue="feat(onboarding): swipe gestures" />
 <TextField mono value={revset} onChange={…} error="Unknown function “autor”. Did you mean author()?" />
 <TextField value="~/.config/jj/config.toml" readOnly />
 ~~~

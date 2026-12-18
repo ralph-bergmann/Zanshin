@@ -265,6 +265,7 @@ ShellToastEntry noIgnoreFileToast() => ShellToastEntry(
   build: (context, dismiss) => ZsToast(
     tone: ZsToastTone.warn,
     message: TextSpan(text: context.l10n.toastNoIgnoreFile),
+    maxLines: toastMostLines,
     onDismiss: dismiss,
     identifier: 'graph-toast',
   ),
@@ -693,8 +694,8 @@ class _OutcomeText {
     final List<InlineSpan> parts;
     final String message;
     switch (outcome.action) {
-      case GraphTagSet(names: final List<String> set, :final String? revision):
-        message = strings.toastTagSet(s0, s1);
+      case GraphTagSet(names: final List<String> set, :final String? revision, :final bool allowMove):
+        message = allowMove ? strings.toastTagMoved(s0, s1) : strings.toastTagSet(s0, s1);
         parts = <InlineSpan>[names(RefKind.tag, set), target(revision ?? result?.workingCopyChangeId)];
       case GraphTagDelete(names: final List<String> deleted):
         message = strings.toastTagDeleted(s0);

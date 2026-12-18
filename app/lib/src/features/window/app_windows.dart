@@ -68,7 +68,7 @@ double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 ///   The runner no longer terminates on its own when the last window closes.
 /// - **Close requests** (the red button) go to the key's close handler ([setCloseHandler]); a key without one is
 ///   destroyed at once.
-/// - **Close guards** ([addCloseGuard], [mayClose]) are the hook for 10.22's "Discard changes?": closing the project
+/// - **Close guards** ([addCloseGuard], [mayClose]) are the hook for "Discard your edits?": closing the project
 ///   and quitting ask them first.
 /// - **Leave guards** ([addLeaveGuard]) are asked with the [LeaveKind]: the app's leave sheet asks whether to wait
 ///   for the open project's push or fetch, and on a quit also for the Projects window's clone or creation, or to stop

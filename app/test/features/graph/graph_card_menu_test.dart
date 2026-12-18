@@ -93,7 +93,7 @@ void main() {
       expect(_row(entries, 'Absorb into ancestors').icon, ZI.squashInto);
       expect(_row(entries, 'Revert').cmd, 'jj revert -r kmnvxoqp -B @', reason: 'B is an ancestor of @');
       expect(_row(entries, 'Abandon').danger, isTrue);
-      expect(_row(entries, 'Copy').submenu!.map((e) => (e as ZsMenuItem).label), <String>['Change id', 'Description']);
+      expect(_row(entries, 'Copy').submenu!.map((e) => (e as ZsMenuItem).label), <String>['Change ID', 'Description']);
       expect(_row(entries, 'Copy').cmd, isNull);
     });
 
@@ -256,7 +256,7 @@ void main() {
       expect(ran, isEmpty);
     });
 
-    test('Copy › Change id and Description write the full id and description; Description waits for content', () async {
+    test('Copy › Change ID and Description write the full id and description; Description waits for content', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final copied = <String?>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -275,7 +275,7 @@ void main() {
         ),
       );
       final List<ZsMenuEntry> copy = _row(_menu(_b), 'Copy').submenu!;
-      _row(copy, 'Change id').onSelected!();
+      _row(copy, 'Change ID').onSelected!();
       _row(copy, 'Description').onSelected!();
       await Future<void>.delayed(Duration.zero);
       expect(copied, <String>[_b, 'about $_b\n']);

@@ -1,8 +1,8 @@
 Checkbox for selecting files and hunks; `mixed` when only some hunks of a file are in.
 
 ~~~jsx
-<Checkbox checked={sel} onChange={setSel} label="Select hunk" />
-<Checkbox mixed label="Select swipe_controller.dart" />
+<Checkbox checked={sel} onChange={setSel} label="Pick line 14" />
+<Checkbox mixed label="swipe_controller.dart" />
 <button className="zs-viewed is-on"><Checkbox presentational size="sm" tone="add" checked /> Viewed</button>
 ~~~
 

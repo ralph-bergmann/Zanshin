@@ -60,7 +60,7 @@ Future<List<ZsChangeId>> graphGapHiddenParents(
 
 /// The gap callout (Story 10.19; design/graph-gaps.jsx:159-193, without the count) on the one menu material, no
 /// arrow: the title per kind; the chain — the child's row (its change id with jj's prefix bold, max(prefix, 8)
-/// characters, its subject, the member count of a stack), the glyph with "Hidden commits" or "Older history not
+/// characters, its subject, the member count of a stack), the glyph with "Elided commits" or "Older history not
 /// shown", then the shown ancestors' rows, or for a Missing edge the hidden parents' ids ([hidden], a skeleton while
 /// it loads) with "parent, not in revset"; the description; "Show in `all()`" with its hint.
 class GraphGapCallout extends StatelessWidget {

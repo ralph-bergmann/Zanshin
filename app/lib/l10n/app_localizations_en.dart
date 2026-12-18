@@ -47,7 +47,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectsSearchPlaceholder => 'Search projects, paths…';
 
   @override
-  String get projectsAddDirectory => 'Add directory';
+  String get projectsAddDirectory => 'Add folder';
 
   @override
   String get projectsAddPrompt => 'Add';
@@ -196,13 +196,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setIdentity => 'Set identity…';
 
   @override
-  String get dropToAddDirectory => 'Drop to add directory';
+  String get dropToAddDirectory => 'Drop to add folder';
 
   @override
   String get treeLabel => 'Projects';
 
   @override
-  String get treeEmpty => 'No projects yet. Add a directory or drop a folder here.';
+  String get treeEmpty => 'No projects yet. Add a folder or drop one here.';
 
   @override
   String treeNoResults(String query) {
@@ -293,7 +293,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusDiverged => 'diverged';
 
   @override
-  String get statusSyncing => 'syncing';
+  String get statusSyncing => 'fetching or pushing';
 
   @override
   String get lastOpenedNow => 'now';
@@ -590,10 +590,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cardActions => 'Actions';
 
   @override
-  String get cardAddBookmark => 'Add bookmark';
+  String get cardAddBookmark => 'Create or move a bookmark here';
 
   @override
-  String get cardAddTag => 'Add a tag';
+  String get cardAddTag => 'Create or move a tag here';
 
   @override
   String cardBookmarks(String names) {
@@ -617,13 +617,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get peekHintMutable => 'Click: details · Double-click: jj edit';
+  String get peekHintMutable => 'Click: select · Double-click: jj edit';
 
   @override
-  String get peekHintImmutable => 'Click: details';
+  String get peekHintImmutable => 'Click: select';
 
   @override
-  String get peekHintWorkingCopy => 'Working copy (@) · Click for details';
+  String get peekHintWorkingCopy => 'Working copy (@) · Click: select';
 
   @override
   String get atPillLabel => 'Working copy';
@@ -684,7 +684,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get graphViewOptions => 'View options';
 
   @override
-  String get graphViewTitle => 'Graph view';
+  String get graphViewTitle => 'View options';
 
   @override
   String get graphLayout => 'Layout';
@@ -747,16 +747,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gapElided => 'elided';
 
   @override
-  String get gapTitleIndirect => 'Commits hidden between these changes';
+  String get gapTitleIndirect => 'Commits elided between these changes';
 
   @override
-  String get gapTitleHiddenMerge => 'A hidden merge sits below this change';
+  String get gapTitleHiddenMerge => 'An elided merge sits below this change';
 
   @override
   String get gapTitleMissing => 'History continues outside this revset';
 
   @override
-  String get gapHiddenCommits => 'Hidden commits';
+  String get gapHiddenCommits => 'Elided commits';
 
   @override
   String get gapOlderHistory => 'Older history not shown';
@@ -770,7 +770,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gapDescHiddenMerge =>
-      'The only parent is hidden and is itself a merge, so the gap leads to two visible ancestors.';
+      'The only parent is elided and is itself a merge, so the gap leads to two visible ancestors.';
 
   @override
   String get gapDescMissing => 'No ancestor reached through this parent is part of the current revset.';
@@ -795,7 +795,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get gapLegendTitle => 'This revset hides part of the history';
+  String get gapLegendTitle => 'This revset leaves out part of the history';
 
   @override
   String get gapLegendSolid => 'Solid';
@@ -807,7 +807,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gapLegendDashed => 'Dashed';
 
   @override
-  String get gapLegendDashedText => 'commits in between are hidden';
+  String get gapLegendDashedText => 'commits in between are elided';
 
   @override
   String get gapLegendEnd => 'End';
@@ -925,7 +925,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.selectLogic(
       scope,
       {
-        'change': 'Change ID or hash',
+        'change': 'Change or commit ID',
         'bookmark': 'Bookmark name',
         'tag': 'Tag name',
         'author': 'Author name',
@@ -951,7 +951,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String graphSearchBackToDefault(String name) {
-    return 'Back to the default search — $name';
+    return 'Back to the default configuration — $name';
   }
 
   @override
@@ -1027,7 +1027,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get graphSearchNotInView => 'not in view';
+  String get graphSearchNotInView => 'not in the graph';
 
   @override
   String get graphSearchYou => 'you';
@@ -1073,7 +1073,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String graphSearchSwitches(String all) {
-    return 'Not in this view — switches to $all and selects it';
+    return 'Not in the graph — switches to $all and selects it';
   }
 
   @override
@@ -1097,7 +1097,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String graphSearchDefault(String name) {
-    return 'Default search: $name';
+    return 'Default configuration: $name';
   }
 
   @override
@@ -1107,7 +1107,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newChangeTooltip => 'Starts an empty change on top of @.';
 
   @override
-  String get inspectorLabel => 'Change details';
+  String get inspectorLabel => 'Inspector';
 
   @override
   String get inspectorWidth => 'Inspector width';
@@ -1122,10 +1122,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorIdCopied => 'Copied';
 
   @override
-  String get inspectorCopyIdHint => 'Copies the full id';
+  String get inspectorCopyIdHint => 'Copies the full ID';
 
   @override
-  String get inspectorIdCopyFailed => 'Couldn’t copy. Select the id to copy it.';
+  String get inspectorIdCopyFailed => 'Couldn’t copy. Select the ID to copy it.';
 
   @override
   String get inspectorFlagWorkingCopy => '@ Working copy';
@@ -1154,10 +1154,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorNoDescription => '(no description set)';
 
   @override
-  String get inspectorDescribeHint => 'Edit description';
+  String get inspectorDescribeHint => 'Describe';
 
   @override
-  String get inspectorSummary => 'Summary';
+  String get inspectorSummary => 'Subject';
 
   @override
   String get inspectorDetails => 'Details (optional)';
@@ -1195,7 +1195,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get inspectorParentCopy => 'Copy change id';
+  String get inspectorParentCopy => 'Copy change ID';
 
   @override
   String get inspectorParentSelect => 'Select parent';
@@ -1269,7 +1269,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorAbsorb => 'Absorb into ancestors';
 
   @override
-  String get inspectorAbsorbNothing => 'Nothing to absorb: no hunk belongs to an earlier change.';
+  String get inspectorAbsorbNothing => 'Nothing to absorb: no part belongs to an earlier change.';
 
   @override
   String get inspectorDescriptionChanged => 'The description changed since you opened this.';
@@ -1281,10 +1281,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorSquashConfirm => 'Squash';
 
   @override
-  String get inspectorSelectAll => 'Select all';
+  String get inspectorSelectAll => 'Pick all';
 
   @override
-  String get inspectorDeselectAll => 'Deselect all';
+  String get inspectorDeselectAll => 'Unpick all';
 
   @override
   String get inspectorCommit => 'Commit';
@@ -1334,18 +1334,18 @@ class AppLocalizationsEn extends AppLocalizations {
       other: 'stay',
       one: 'stays',
     );
-    return '$names $_temp0 on this change, with the selected part';
+    return '$names $_temp0 on this change, with what you picked';
   }
 
   @override
   String get inspectorSplitAllHint =>
-      'Every change is picked — Split needs something left behind. To describe this change, click its title.';
+      'Everything is picked — Split needs something left behind. To describe this change, click its description.';
 
   @override
-  String get inspectorComposerSummaryAt => 'Summary of what you did';
+  String get inspectorComposerSummaryAt => 'Subject: what you did';
 
   @override
-  String get inspectorComposerSummarySplit => 'Summary of the selected changes';
+  String get inspectorComposerSummarySplit => 'Subject: what the picked parts do';
 
   @override
   String get inspectorComposerNewWorkingCopy => 'New working copy';
@@ -1362,7 +1362,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get inspectorComposerSelected => 'Selected';
+  String get inspectorComposerSelected => 'Picked';
+
+  @override
+  String get inspectorComposerEverything => 'Everything';
 
   @override
   String get inspectorComposerEmpty => 'empty';
@@ -1436,10 +1439,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorBusy => 'Another action is running';
 
   @override
-  String get inspectorChanges => 'Changes';
+  String get inspectorChanges => 'Files';
 
   @override
-  String get inspectorLoadingChanges => 'Loading changes';
+  String get inspectorLoadingChanges => 'Loading files';
 
   @override
   String inspectorFileCount(int count) {
@@ -1464,10 +1467,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get inspectorEmptyWorkingCopy => 'No changes yet — whatever you edit in your editor lands here.';
+  String get inspectorEmptyWorkingCopy => 'No file changes yet — whatever you edit in your editor lands here.';
 
   @override
-  String get inspectorEmptyMerge => 'A merge — no changes of its own.';
+  String get inspectorEmptyMerge => 'A merge — no file changes of its own.';
 
   @override
   String get inspectorEmptyRoot => 'The root of all history.';
@@ -1531,7 +1534,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorMarkNotViewed => 'Mark as not viewed';
 
   @override
-  String get inspectorViewedFolded => 'Viewed — diff folded away. Click to show it again.';
+  String get inspectorViewedFolded => 'Viewed — diff collapsed. Click to expand it.';
 
   @override
   String get inspectorFileList => 'File list';
@@ -1767,7 +1770,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorSplitTooltip => 'Drag to resize · double-click to reset';
 
   @override
-  String get inspectorModeCheck => 'Select the executable bit change';
+  String get inspectorModeCheck => 'Pick the executable bit';
 
   @override
   String get inspectorDiffNoLines => 'No line changes';
@@ -1820,7 +1823,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diffOptionsNote =>
-      'Every diff follows these. A Context lines pick writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see.';
+      'Every diff follows these. Choosing Context lines writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see.';
 
   @override
   String inspectorGapClosed(int count) {
@@ -2092,15 +2095,15 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count hunks of $name',
-      one: 'a hunk of $name',
+      other: '$count parts of $name',
+      one: 'a part of $name',
     );
     return '$_temp0';
   }
 
   @override
   String dragDiffHunksFrom(int count, int files) {
-    return '$count hunks from $files files';
+    return '$count parts from $files files';
   }
 
   @override
@@ -2124,7 +2127,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get dragBackwardsWarning => 'Moves the bookmark back. A push drops the later commits from the shared branch.';
+  String get dragBackwardsWarning =>
+      'The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.';
 
   @override
   String get dropMenuLabel => 'Drop actions';
@@ -2157,7 +2161,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String toastTagSet(String names, String target) {
-    return 'Set tag $names on $target';
+    return 'Created tag $names on $target';
+  }
+
+  @override
+  String toastTagMoved(String names, String target) {
+    return 'Moved tag $names to $target';
   }
 
   @override
@@ -2227,7 +2236,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toastNothingUndone => 'Nothing undone — another operation came after it';
 
   @override
-  String get toastNoIgnoreFile => 'No ignore file can take the rule';
+  String get toastNoIgnoreFile => 'Nothing ignored — every .gitignore here is a link, and jj skips those.';
 
   @override
   String toastNothingRan(String reason) {
@@ -2489,7 +2498,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String menuTagSet(String names) {
-    return 'Set Tag $names';
+    return 'Create Tag $names';
+  }
+
+  @override
+  String menuTagMove(String names) {
+    return 'Move Tag $names';
   }
 
   @override
@@ -2582,7 +2596,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get operationChangesNoFiles => 'No file changes';
 
   @override
-  String get undoTimelineNoRunner => 'Available once the commit graph is shown';
+  String get undoTimelineNoRunner => 'Available once the graph is shown';
 
   @override
   String get undoTimelineBusy => 'Another action is running';
@@ -2786,7 +2800,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get refDeleteOnPushNote =>
-      'Undo works until you push. A plain push skips deletions; the Push sheet offers to push them.';
+      'Undo works until you push. A plain push skips deletions; the Push window offers to push them.';
 
   @override
   String refDeleteNow(String remotes) {
@@ -2931,7 +2945,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get ignoreKept => 'jj keeps tracking the files without a check, despite the rule.';
+  String get ignoreKept => 'jj keeps tracking the files you don’t pick, despite the rule.';
 
   @override
   String get ignoreNoMatch => 'No file in @ matches. The rule holds for new files.';
@@ -2994,7 +3008,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cardMenuCopy => 'Copy';
 
   @override
-  String get cardMenuCopyChangeId => 'Change id';
+  String get cardMenuCopyChangeId => 'Change ID';
 
   @override
   String get cardMenuCopyDescription => 'Description';
@@ -3264,7 +3278,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get revsetConfigsName => 'Name';
 
   @override
-  String get revsetConfigsDefaultSearch => 'Default search';
+  String get revsetConfigsDefaultSearch => 'Default configuration';
 
   @override
   String get revsetConfigsDefaultHint => 'Listed first in the search menu — ✕ in the search field returns to it';
@@ -3350,7 +3364,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String revsetConfigsNoFilters(String expression) {
-    return 'No filters — shows every commit ($expression).';
+    return 'No filters — shows every change ($expression).';
   }
 
   @override
@@ -3383,14 +3397,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get revsetConfigsOk => 'OK';
 
   @override
-  String get revsetConfigsDiscardTitle => 'Discard changes?';
+  String get revsetConfigsDiscardTitle => 'Discard your edits?';
 
   @override
   String get revsetConfigsDiscardBody =>
       'Your edits to the configurations haven’t been applied. Cancel keeps them here.';
 
   @override
-  String get revsetConfigsDiscard => 'Discard changes';
+  String get revsetConfigsDiscard => 'Discard edits';
 
   @override
   String get settingsWindowTitle => 'Settings';
@@ -3437,7 +3451,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsFromScope(String scope) {
-    return 'From $scope config';
+    String _temp0 = intl.Intl.selectLogic(
+      scope,
+      {
+        'repo': 'repository',
+        'other': '$scope',
+      },
+    );
+    return 'From $_temp0 config';
   }
 
   @override
@@ -3642,7 +3663,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsDiffContext => 'Context lines';
 
   @override
-  String get settingsDiffContextHint => 'Unchanged lines shown around each change.';
+  String get settingsDiffContextHint => 'Unchanged lines shown around each part.';
 
   @override
   String get settingsDiffFileList => 'File list';
@@ -3820,7 +3841,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRemoteSetUrlVerb => 'Set URL';
 
   @override
-  String get settingsRemoteReservedHelp => 'jj uses the name git for the repository on disk. Pick another name.';
+  String get settingsRemoteReservedHelp => 'jj uses the name git for the repository on disk. Choose another name.';
 
   @override
   String settingsRemoteNonstandardHelp(String command) {
@@ -3852,7 +3873,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsConfigIntroProject(String name) {
-    return 'jj’s settings for $name only. They win over your user file.';
+    return 'jj’s settings for $name only. They win over your user config.';
   }
 
   @override
@@ -3972,7 +3993,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsImmutableIntro =>
-      'jj won’t rewrite these changes or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they’re hatched.';
+      'jj won’t rewrite these commits or anything below them: no edit, describe, squash, rebase or abandon. New change on top and Revert still work. In the graph they’re hatched.';
 
   @override
   String get settingsImmutableBuiltIn => 'Built in';
@@ -4067,8 +4088,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'changes are immutable',
-      one: 'change is immutable',
+      other: 'commits are immutable',
+      one: 'commit is immutable',
     );
     return '$_temp0';
   }
@@ -4362,7 +4383,7 @@ class AppLocalizationsEn extends AppLocalizations {
         'other': 'bookmark',
       },
     );
-    return 'Every $_temp0 you track that has something to send, except the ones you deleted here — on any branch, not only up to @.';
+    return 'Every $_temp0 you track that has something to send, except the ones you deleted here — also those outside @’s history.';
   }
 
   @override
@@ -4404,7 +4425,7 @@ class AppLocalizationsEn extends AppLocalizations {
         'other': 'bookmark',
       },
     );
-    return 'Nothing to push. Tick a $_temp0.';
+    return 'Nothing to push. Pick a $_temp0.';
   }
 
   @override
@@ -4416,7 +4437,7 @@ class AppLocalizationsEn extends AppLocalizations {
         'other': 'bookmark',
       },
     );
-    return 'Nothing to push. Tick a $_temp0, or push $rev as a new one.';
+    return 'Nothing to push. Pick a $_temp0, or push $rev as a new one.';
   }
 
   @override
@@ -4527,7 +4548,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushSheetSigning =>
-      'revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.';
+      'revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed commit IDs can differ from this preview; immutable commits go out unsigned.';
 
   @override
   String pushSheetSigningPlan(int count) {
@@ -4535,8 +4556,8 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Signs $count commits: revsets.git-sign-on-push names them, so the push signs them and rebases their descendants, and the pushed ids can differ from this preview.',
-      one: 'Signs 1 commit: revsets.git-sign-on-push names it, so the push signs it and rebases its descendants, and the pushed ids can differ from this preview.',
+          'Signs $count commits: revsets.git-sign-on-push names them, so the push signs them and rebases their descendants, and the pushed commit IDs can differ from this preview.',
+      one: 'Signs 1 commit: revsets.git-sign-on-push names it, so the push signs it and rebases its descendants, and the pushed commit IDs can differ from this preview.',
       zero: 'Signs nothing: revsets.git-sign-on-push names no mutable commit to push.',
     );
     return '$_temp0';
@@ -4588,7 +4609,7 @@ class AppLocalizationsEn extends AppLocalizations {
       other: 'have',
       one: 'has',
     );
-    return 'Push stopped. $remotes may already have taken some refs; jj recorded none of them. A Fetch shows what $remotes $_temp0.';
+    return 'Push stopped. $remotes may already have taken some bookmarks or tags; jj recorded none of them. A Fetch shows what $remotes $_temp0.';
   }
 
   @override
@@ -4602,7 +4623,7 @@ class AppLocalizationsEn extends AppLocalizations {
       other: 'have',
       one: 'has',
     );
-    return 'Push stopped. $remotes may already have taken more refs; jj recorded none of those. A Fetch shows what $remotes $_temp0.';
+    return 'Push stopped. $remotes may already have taken more bookmarks or tags; jj recorded none of those. A Fetch shows what $remotes $_temp0.';
   }
 
   @override
@@ -4635,7 +4656,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp2 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count operations run',
+      other: '$count actions run',
       one: '$_temp1',
     );
     return '$_temp0 while $_temp2?';
@@ -4655,7 +4676,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp1 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count operations failed.',
+      other: '$count actions failed.',
       one: '$_temp0',
     );
     String _temp2 = intl.Intl.selectLogic(
@@ -4698,7 +4719,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp1 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Waiting for $count operations…',
+      other: 'Waiting for $count actions…',
       one: '$_temp0',
     );
     return '$_temp1';
@@ -4840,15 +4861,15 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'their',
-      one: 'its',
+      other: 'pushes to $earlier are',
+      one: 'push to $earlier is',
     );
-    return 'The push stopped at $remote. $earlier already got $_temp0 refs.';
+    return 'The push stopped at $remote. The $_temp0 done.';
   }
 
   @override
   String pushSheetStoppedAtFirst(String remote) {
-    return 'The push stopped at $remote. No remote got its refs.';
+    return 'The push stopped at $remote. Nothing was pushed.';
   }
 
   @override
@@ -4876,11 +4897,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get pushHelpNoDescription => 'jj won’t push a commit without a message. Describe it first, or allow it.';
+  String get pushHelpNoDescription =>
+      'jj won’t push a commit without a description (Git: commit message). Describe it first, or allow it.';
 
   @override
   String get pushHelpNoDescriptionWorkingCopy =>
-      'jj won’t push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.';
+      'jj won’t push a commit without a description (Git: commit message). @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.';
 
   @override
   String get pushHelpNoAuthor =>
@@ -4918,7 +4940,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toastUntrackedHelp =>
-      'In Git a branch follows its remote counterpart; jj links a local bookmark to its remote one only once you track it — then fetches and pushes keep them together.';
+      'In Git a branch follows its remote counterpart; in jj a local bookmark does so only once you track it — then fetches and pushes keep them together.';
 
   @override
   String get toastTrack => 'Track';
@@ -4974,22 +4996,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tipSquashWithDescription => 'Moves this change’s work into its parent, with the description written here.';
 
   @override
-  String get tipAbsorb =>
-      'Moves each piece of this change’s work into the earlier change that last touched those lines.';
+  String get tipAbsorb => 'Moves each part of this change into the earlier change that last touched those lines.';
 
   @override
-  String get tipDiscard => 'Sets the picked work back to the parent’s content (Git: restore).';
+  String get tipDiscard => 'Sets the picked parts back to the parent’s content (Git: restore).';
 
   @override
   String get tipCommit =>
-      'Puts the picked work into a change with this description; the rest stays in a new @ (Git: commit).';
+      'Puts the picked parts into a change with this description; the rest stays in a new @ (Git: commit).';
 
   @override
   String get tipCommitAll =>
       'Records all your work under this description and starts a new, empty @ on top (Git: commit).';
 
   @override
-  String get tipSplit => 'Splits the picked work off into a change of its own, with this description.';
+  String get tipSplit => 'Splits the picked parts off into a change of their own, with this description.';
 
   @override
   String get tipRestoreOperation =>
@@ -5023,7 +5044,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String tipPushNotCreated(String name, String remote) {
-    return '$name isn’t on $remote yet, and jj doesn’t create it there by itself. Tick the box to create it.';
+    return '$name isn’t on $remote yet, and jj doesn’t create it there by itself. Pick this line to create it there.';
   }
 
   @override
@@ -5057,8 +5078,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tipClone => 'Copies the remote repository into the folder and opens it as a project (Git: clone).';
 
   @override
-  String get tipLogVariant => 'Shows these commits in the graph.';
+  String get tipLogVariant => 'Shows these changes in the graph.';
 
   @override
-  String get tipFilter => 'Shows only the commits this filter matches.';
+  String get tipFilter => 'Shows only the changes this filter matches.';
 }

@@ -377,7 +377,10 @@ void main() {
     expect(rig.sync.log.where((entry) => entry.startsWith('cancel jj git push')), hasLength(1));
     expect(window.stopped, isNotNull);
     expect(rig.toastKinds, hasLength(1));
-    expect(await _toastText(tester, rig.toasts), startsWith('Push stopped. origin may already have taken some refs'));
+    expect(
+      await _toastText(tester, rig.toasts),
+      startsWith('Push stopped. origin may already have taken some bookmarks or tags'),
+    );
     expect(answer(), isTrue);
   });
 
@@ -391,7 +394,10 @@ void main() {
     rig.sheet.stop();
     await tester.pump();
     expect(rig.sync.log.where((entry) => entry.startsWith('cancel jj git push')), hasLength(1));
-    expect(await _toastText(tester, rig.toasts), startsWith('Push stopped. origin may already have taken some refs'));
+    expect(
+      await _toastText(tester, rig.toasts),
+      startsWith('Push stopped. origin may already have taken some bookmarks or tags'),
+    );
     expect(answer(), isTrue);
   });
 

@@ -814,7 +814,7 @@ void main() {
         keep: HunkChoice(left: <String>[], files: <FileSelection>[]),
       ),
     );
-    expect(text(tester), 'Discarded a hunk of x.txt from vruxwmqvz');
+    expect(text(tester), 'Discarded a part of x.txt from vruxwmqvz');
     expect(buttons(tester), <String>['Undo']);
     await tester.tap(find.text('Undo'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -879,7 +879,7 @@ void main() {
         what: hunks,
       ),
     );
-    expect(text(tester), 'Moved 3 hunks from 2 files into a new change before kxqpsytn');
+    expect(text(tester), 'Moved 3 parts from 2 files into a new change before kxqpsytn');
   });
 
   toastTest('Story 10.27: a dropped split refused while its change is selected is toasted', (tester) async {
@@ -945,12 +945,13 @@ void main() {
     expect(text(tester), 'Stopped tracking tag v1@origin');
   });
 
-  toastTest('Story 10.45: tag set says which tag went on which change, with Undo', (tester) async {
-    await run(tester, const GraphTagSet(<String>['v9'], revision: _b));
-    expect(text(tester), 'Set tag v9 on vruxwmqvz');
+  toastTest('a new tag reads as created, one that moves as moved, each with its change and Undo', (tester) async {
+    await run(tester, const GraphTagSet(<String>['v1.5.0'], revision: _b));
+    expect(text(tester), 'Created tag v1.5.0 on vruxwmqvz');
     expect(buttons(tester), <String>['Undo']);
-    await run(tester, const GraphTagSet(<String>['v1'], revision: _b, allowMove: true));
-    expect(text(tester), 'Set tag v1 on vruxwmqvz');
+    await run(tester, const GraphTagSet(<String>['v1.5.0'], revision: _b, allowMove: true));
+    expect(text(tester), 'Moved tag v1.5.0 to vruxwmqvz');
+    expect(buttons(tester), <String>['Undo']);
   });
 
   toastTest('an ignore names its rule and how many files it stopped tracking; its Undo says that the rule stays', (
@@ -1387,6 +1388,15 @@ void main() {
     await run(tester, const GraphRebase(revisions: <String>[_a], insertAfter: <String>[_c]));
     expectToastLinesPainted(tester);
     expect(tester.getSize(find.byType(ZsToast)).height, greaterThan(36));
+  });
+
+  toastTest('the reason why "Ignore…" has no file shows whole beside an open inspector', (tester) async {
+    // The room that the inspector leaves at the least window width.
+    tester.view.physicalSize = const Size(320, 800);
+    toasts.show(noIgnoreFileToast());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expectToastLinesPainted(tester);
   });
 
   toastTest('a short refusal keeps the height of one line', (tester) async {

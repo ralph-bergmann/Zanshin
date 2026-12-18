@@ -156,8 +156,10 @@ void main() {
       tester,
     ) async {
       final _Rig rig = await _start(tester, window: const Size(1041, 900), respond: design);
-      Finder popover() =>
-          find.ancestor(of: find.text('This revset hides part of the history'), matching: find.byType(ZsMenuMaterial));
+      Finder popover() => find.ancestor(
+        of: find.text('This revset leaves out part of the history'),
+        matching: find.byType(ZsMenuMaterial),
+      );
       Future<void> hover(TestGesture mouse) async {
         await mouse.moveTo(tester.getCenter(chip));
         await tester.pump(const Duration(milliseconds: 100));
@@ -212,7 +214,7 @@ void main() {
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(5, 895));
       addTearDown(mouse.removePointer);
-      final Finder titleText = find.text('This revset hides part of the history');
+      final Finder titleText = find.text('This revset leaves out part of the history');
       final Offset chipCentre = tester.getCenter(chip);
       await mouse.moveTo(chipCentre);
       await tester.pump(const Duration(milliseconds: 80));
@@ -223,7 +225,7 @@ void main() {
       expect(find.text('Stacks never span a gap. Hover a marker for details.'), findsOneWidget);
       expect(find.textContaining('direct parent', findRichText: true), findsOneWidget);
       expect(
-        find.textContaining('commits in between are hidden · ${counts.dashed}×', findRichText: true),
+        find.textContaining('commits in between are elided · ${counts.dashed}×', findRichText: true),
         findsOneWidget,
       );
       expect(
@@ -253,7 +255,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
-    const title = 'This revset hides part of the history';
+    const title = 'This revset leaves out part of the history';
 
     testWidgets('VoiceOver activation and Enter open the popover at once, and close it', (tester) async {
       await _start(tester, respond: design);
@@ -389,7 +391,7 @@ void main() {
       expect(popover.width, 340);
       expect(popover.top, button.bottom + 14);
       expect(popover.right, button.right + 5);
-      expect(find.text('GRAPH VIEW'), findsOneWidget);
+      expect(find.text('VIEW OPTIONS'), findsOneWidget);
       for (final label in <String>['Layout', 'Detailed cards', 'Group stacks', 'Card width']) {
         expect(find.descendant(of: viewOptions, matching: find.text(label)), findsOneWidget);
       }

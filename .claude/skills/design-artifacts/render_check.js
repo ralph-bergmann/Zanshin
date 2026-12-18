@@ -273,7 +273,7 @@ const components = async () => {
       return h(Z.PushDialog, { width: 560, remotes: two, defaultRemotes: two, bookmarks, ...s, onRemote: up("remote"), onSelect: up("selected"), onCreated: up("created"), onBulk: up("bulk"), onAllow: up("allow"), ...p });
     });
     await step("Push, the small checkbox of a second remote", async () => {
-      const off = "beta isn’t on upstream yet, and jj doesn’t create it there by itself. Tick the box to create it.", made = "Push creates beta on upstream. From then on jj git push keeps it up to date there too.";
+      const off = "beta isn’t on upstream yet, and jj doesn’t create it there by itself. Pick this line to create it there.", made = "Push creates beta on upstream. From then on jj git push keeps it up to date there too.";
       open([beta, docs, main]);
       is("Push: one line has it, off, and says so", [$$(".zs-push-dests .zs-check").length, on(small("beta")), pills("beta"), small("beta").getAttribute("aria-label")], [1, false, ["will not be pushed"], "beta on upstream, will not be pushed"]);
       is("Push: it stands before the remote's name, 13 wide, and the line is dimmed", [small("beta").offsetWidth, !!small("beta").closest(".zs-push-remote"), getComputedStyle($$(".zs-push-move", rowOf("beta"))[1]).color === getComputedStyle($(".zs-push-remote")).color], [13, true, true]);
@@ -370,7 +370,7 @@ const components = async () => {
       const mode = async (text) => (await tip($$(".zs-push-bk").find((b) => b.textContent === text)))[0];
       for (const [rows, word] of [[[main], "bookmark"], [[main, v2], "bookmark or tag"]]) {
         open(rows);
-        is("Push: Tracked and All, " + word, [await mode("Tracked"), await mode("All")], ["Every " + word + " you track that has something to send, except the ones you deleted here — on any branch, not only up to @.", "Every " + word + " that has something to send, except the ones you deleted here — new ones too, jj tracks them."]);
+        is("Push: Tracked and All, " + word, [await mode("Tracked"), await mode("All")], ["Every " + word + " you track that has something to send, except the ones you deleted here — also those outside @’s history.", "Every " + word + " that has something to send, except the ones you deleted here — new ones too, jj tracks them."]);
       }
     });
     await step("Push, two pushes of which one failed", async () => {
@@ -827,7 +827,7 @@ const dropMenu = async () => {
     is("a copy keeps conflict and files", [said.includes("conflict"), said.includes("empty")], [true, false]); await done();
     is("a copy keeps the author", (await label("vruxwmqv", "Release v1.0.0")).includes(", Alice, now"), true); await done();
     await inspect((await copy("plkmnvxo", "srkvzmop", "swipe gestures")).made.dataset.change);
-    is("a copy keeps the description and every file", [$(".zk-ins-top").textContent.includes("light haptic"), $(".zk-ch-meta").textContent], [true, "4 files"]); await done();
+    is("a copy keeps the description and every file", [$(".zk-ins-top").textContent.includes("light haptic"), $(".zk-ch-meta").textContent], [true, "4"]); await done();
   });
   await check("merge while describing", async () => {
     await menuOn(card(wc())); menuRow("Describe").click(); await wait(400);
@@ -886,7 +886,7 @@ const dropMenu = async () => {
     const at = wc();
     await drop(card("plkmnvxo"), at, "Squash into this change"); await inspect(at);
     is("squash: the only description stays", [$(".zk-ins-subj").textContent, $(".zk-ins-top").textContent.includes("light haptic")], ["feat(onboarding): swipe gestures + haptic feedback", true]);
-    is("squash: the files arrive", fileCount(), "4 files"); await done();
+    is("squash: the files arrive", fileCount(), "4"); await done();
     await drop(card("tnrkslqw"), "srkvzmop", "Squash into this change"); await inspect("srkvzmop");
     is("squash: of two descriptions the target's stays", $(".zk-ins-subj").textContent, "release: bump to 1.1.0-rc1"); await done();
   });
@@ -913,11 +913,19 @@ const dropMenu = async () => {
       is("abandon @ " + id + ": a parent behind a gap stays behind it", gaps() - before, more);
       await inspect(made); is("abandon @ " + id + ": on all its parents", parents(), want); await done(2);
     });
+  await check("the composer on @", async () => {
+    await run("plkmnvxo", "Edit"); await inspect("plkmnvxo");
+    const reads = () => { const b = $(".zk-comp-ft .zs-btn--primary"); return [$(".zk-comp .is-sel .zk-comp-l").textContent, b.textContent, b.disabled]; };
+    $('.zk-ins [aria-label="Unpick all"]').click(); await wait(100);
+    is("the composer on @: nothing picked commits everything", reads(), ["Everything", "Commit all", false]);
+    $(".zs-diff-gut .zs-check").click(); await wait(100);
+    is("the composer on @: a pick commits only itself", reads(), ["Picked", "Commit", false]); await done();
+  });
   await check("every file moved", async () => {
-    await inspect("tnrkslqw"); $('.zk-ins [aria-label="Select all"]').click(); await wait(100);
+    await inspect("tnrkslqw"); $('.zk-ins [aria-label="Pick all"]').click(); await wait(100);
     await drop($(".zk-ins .zs-file"), "mrplxqwv", "Move into this change");
     toastSays("every file moved: the toast names the move", "Moved 2 files into mrplxqwv");
-    is("every file moved: the inspector shows the target with the files", [inspected(), fileCount()], ["mrplxqwv", "4 files"]);
+    is("every file moved: the inspector shows the target with the files", [inspected(), fileCount()], ["mrplxqwv", "4"]);
     is("every file moved: the empty source goes, its parent gets the bookmark", [!!card("tnrkslqw"), await bookmarks("kzrmqvnt")], [false, ["exp/riverpod-3 — local only"]]); await done();
   });
   await check("the card menu's insert after, across a gap", async () => {

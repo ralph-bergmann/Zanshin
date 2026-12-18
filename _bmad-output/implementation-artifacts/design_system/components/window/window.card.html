@@ -45,7 +45,7 @@
   const ProjectsWin = ({ active }) => (
     <Window title="Projects" active={active} buttons={{ close: true, zoom: true }} width={900} height={560} sidebarWidth={200}
       sidebar={<><div className="brand"><NamiMark size={28} chip/>Zanshin</div><div className="nav"><button className="zs-dialog-navitem is-on"><Icon name="folder-open" size="md"/><span>Projects</span></button><button className="zs-dialog-navitem"><Icon name="cloud" size="md"/><span>Remotes</span></button><button className="zs-dialog-navitem"><Icon name="settings" size="md"/><span>Settings…</span></button></div></>}
-      header={<><span className="zs-win-grow"></span><SearchField placeholder="Search projects, paths…" value="" onChange={() => {}} style={{ width: 220 }}/><Button size="md" variant="primary" icon="plus" iconSize="sm">Add directory</Button></>}>
+      header={<><span className="zs-win-grow"></span><SearchField placeholder="Search projects, paths…" value="" onChange={() => {}} style={{ width: 220 }}/><Button size="md" variant="primary" icon="plus" iconSize="sm">Add folder</Button></>}>
       <div className="tree" role="tree">
         <ProjectRow kind="group" name="Work" expanded count={3} depth={0}/>
         <ProjectRow depth={1} name="MyApp" path="~/code/work/myapp" branch="feature/new-ui" status="dirty" ahead={6} lastOpened="now" open selected/>

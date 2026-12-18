@@ -37,7 +37,7 @@ export interface SearchRowProps extends Omit<React.HTMLAttributes<HTMLDivElement
   mono?: boolean;
   /** "(no description set)" */
   dim?: boolean;
-  /** right column: counts (tabular), author · date, "not in view"; on a bookmark or tag row the actions before the change id
+  /** right column: counts (tabular), author · date, "not in the graph"; on a bookmark or tag row the actions before the change id
    * (Track on an untracked remote ref, New change here) — on the active row only: the hovered row, else the keyboard row */
   meta?: React.ReactNode;
   /** the keyboard row: --accent-soft, icon in accent (give it an id for the field's aria-activedescendant). Hover is --fl-hover and does not move it. */

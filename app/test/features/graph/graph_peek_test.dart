@@ -288,7 +288,7 @@ void main() {
       final Finder distance = find.byKey(const ValueKey<String>('peek-distance'));
       expect(find.descendant(of: distance, matching: find.text('3 days earlier · right below')), findsOneWidget);
       expect(find.descendant(of: distance, matching: find.byType(ZanshinIcon)), findsOneWidget);
-      expect(find.text('Click: details · Double-click: jj edit'), findsNothing, reason: 'the action takes its place');
+      expect(find.text('Click: select · Double-click: jj edit'), findsNothing, reason: 'the action takes its place');
       final Rect action = tester.getRect(find.byKey(const ValueKey<String>('a')));
       final Rect peek = tester.getRect(find.byType(GraphPeek));
       expect(action.right, closeTo(peek.right - 14, 1));
@@ -300,7 +300,7 @@ void main() {
       await tester.pumpWidget(shellHost(const Center(child: GraphPeek(data: d, nowMs: 0))));
       expect(tester.widget<Text>(find.byKey(const ValueKey<String>('peek-description'))).maxLines, isNull);
       expect(find.byKey(const ValueKey<String>('peek-distance')), findsNothing);
-      expect(find.text('Click: details · Double-click: jj edit'), findsOneWidget);
+      expect(find.text('Click: select · Double-click: jj edit'), findsOneWidget);
     });
   });
 

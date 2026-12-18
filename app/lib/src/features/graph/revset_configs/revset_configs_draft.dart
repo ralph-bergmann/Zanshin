@@ -42,7 +42,7 @@ class RevsetConfigsDraft extends ChangeNotifier {
   /// Whether the edits differ from what is stored.
   bool get dirty => !listEquals(_configs, _stored.revsetConfigs) || _home != _stored.effectiveRevsetDefault;
 
-  /// Whether the selected entry's Default search switch is locked on: `jj log` while it is the default.
+  /// Whether the selected entry's Default configuration switch is locked on: `jj log` while it is the default.
   bool get homeLocked => _selected == revsetDefaultLog && _home == revsetDefaultLog;
 
   /// [stored] with the draft's configurations and default.

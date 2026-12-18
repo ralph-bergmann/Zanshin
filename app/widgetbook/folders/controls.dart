@@ -1025,7 +1025,7 @@ class _TextFieldStateCell extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: 160,
     child: ZsTextField(
-      placeholder: 'Summary',
+      placeholder: 'Subject',
       controller: cell.state == MatrixState.readOnly
           ? cell.own(() => ZsTextEditingController(text: 'feat: swipe'))
           : null,
@@ -1159,8 +1159,8 @@ List<ZsMenuEntry> _menuEntries() => const <ZsMenuEntry>[
   ZsMenuItem(
     label: 'Copy',
     submenu: <ZsMenuEntry>[
-      ZsMenuItem(label: 'Change id', mono: true, text: 'change id'),
-      ZsMenuItem(label: 'Commit id', mono: true, text: 'commit id'),
+      ZsMenuItem(label: 'Change ID', mono: true, text: 'change id'),
+      ZsMenuItem(label: 'Commit ID', mono: true, text: 'commit id'),
     ],
   ),
   ZsMenuSeparator(),
@@ -1274,7 +1274,7 @@ const _squashMenu = <ZsMenuEntry>[
     label: 'Absorb into ancestors',
     cmd: 'jj absorb --from kmnvxoqp',
     enabled: false,
-    tooltip: 'Nothing to absorb: no hunk belongs to an earlier change.',
+    tooltip: 'Nothing to absorb: no part belongs to an earlier change.',
   ),
 ];
 
@@ -1357,7 +1357,7 @@ const _composerMenu = <ZsMenuEntry>[
   ZsMenuItem(
     label: 'Commit',
     cmd: 'jj commit',
-    note: 'feature stays on this change, with the selected part',
+    note: 'feature stays on this change, with what you picked',
     noteIcon: ZI.bookmark,
   ),
 ];
@@ -1445,7 +1445,7 @@ Widget _splitButtonInteractive(BuildContext context) {
         onPressed: () {},
         disabledReason: reason,
         menuDisabledReason: menuReason,
-        tooltip: reason ?? 'Splits the picked work off into a change of its own, with this description.',
+        tooltip: reason ?? 'Splits the picked parts off into a change of their own, with this description.',
         cmd: 'jj split -r qkynoyuu',
         identifier: 'split-button',
       ),
@@ -1672,9 +1672,9 @@ Widget _popoverMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 ]);
 
 Widget _popoverInteractive(BuildContext context) => _Live(
-  // The Graph view popover of DS components/surfaces/surfaces.card.html.
+  // The View options popover of DS components/surfaces/surfaces.card.html.
   ZsPopover(
-    label: 'Graph view',
+    label: 'View options',
     identifier: 'popover',
     width: 300,
     child: Column(
@@ -1682,7 +1682,7 @@ Widget _popoverInteractive(BuildContext context) => _Live(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 2,
       children: <Widget>[
-        const ZsPopoverHeader('Graph view'),
+        const ZsPopoverHeader('View options'),
         ZsOptionRow(
           label: 'Layout',
           child: _Stateful<String>(

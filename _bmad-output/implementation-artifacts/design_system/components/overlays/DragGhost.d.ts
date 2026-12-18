@@ -14,7 +14,7 @@ export interface DragGhostProps {
   /** bookmark: the leading part (ticket id or last segment) and the rest */
   bookmark?: string;
   rest?: string;
-  /** diff: file status (omit for multi-file), label ("swipe_controller.dart", "2 hunks of …"), counts ·
+  /** diff: file status (omit for multi-file), label ("swipe_controller.dart", "2 parts of …"), counts ·
    *  project: the status key of its dot (as ProjectRow) and its name as label · group: its name as label */
   status?: "M" | "A" | "D" | null | "clean" | "dirty" | "ahead" | "behind" | "diverged" | "conflict" | "missing" | "syncing" | "stale";
   label?: string;

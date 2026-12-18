@@ -60,8 +60,8 @@ void main() {
       expect(rig.source.requests.single.revset, 'author(exact:"Lena König")');
       expect(_fieldText(tester), 'Lena König');
       expect(find.text('Author'), findsOneWidget);
-      expect(_tooltip('Back to the default search — jj log'), findsOneWidget);
-      await tester.tap(_tooltip('Back to the default search — jj log'));
+      expect(_tooltip('Back to the default configuration — jj log'), findsOneWidget);
+      await tester.tap(_tooltip('Back to the default configuration — jj log'));
       await tester.pump();
       expect(rig.source.requests, hasLength(2));
       expect(rig.source.requests.last.revset, rig.source.defaults.log);
@@ -199,7 +199,7 @@ void main() {
             )
             .first,
       );
-      expect((allTip.message, allTip.cmd), ('Shows these commits in the graph.', "jj log -r 'all()'"));
+      expect((allTip.message, allTip.cmd), ('Shows these changes in the graph.', "jj log -r 'all()'"));
       expect(_rows(tester).first.active, isTrue, reason: 'the keyboard row starts on the current row');
       expect(calm.held, isTrue);
       await _key(tester, LogicalKeyboardKey.arrowDown);
@@ -284,7 +284,7 @@ void main() {
       expect(toMine.revset, 'mine()');
       expect(find.text('Mine'), findsOneWidget, reason: 'the field reads `\$ Mine`');
 
-      await tester.tap(_tooltip('Back to the default search — Locks'));
+      await tester.tap(_tooltip('Back to the default configuration — Locks'));
       await tester.pump();
       expect(search.view, GraphShownView.defaultSearch);
       final GraphRequest backToDefault = requests.last;
@@ -395,7 +395,7 @@ void main() {
       expect(find.text('Lena König'), findsOneWidget);
       expect(find.text('''jj log -r 'author(exact:"Lena König")\''''), findsOneWidget);
       expect(
-        tester.widget<ZsTooltip>(_tooltip('Shows only the commits this filter matches.')).cmd,
+        tester.widget<ZsTooltip>(_tooltip('Shows only the changes this filter matches.')).cmd,
         '''jj log -r 'author(exact:"Lena König")\'''',
       );
       final int before = rig.source.requests.length;
@@ -528,7 +528,7 @@ void main() {
       await tester.tap(_field());
       await _type(tester, 'c: hid1');
       expect(rig.searchSource.findCalls.map((c) => c.expression), contains('hid1'));
-      expect(find.text('not in view'), findsOneWidget);
+      expect(find.text('not in the graph'), findsOneWidget);
       final int before = rig.source.requests.length;
       await _key(tester, LogicalKeyboardKey.enter);
       await tester.pump();

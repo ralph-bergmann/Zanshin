@@ -254,14 +254,14 @@ void main() {
       expect((_partialDiff.source as SelectionDropSource).paths, <String>['a.txt', 'b.txt']);
     });
 
-    test('Story 10.27: the label names one file, N files, a hunk of x, N hunks of x or N hunks from M files', () {
+    test('Story 10.27: the label names one file, N files, a part of x, N parts of x or N parts from M files', () {
       String label(int files, int hunks, {bool whole = true, String? name}) =>
           graphDiffLabel(_en, GraphDiffWhat(files: files, hunks: hunks, whole: whole, name: name));
       expect(label(1, 3, name: 'a.txt'), 'a.txt');
       expect(label(3, 7), '3 files');
-      expect(label(1, 1, whole: false, name: 'a.txt'), 'a hunk of a.txt');
-      expect(label(1, 2, whole: false, name: 'a.txt'), '2 hunks of a.txt');
-      expect(label(2, 4, whole: false), '4 hunks from 2 files');
+      expect(label(1, 1, whole: false, name: 'a.txt'), 'a part of a.txt');
+      expect(label(1, 2, whole: false, name: 'a.txt'), '2 parts of a.txt');
+      expect(label(2, 4, whole: false), '4 parts from 2 files');
     });
 
     test('bookmarks with @ or a remote never drag', () {

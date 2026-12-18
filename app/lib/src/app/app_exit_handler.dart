@@ -27,7 +27,7 @@ Future<AppExitResponse> answerExitRequest({
 /// `onExitRequested` fires when the system *asks* the app to quit — on macOS that is ⌘Q. Closing the last window that
 /// keeps the app alive does not reach it: the window registry exits with `AppExitType.required`, which the framework
 /// documents as exiting immediately without querying the application. The quit asks the windows' close guards first
-/// ([AppWindows.mayClose] through [answerExitRequest], Story 11.12 item 7: 10.22's "Discard changes?"); closing the
+/// ([AppWindows.mayClose] through [answerExitRequest]: "Discard your edits?"); closing the
 /// worker then gives it a chance to release FFI handles before the process exits. On other platforms this is
 /// best-effort — the OS reclaims process resources anyway.
 @inject

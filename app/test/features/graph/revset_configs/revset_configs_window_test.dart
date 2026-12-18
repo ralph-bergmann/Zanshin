@@ -593,18 +593,18 @@ void main() {
     expect(edited(), isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard changes'));
+    await tester.tap(find.text('Discard edits'));
     await tester.pumpAndSettle();
     expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
     expect(edited(), isFalse, reason: 'discarded');
   });
 
-  _testWindow('a clean Esc closes without asking; a dirty Esc, ⌘W or red button asks "Discard changes?": Cancel '
+  _testWindow('a clean Esc closes without asking; a dirty Esc, ⌘W or red button asks "Discard your edits?": Cancel '
       'keeps the window and the edits, Discard drops them and closes', (tester, rig) async {
     await rig.setUp(tester);
     final RevsetConfigsDraft draft = rig.state.draft;
     final List<String> closed = rig.windows.closed;
-    final Finder discardDialog = find.text('Discard changes?');
+    final Finder discardDialog = find.text('Discard your edits?');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await rig.settle(tester);
     expect(closed, <String>[revsetConfigsWindowKey]);
@@ -625,7 +625,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(discardDialog, findsOneWidget);
-    await tester.tap(find.text('Discard changes'));
+    await tester.tap(find.text('Discard edits'));
     await tester.pumpAndSettle();
     expect(closed, <String>[revsetConfigsWindowKey]);
     expect(draft.dirty, isFalse);
@@ -642,7 +642,7 @@ void main() {
     final Future<bool> refused = rig.windows.mayClose();
     await tester.pumpAndSettle();
     expect(rig.windows.activated, <String>[revsetConfigsWindowKey], reason: 'the window comes forward');
-    expect(find.text('Discard changes?'), findsOneWidget);
+    expect(find.text('Discard your edits?'), findsOneWidget);
     await tester.tap(find.text('Cancel').last);
     await tester.pumpAndSettle();
     expect(await refused, isFalse);
@@ -650,7 +650,7 @@ void main() {
 
     final Future<bool> allowed = rig.windows.mayClose();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard changes'));
+    await tester.tap(find.text('Discard edits'));
     await tester.pumpAndSettle();
     expect(await allowed, isTrue);
     expect(draft.dirty, isFalse);
@@ -675,7 +675,7 @@ void main() {
       repos.creationGate = Completer<void>();
       ProjectOpenOutcome? outcome;
       unawaited(session.initRepo('/r/new').then((ended) => outcome = ended));
-      final Finder question = find.text('Discard changes?');
+      final Finder question = find.text('Discard your edits?');
       // The session's settings writes are real file IO.
       Future<void> until(ValueGetter<bool> done) async {
         while (!done()) {
@@ -690,7 +690,7 @@ void main() {
       repos.creationGate!.complete();
       await until(() => question.evaluate().isNotEmpty || outcome != null);
       expect(question, findsOneWidget);
-      await tester.tap(find.text(keeps ? 'Cancel' : 'Discard changes').last);
+      await tester.tap(find.text(keeps ? 'Cancel' : 'Discard edits').last);
       await until(() => outcome != null);
       expect(question, findsNothing);
       expect(outcome, keeps ? isA<ProjectAdded>() : isA<ProjectOpened>());
@@ -851,7 +851,7 @@ void main() {
 
     final Future<bool> discarded = rig.windows.mayClose();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard changes'));
+    await tester.tap(find.text('Discard edits'));
     await tester.pumpAndSettle();
     expect(await discarded, isTrue);
     expect(valueOf(tester, 'revset-configs-rule-1-value'), 'lena');
@@ -994,7 +994,7 @@ void main() {
     await tabTo(tester, 'revset-configs-cancel');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await rig.settle(tester);
-    expect(find.text('Discard changes'), findsNothing, reason: '↩ on Cancel is OK, not Cancel');
+    expect(find.text('Discard edits'), findsNothing, reason: '↩ on Cancel is OK, not Cancel');
     expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
   });
 

@@ -12,7 +12,7 @@ void main() {
   test('the scanner tells a command from a sentence that starts with jj', () {
     expect(looksLikeCommand('jj undo'), isTrue);
     expect(looksLikeCommand('jj git push --bookmark {name}'), isTrue);
-    expect(looksLikeCommand('jj won’t push a commit without a message.'), isFalse);
+    expect(looksLikeCommand('jj won’t push a commit without a description.'), isFalse);
     expect(looksLikeCommand('Takes back the last operation.'), isFalse);
   });
 

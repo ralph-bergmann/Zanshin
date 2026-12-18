@@ -605,8 +605,8 @@ void main() {
         expect(rig.said, <(ZsToastTone, String)>[
           (
             ZsToastTone.success,
-            'Push stopped. origin may already have taken some refs; jj recorded none of them. A Fetch shows what '
-                'origin has.',
+            'Push stopped. origin may already have taken some bookmarks or tags; jj recorded none of them. A '
+                'Fetch shows what origin has.',
           ),
         ]);
       });

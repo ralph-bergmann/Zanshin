@@ -159,7 +159,7 @@ void main() {
     bool? quit;
     unawaited(windows.mayClose(kind: LeaveKind.quit).then((answer) => quit = answer));
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsOneWidget, reason: 'the window in front asks first');
+    expect(find.text('Discard your edits?'), findsOneWidget, reason: 'the window in front asks first');
     expect((projectAsked, sheet.shown), (false, false));
 
     await tester.tap(find.text('Cancel').last);

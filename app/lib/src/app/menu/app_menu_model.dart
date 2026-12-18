@@ -194,7 +194,8 @@ class AppMenuModel extends ChangeNotifier {
     GraphBookmarkTrack(:final String name, :final String remote) => s.menuBookmarkTrack(shownRefName(name, remote)),
     GraphBookmarkUntrack(:final String name, :final String remote) => s.menuBookmarkUntrack(shownRefName(name, remote)),
     GraphBookmarkForget(:final String name) => s.menuBookmarkForget(name),
-    GraphTagSet(:final List<String> names) => s.menuTagSet(names.join(', ')),
+    GraphTagSet(:final List<String> names, :final bool allowMove) =>
+      allowMove ? s.menuTagMove(names.join(', ')) : s.menuTagSet(names.join(', ')),
     GraphTagDelete(:final List<String> names) => s.menuTagDelete(names.join(', ')),
     GraphTagTrack(:final String name, :final String remote) => s.menuTagTrack(shownRefName(name, remote)),
     GraphTagUntrack(:final String name, :final String remote) => s.menuTagUntrack(shownRefName(name, remote)),

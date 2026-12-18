@@ -965,7 +965,7 @@ void main() {
       final Finder commitId = _id('inspector-commit-id');
       expect(
         tester.getSemantics(commitId),
-        isSemantics(label: 'c$_mutable', hint: 'Copies the full id', isButton: true, isFocusable: true),
+        isSemantics(label: 'c$_mutable', hint: 'Copies the full ID', isButton: true, isFocusable: true),
       );
       // The control core's own node (↩ / Space act only on its primary focus).
       final FocusNode id = Focus.of(
@@ -986,7 +986,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump();
-      expect(announced, <String>['Copied', 'Copied', 'Couldn’t copy. Select the id to copy it.']);
+      expect(announced, <String>['Copied', 'Copied', 'Couldn’t copy. Select the ID to copy it.']);
       expect(id.hasFocus, isFalse, reason: 'the popover holds focus');
       await esc(tester);
       expect(id.hasPrimaryFocus, isTrue, reason: 'Esc gives focus back to the id');
@@ -1052,7 +1052,7 @@ void main() {
       (
         'Absorb into ancestors',
         'jj absorb --from mmmmmmmm',
-        'Moves each piece of this change’s work into the earlier change that last touched those lines.',
+        'Moves each part of this change into the earlier change that last touched those lines.',
         true,
       ),
     );
@@ -1160,7 +1160,7 @@ void main() {
       expect(
         tester.getSemantics(_part('inspector-squash-button-more')).hint,
         'Cannot squash merge commits without a specified destination\n'
-        'Nothing to absorb: no hunk belongs to an earlier change.',
+        'Nothing to absorb: no part belongs to an earlier change.',
       );
       await tester.tap(_part('inspector-squash-button-more'), warnIfMissed: false);
       await tester.pump();
@@ -1234,7 +1234,7 @@ void main() {
         (absorb.enabled, absorb.tooltip, absorb.cmd),
         (
           false,
-          'Nothing to absorb: no hunk belongs to an earlier change.',
+          'Nothing to absorb: no part belongs to an earlier change.',
           'jj absorb --from mmmmmmmm',
         ),
       );
@@ -1298,7 +1298,7 @@ void main() {
     await pump(tester, select: _at);
     expect(find.text('@ Working copy'), findsOneWidget);
     expect(find.text('Empty'), findsOneWidget);
-    expect(find.text('No changes yet — whatever you edit in your editor lands here.'), findsOneWidget);
+    expect(find.text('No file changes yet — whatever you edit in your editor lands here.'), findsOneWidget);
     final Finder newButton = _button('inspector-new');
     expect(find.descendant(of: newButton, matching: find.text('New change')), findsOneWidget);
     expect(_tooltipOf(tester, 'inspector-new'), ('Starts an empty change on top of this one.', 'jj new wwwwwwww'));
@@ -1422,7 +1422,7 @@ void main() {
     }
     expect(meta, contains('Ada Lovelace'));
     expect(meta, contains('1h'), reason: "the card's relative date");
-    expect(find.text('A merge — no changes of its own.'), findsOneWidget);
+    expect(find.text('A merge — no file changes of its own.'), findsOneWidget);
     await unmount(tester);
   });
 
@@ -1664,7 +1664,7 @@ void main() {
         findsOneWidget,
         reason: 'the same timestamps, the next card',
       );
-      expect(find.descendant(of: peek, matching: find.text('Copy change id')), findsNothing);
+      expect(find.descendant(of: peek, matching: find.text('Copy change ID')), findsNothing);
       expect(tester.getRect(selectButton).right, closeTo(tester.getRect(peek).right - 14, 1));
       expect(tester.getRect(selectButton).bottom, closeTo(tester.getRect(peek).bottom - 10, 1));
       expect(tester.widget<GraphPeek>(peek).descLines, 2);
@@ -1755,7 +1755,7 @@ void main() {
       ]) {
         expect(
           tester.getSemantics(find.bySemanticsIdentifier(identifier)),
-          isSemantics(label: label, hint: 'Copies the full id', isButton: true, isFocusable: true),
+          isSemantics(label: label, hint: 'Copies the full ID', isButton: true, isFocusable: true),
         );
       }
       semantics.dispose();
@@ -1813,7 +1813,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a right-click offers Copy change id and Select parent and closes the peek; no peek opens meanwhile', (
+    testWidgets('a right-click offers Copy change ID and Select parent and closes the peek; no peek opens meanwhile', (
       tester,
     ) async {
       final copiedTexts = <String>[];
@@ -1825,11 +1825,11 @@ void main() {
       expect(peek, findsOneWidget);
       await rightClick(tester, link);
       expect(peek, findsNothing, reason: 'the menu closes the peek');
-      expect(find.text('Copy change id'), findsOneWidget);
+      expect(find.text('Copy change ID'), findsOneWidget);
       expect(find.text('Select parent'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(peek, findsNothing, reason: 'none opens while the menu is up');
-      await choose(tester, 'Copy change id');
+      await choose(tester, 'Copy change ID');
       expect(copiedTexts, <String>[_merge]);
       await rightClick(tester, link);
       await choose(tester, 'Select parent');
@@ -1889,7 +1889,7 @@ void main() {
     });
 
     testWidgets('a parent outside the layout: plain text, the reason as tooltip, no peek; '
-        'a right-click offers only Copy change id', (tester) async {
+        'a right-click offers only Copy change ID', (tester) async {
       const outside = 'zzzzzzzzzzzzzzzz';
       details.parents[_mutable] = <(String, String)>[(outside, 'c$outside')];
       details.offsets['c$outside'] = 3;
@@ -1914,7 +1914,7 @@ void main() {
       expect(peek, findsNothing);
       await rightClick(tester, plain);
       expect(find.text('Select parent'), findsNothing);
-      await choose(tester, 'Copy change id');
+      await choose(tester, 'Copy change ID');
       expect(copiedTexts, <String>['$outside/3']);
       await unmount(tester);
     });
@@ -1982,7 +1982,7 @@ void main() {
       await pump(tester);
       final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-0'));
       await _tabTo(tester, plain);
-      await _menuFromKeyboardAndVoiceOver(tester, plain, 'Copy change id');
+      await _menuFromKeyboardAndVoiceOver(tester, plain, 'Copy change ID');
       semantics.dispose();
       await unmount(tester);
     });
@@ -2003,7 +2003,7 @@ void main() {
         isSemantics(label: 'Parent vvvvvvvv/1, about $_div. Press to select it.', isButton: true),
       );
       await rightClick(tester, link);
-      await choose(tester, 'Copy change id');
+      await choose(tester, 'Copy change ID');
       final TestGesture mouse = await rest(tester, link);
       await tester.pump(const Duration(milliseconds: 500));
       await clickAt(tester, mouse, tester.getCenter(peekIds['jj']!));
@@ -2131,8 +2131,8 @@ void main() {
     expect(find.text('local'), findsOneWidget);
     expect(find.text('main@origin'), findsOneWidget);
     expect(find.text('remote'), findsOneWidget);
-    expect(find.text('Changes'), findsOneWidget);
-    expect(find.textContaining('2 files', findRichText: true), findsOneWidget);
+    expect(find.text('Files'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-files-meta'))).data, '2');
     // Story 10.39: a rename shows its new name first, its folder after it, `old → new` as the tooltip.
     // Story 10.42: the quiet word "from old.dart" follows the name (same folder: the old name only).
     final Finder newRow = _fileRow('src/new.dart');
@@ -3406,11 +3406,11 @@ void main() {
     details.hold = true;
     await pump(tester);
     expect(find.byKey(const ValueKey<String>('inspector-loading')), findsOneWidget);
-    expect(find.text('Changes'), findsOneWidget);
+    expect(find.text('Files'), findsOneWidget);
     expect(tester.widget<InspectorLoadingFiles>(find.byType(InspectorLoadingFiles)).tree, isFalse);
     expect(tester.widget<InspectorLoadingDiff>(find.byType(InspectorLoadingDiff)).sideBySide, isFalse);
     expect(find.byType(ZsSkeleton), findsWidgets);
-    expect(find.bySemanticsLabel('Loading changes'), findsOneWidget);
+    expect(find.bySemanticsLabel('Loading files'), findsOneWidget);
     // The bars paint after --delay-skeleton; the sweep runs until the files arrive.
     await tester.pump(const Duration(milliseconds: 200));
     details.held.single.$2.complete(details.entryOf(_mutable));
@@ -3459,13 +3459,13 @@ void main() {
     // Wide enough that the meta line keeps one line when show's author name ("Ada Lovelace") replaces the graph's.
     await pump(tester, width: 900);
     expect(find.text('Why it changed.'), findsOneWidget, reason: 'before show answers');
-    final Offset heading = tester.getTopLeft(find.text('Changes'));
+    final Offset heading = tester.getTopLeft(find.text('Files'));
     details.held.single.$2.complete(details.entryOf(_mutable));
     await tester.pump();
     await tester.pump();
     expect(find.text('Why it changed.'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('inspector-loading')), findsNothing);
-    expect(tester.getTopLeft(find.text('Changes')), heading, reason: 'the files start where the skeleton did');
+    expect(tester.getTopLeft(find.text('Files')), heading, reason: 'the files start where the skeleton did');
     await unmount(tester);
   });
 
@@ -3564,7 +3564,7 @@ void main() {
       await pump(tester);
       await settle(tester);
       // Story 10.42: no `+N −M` in the header or on a row; Story 10.43: no hunk header with counts either.
-      expect(meta(tester), '2 files');
+      expect(meta(tester), '2');
       expect(find.text('+3'), findsNothing);
       expect(find.text('−1'), findsNothing);
       expect(find.text('+2'), findsNothing, reason: "new.dart's row has no ±; its hunk does not show");
@@ -3578,6 +3578,28 @@ void main() {
       expect(find.byType(SelectionArea), findsOneWidget, reason: 'the diff text is selectable');
       await unmount(tester);
     });
+
+    for (final (int count, String spoken) in const <(int, String)>[(1, '1 file'), (6, '6 files')]) {
+      testWidgets('the heading "Files" has the number $count alone beside it, which VoiceOver reads as "$spoken"', (
+        tester,
+      ) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        details.files[_mutable] = <FileChange>[
+          for (var i = 0; i < count; i++) FileChange(path: 'f$i.txt', kind: FileChangeKind.modified),
+        ];
+        await pump(tester);
+        await settle(tester);
+        expect(find.text('Files'), findsOneWidget);
+        expect(meta(tester), '$count');
+        // One node reads the heading, the number and the focused file's path.
+        expect(
+          tester.getSemantics(find.byKey(const ValueKey<String>('inspector-files-meta'))).label,
+          'Files\n$spoken\nf0.txt',
+        );
+        semantics.dispose();
+        await unmount(tester);
+      });
+    }
 
     testWidgets("Story 10.32: the focused file's word segments, read through the diff port, paint their marks", (
       tester,
@@ -3653,13 +3675,13 @@ void main() {
       expect(counter, findsNothing, reason: 'the counter appears with the first viewed file');
       await tester.tap(find.byWidgetPredicate((w) => w is ZsControlCore && w.identifier == 'inspector-viewed'));
       await tester.pump();
-      expect(find.text('Viewed — diff folded away. Click to show it again.'), findsOneWidget);
+      expect(find.text('Viewed — diff collapsed. Click to expand it.'), findsOneWidget);
       expect(oldLine, findsNothing);
       expect(find.byKey(const ValueKey<String>('inspector-file-viewed')), findsOneWidget);
       expect(counter, findsOneWidget);
       expect(find.text('Mark all'), findsOneWidget);
       expect(settings.projectStates.of('/r/a')!.value.viewedFiles, <String>['$_mutable:fa:src/a.dart']);
-      await tester.tap(find.text('Viewed — diff folded away. Click to show it again.'));
+      await tester.tap(find.text('Viewed — diff collapsed. Click to expand it.'));
       await tester.pump();
       expect(inspector.isViewed('src/a.dart'), isFalse);
       expect(oldLine, findsOneWidget);
@@ -4279,7 +4301,7 @@ void main() {
       details.refuseSummary = const ZanshinFfiException('jj.internal', 'no');
       await pump(tester);
       await settle(tester);
-      expect(meta(tester), '2 files', reason: 'unchanged: the header never shows a total');
+      expect(meta(tester), '2', reason: 'unchanged: the header never shows a total');
       expect(find.text('+3'), findsNothing);
       expect(find.byKey(const ValueKey<String>('inspector-diff')), findsNothing);
       expect(details.focusReads, isEmpty);
@@ -4472,7 +4494,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(checked(tester, 'a.txt'), isFalse);
       expect(checked(tester, 'b.txt'), isFalse);
-      expect(checked(tester, 'Select all'), isFalse);
+      expect(checked(tester, 'Pick all'), isFalse);
       expect(inspector.commitsAll, isTrue);
       expect(composer, findsOneWidget);
       expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit all')), findsOneWidget);
@@ -4482,8 +4504,8 @@ void main() {
         "jj commit -m ''",
       ));
       expect(_button('inspector-composer-cancel'), findsNothing, reason: 'Cancel only on split');
-      expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Summary of what you did');
-      for (final text in <String>['New working copy', 'empty', 'stays here to keep working', 'Selected']) {
+      expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Subject: what you did');
+      for (final text in <String>['New working copy', 'empty', 'stays here to keep working', 'Everything']) {
         expect(
           find.descendant(of: composer, matching: find.text(text)),
           findsOneWidget,
@@ -4494,6 +4516,31 @@ void main() {
       expect(find.descendant(of: composer, matching: find.text('+3')), findsOneWidget);
       expect(find.descendant(of: composer, matching: find.text('−1')), findsOneWidget);
       expect(find.descendant(of: composer, matching: find.text('no description yet')), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('the row of what goes into the commit reads "Everything" on @ with no pick, "Picked" with one', (
+      tester,
+    ) async {
+      final Finder everything = find.descendant(of: composer, matching: find.text('Everything'));
+      final Finder picked = find.descendant(of: composer, matching: find.text('Picked'));
+      void expectRow({required bool all, required String reason}) {
+        expect(everything, all ? findsOneWidget : findsNothing, reason: reason);
+        expect(picked, all ? findsNothing : findsOneWidget, reason: reason);
+      }
+
+      await pump(tester, select: _at, width: 1000);
+      expectRow(all: true, reason: 'nothing picked: every file goes');
+      await tap(tester, box('a.txt'));
+      expectRow(all: false, reason: 'one file picked');
+      await tap(tester, box('b.txt'));
+      expect(inspector.allPicked, isTrue);
+      expectRow(all: false, reason: 'every file picked by hand');
+      await unmount(tester);
+
+      await pump(tester, width: 1000);
+      await tap(tester, box('src/a.dart'));
+      expectRow(all: false, reason: 'one file of another change picked');
       await unmount(tester);
     });
 
@@ -4664,7 +4711,7 @@ void main() {
         await pump(tester, select: _at, width: 1000);
         await tap(tester, box('a.txt'));
         expect(checked(tester, 'b.txt'), isFalse);
-        expect(checked(tester, 'Select all'), isNull, reason: 'some files checked: mixed');
+        expect(checked(tester, 'Pick all'), isNull, reason: 'some files checked: mixed');
         await type(tester, 'inspector-composer-summary', 'Fix');
         expect(shown(tester), 'jj split -r wwwwwwww -m Fix root-file:a.txt');
         expect((inspector.composerVerb, inspector.composerAlternative), (ComposerVerb.split, ComposerVerb.commit));
@@ -4674,7 +4721,7 @@ void main() {
           (
             'Split',
             ZsButtonVariant.primary,
-            'Splits the picked work off into a change of its own, with this description.',
+            'Splits the picked parts off into a change of their own, with this description.',
             shown(tester),
           ),
         );
@@ -4684,7 +4731,7 @@ void main() {
         );
         expect(
           tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder,
-          'Summary of the selected changes',
+          'Subject: what the picked parts do',
         );
         expect(_button('inspector-composer-cancel'), findsNothing, reason: 'Cancel only on another change');
         expect(
@@ -4770,7 +4817,7 @@ void main() {
         expect(tester.widget<ZsButton>(discard).variant, ZsButtonVariant.danger);
         expect(tester.getCenter(discard).dx, lessThan(tester.getCenter(_part('inspector-composer-run')).dx));
         expect(_tooltipOf(tester, 'inspector-composer-discard'), (
-          'Sets the picked work back to the parent’s content (Git: restore).',
+          'Sets the picked parts back to the parent’s content (Git: restore).',
           'jj restore root-file:a.txt',
         ));
         expect(inspector.discardCommand, 'jj restore root-file:a.txt');
@@ -4832,7 +4879,7 @@ void main() {
       void expectSplit() {
         expect(shown(tester), split);
         expect(text('Rest'), findsOneWidget);
-        expect(text('Selected'), findsOneWidget);
+        expect(text('Picked'), findsOneWidget);
         expect(text('Discarded'), findsNothing);
       }
 
@@ -5224,7 +5271,7 @@ void main() {
         );
         expect(notes(tester), <String>[
           'feature moves to the new working copy',
-          'feature stays on this change, with the selected part',
+          'feature stays on this change, with what you picked',
         ]);
 
         await openMenu(tester);
@@ -5235,7 +5282,7 @@ void main() {
         expect(selectedChip, findsOneWidget);
         expect(restChip, findsNothing);
         expect(shown(tester), 'jj commit -m Fix root-file:a.txt');
-        expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Summary of what you did');
+        expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Subject: what you did');
         expect(
           tester.widget<ZsSplitButton>(_split('inspector-composer-run')).cmd,
           'jj split -r wwwwwwww -m Fix root-file:a.txt',
@@ -5290,7 +5337,7 @@ void main() {
         expect(_split('inspector-composer-run'), findsNothing);
         expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit')), findsOneWidget);
         expect(_tooltipOf(tester, 'inspector-composer-run'), (
-          'Puts the picked work into a change with this description; the rest stays in a new @ (Git: commit).',
+          'Puts the picked parts into a change with this description; the rest stays in a new @ (Git: commit).',
           inspector.composerCommand,
         ));
         expect(chip('selected', 'feature'), findsOneWidget);
@@ -5401,7 +5448,7 @@ void main() {
         final List<String?> twoNames = notes(tester);
         expect(twoNames, <String>[
           'a and b move to the new working copy',
-          'a and b stay on this change, with the selected part',
+          'a and b stay on this change, with what you picked',
         ]);
         await unmount(tester);
         _atRefs = const <GraphRef>[GraphRef('a'), GraphRef('b'), GraphRef('c')];
@@ -5410,7 +5457,7 @@ void main() {
         final List<String?> threeNames = notes(tester);
         expect(threeNames, <String>[
           '3 bookmarks move to the new working copy',
-          '3 bookmarks stay on this change, with the selected part',
+          '3 bookmarks stay on this change, with what you picked',
         ]);
         await unmount(tester);
       });
@@ -5433,7 +5480,7 @@ void main() {
     });
 
     testWidgets('Story 10.51: nothing checked on @: Commit all runs bare jj commit, a file listed after opening too; '
-        'select all checks every file', (tester) async {
+        'Pick all checks every file', (tester) async {
       await pump(tester, select: _at);
       details.files[_at] = const <FileChange>[
         FileChange(path: 'a.txt', kind: FileChangeKind.added),
@@ -5451,10 +5498,10 @@ void main() {
       );
       expect(tester.widget<ZsButton>(_button('inspector-composer-run')).onPressed, isNotNull);
       expect(shown(tester), "jj commit -m ''");
-      await tap(tester, box('Select all'));
+      await tap(tester, box('Pick all'));
       expect(checked(tester, 'a.txt'), isTrue);
       expect(checked(tester, 'c.txt'), isTrue);
-      await tap(tester, box('Deselect all'));
+      await tap(tester, box('Unpick all'));
       await runIt(tester);
       final commit = actions.ran.single as GraphCommit;
       expect(commit.paths, isEmpty);
@@ -5490,7 +5537,7 @@ void main() {
       expect(_button('inspector-composer-cancel'), findsOneWidget);
       expect(
         tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder,
-        'Summary of the selected changes',
+        'Subject: what the picked parts do',
       );
       expect(find.descendant(of: composer, matching: find.text('Rest')), findsOneWidget);
       expect(find.descendant(of: composer, matching: find.text('keeps “about mmmmmmmmmmmm”')), findsOneWidget);
@@ -5546,11 +5593,11 @@ void main() {
       await tap(tester, aBox);
       await type(tester, 'inspector-composer-summary', 'Part');
       await type(tester, 'inspector-composer-details', 'More');
-      await tap(tester, box('Select all'));
+      await tap(tester, box('Pick all'));
       expect(inspector.splitsEverything, isTrue);
       expect(
         find.text(
-          'Every change is picked — Split needs something left behind. To describe this change, click its title.',
+          'Everything is picked — Split needs something left behind. To describe this change, click its description.',
         ),
         findsOneWidget,
       );
@@ -5989,7 +6036,7 @@ void main() {
       expect(filesOf(all.hunks), 'a.txt:0,10 b.sh:whole d.txt:whole new.txt:whole old.txt:whole');
       expect(all.what, const GraphDiffWhat(files: 4, hunks: 5, whole: false));
       expect(all.status, isNull);
-      expect(graphDiffLabel(AppLocalizationsEn(), all.what), '5 hunks from 4 files');
+      expect(graphDiffLabel(AppLocalizationsEn(), all.what), '5 parts from 4 files');
       expect(filesOf(inspector.diffDragOf('a.txt', part: const <HunkKey>[k1])!.hunks), filesOf(all.hunks));
       // An unpicked part of a picked file: that part alone.
       expect(filesOf(inspector.diffDragOf('a.txt', part: const <HunkKey>[k2])!.hunks), 'a.txt:5');
@@ -6278,7 +6325,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('Story 10.51: @ opens with no file or part checked; select all checks every part, the selected look on '
+    testWidgets('Story 10.51: @ opens with no file or part checked; Pick all checks every part, the selected look on '
         'each', (tester) async {
       await pump(tester, select: _at);
       await settle(tester);
@@ -9397,7 +9444,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('the Changes header switches to the tree; after a restart the list is a tree of the same files', (
+    testWidgets('the Files header switches to the tree; after a restart the list is a tree of the same files', (
       tester,
     ) async {
       details.files[_mutable] = const <FileChange>[
@@ -10262,7 +10309,7 @@ void main() {
         }
         expect(
           tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-files-meta'))).data,
-          '24 files',
+          '24',
           reason: 'the count stays the total',
         );
         expect(hint(tester), '4 files hidden · none picked');

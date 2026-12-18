@@ -864,8 +864,8 @@ final class ProjectRefused extends ProjectOpenOutcome {
   final String message;
 }
 
-/// An open whose leaving of the open project was refused ([ProjectSession.mayLeave] answered false — "Discard changes?"
-/// was cancelled), or a clone the user cancelled; the current project stays.
+/// An open whose leaving of the open project was refused ([ProjectSession.mayLeave] answered false — "Discard your
+/// edits?" was cancelled), or a clone the user cancelled; the current project stays.
 final class ProjectSwitchCancelled extends ProjectOpenOutcome {
   /// The switch was cancelled.
   const ProjectSwitchCancelled();

@@ -47,7 +47,7 @@ code{font:11px var(--font-mono);color:var(--text)}
           <ResizeEdge className="st-hover" side="right" at={RAIL_R + pan} top={60} bottom={12} value={pan} min={PAN_MIN} defaultValue={300}
             limit={ROOM - INS_MIN} label="Panel width" onChange={(v) => setRem((r) => ({ ...r, pan: v, kept: "pan" }))}/>
           <div className="graph" style={{ left: gl, right: gr }}>graph · {W - gl - gr} pt (≥ 320)</div>
-          <Island shape="panel" className="ins" style={{ width: ins }}><div className="hd">Change details <span className="num">{shown(ins, rem.ins)}</span></div></Island>
+          <Island shape="panel" className="ins" style={{ width: ins }}><div className="hd">Inspector <span className="num">{shown(ins, rem.ins)}</span></div></Island>
           <ResizeEdge side="left" at={EDGE + ins} top={60} bottom={12} value={ins} min={INS_MIN} defaultValue={460}
             limit={ROOM - PAN_MIN} label="Inspector width" onChange={(v) => setRem((r) => ({ ...r, ins: v, kept: "ins" }))}/>
         </div>

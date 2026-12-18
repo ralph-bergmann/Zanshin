@@ -44,7 +44,7 @@ ProjectsSettings demoProjectsSettings(String home) {
 /// The demo's open project under [home].
 String demoOpenProject(String home) => '$home/code/work/mobile/myapp';
 
-/// The demo's Git repository under [home], which Add directory offers to convert.
+/// The demo's Git repository under [home], which Add folder offers to convert.
 String demoGitRepository(String home) => '$home/code/legacy-git';
 
 /// The demo's project under [home] that does not open because its config file is no TOML.

@@ -29,7 +29,7 @@ const zsNewRule = (fn) => (fn === "mine" ? { fn, not: false } : fn === "files" ?
 const zsRsdId = () => "c-" + Math.random().toString(36).slice(2, 8);
 
 // RevsetDialog — "jj log Configurations" (the floating client's dialog, withHome). Built-ins (jj log, all()) are selectable and read-only;
-// custom configurations combine filters (author, committer, mine, subject, description, files). Every entry has a Default search switch:
+// custom configurations combine filters (author, committer, mine, subject, description, files). Every entry has a Default configuration switch:
 // the default is listed first in the search menu and ✕ in the search field returns to it; it carries a Default tag in the list.
 // jj log is the fallback default — its switch is locked on while it is the default; removing the default configuration falls back to it.
 // Controlled: configs/selected/defaultId come in, onChange/onSelect/onDefaultChange go out; Cancel · Apply (dirty) · OK.
@@ -37,7 +37,7 @@ const zsRsdId = () => "c-" + Math.random().toString(36).slice(2, 8);
 // 880 × 580 by default, resizable (min 680 × 460), the list stays 240 and the editor grows; close and zoom active, minimise grey. It floats
 // above the project window while Zanshin is active, moves freely and closes with the project window. Count, mine() and Apply / OK refer to
 // the project in the project window (`project`). ↩ outside the fields = OK · Esc, ⌘W and the red button = Cancel — with unsaved changes
-// it asks first ("Discard changes?", a sheet on this window). active false = the graph is key (tokens/inactive.css).
+// it asks first ("Discard your edits?", a sheet on this window). active false = the graph is key (tokens/inactive.css).
 export function RevsetDialog({ builtins = RevsetDialog.builtins, configs = [], selected, defaultId = "default", me = "you", matchCount, total, dirty = false,
   active = true, project, width = 880, height = 580, onZoom, discarding, onDiscarding, docHref = "https://docs.jj-vcs.dev/latest/revsets/", onSelect, onDefaultChange, onChange, onCancel, onApply, onOk, onClose, className = "", style }) {
   const [copied, setCopied] = React.useState(false);
@@ -81,8 +81,8 @@ export function RevsetDialog({ builtins = RevsetDialog.builtins, configs = [], s
   const idx = cur ? configs.indexOf(cur) : -1;
   const homeUI = (
     <label className="zs-rsd-opt">
-      <span className="zs-rsd-opt-t"><span>Default search</span><span className="zs-rsd-dim">{lockHome ? "Used whenever no other configuration is the default" : "Listed first in the search menu — ✕ in the search field returns to it"}</span></span>
-      <Switch label="Default search" checked={isHome} disabled={lockHome} onChange={() => onDefaultChange && onDefaultChange(isHome ? "default" : selected)}/>
+      <span className="zs-rsd-opt-t"><span>Default configuration</span><span className="zs-rsd-dim">{lockHome ? "Used whenever no other configuration is the default" : "Listed first in the search menu — ✕ in the search field returns to it"}</span></span>
+      <Switch label="Default configuration" checked={isHome} disabled={lockHome} onChange={() => onDefaultChange && onDefaultChange(isHome ? "default" : selected)}/>
     </label>
   );
   const preview = (
@@ -163,7 +163,7 @@ export function RevsetDialog({ builtins = RevsetDialog.builtins, configs = [], s
                     <button type="button" className="zs-rsd-ib" onClick={() => upd((c) => { c.rules.splice(i, 1); return c; })} title="Remove filter"><Icon name="close" size="xs"/></button>
                   </div>
                 ))}
-                {!(cur.rules || []).length && <div className="zs-rsd-none">No filters — shows every commit (<code>all()</code>).</div>}
+                {!(cur.rules || []).length && <div className="zs-rsd-none">No filters — shows every change (<code>all()</code>).</div>}
               </div>
               <div className="zs-rsd-add">
                 {ZS_RSD_FNS.map((f) => <button key={f} type="button" className="zs-rsd-chip" onClick={() => upd((c) => { c.rules = [...(c.rules || []), zsNewRule(f)]; return c; })} title={ZS_RSD_HINT[f]}><Icon name="plus" size="xs"/>{f}</button>)}
@@ -194,7 +194,7 @@ export function RevsetDialog({ builtins = RevsetDialog.builtins, configs = [], s
         <button type="button" className="zs-rsd-btn" onClick={onApply} disabled={!dirty}>Apply</button>
         <button type="button" className="zs-rsd-btn is-primary" onClick={onOk}>OK</button>
       </div>
-      {ask && <ConfirmDialog title="Discard changes?" confirmLabel="Discard changes" onConfirm={discard} onCancel={() => setAsk(false)}>Your edits to the configurations haven’t been applied. Cancel keeps them here.</ConfirmDialog>}
+      {ask && <ConfirmDialog title="Discard your edits?" confirmLabel="Discard edits" onConfirm={discard} onCancel={() => setAsk(false)}>Your edits to the configurations haven’t been applied. Cancel keeps them here.</ConfirmDialog>}
     </div>
   );
   return (

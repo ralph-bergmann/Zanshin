@@ -64,7 +64,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
         </div>
         <div className="s"><span className="lbl">Disclosure</span>
           <div>
-            <Disclosure label="Changes" meta="4 files" defaultOpen><div style={{ padding: "2px 0 6px 26px" }}>{files.slice(0, 4).map((x) => <div key={x} className="li" style={{ padding: 0 }}>{x}</div>)}</div></Disclosure>
+            <Disclosure label="Files" meta="4" defaultOpen><div style={{ padding: "2px 0 6px 26px" }}>{files.slice(0, 4).map((x) => <div key={x} className="li" style={{ padding: 0 }}>{x}</div>)}</div></Disclosure>
             <Disclosure label="Hidden variants" meta="2"><div className="p" style={{ padding: "2px 0 8px 26px" }}>Configurations hidden from the search menu.</div></Disclosure>
           </div>
         </div>

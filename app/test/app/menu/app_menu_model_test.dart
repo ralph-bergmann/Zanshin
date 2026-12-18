@@ -674,8 +674,23 @@ void main() {
     expect(name(const GraphTagDelete(<String>['v1', 'v2'])), 'Delete Tag v1, v2');
     expect(name(const GraphTagTrack('v1', 'origin')), 'Track Tag v1@origin');
     expect(name(const GraphUndo(GraphTagUntrack('v1', 'origin'))), 'Untrack Tag v1@origin');
-    // Story 10.45.
-    expect(name(const GraphTagSet(<String>['v9'], revision: 'k')), 'Set Tag v9');
+  });
+
+  testWidgets('the Edit menu names a new tag as created and a moved one as moved', (tester) async {
+    final rig = _Rig();
+    await rig.setUp(tester);
+    await rig.bindGraph(tester);
+    for (final (bool allowMove, String verb) in const <(bool, String)>[(false, 'Create'), (true, 'Move')]) {
+      await tester.runAsync(
+        () => rig.model!.run(GraphTagSet(const <String>['v1.5.0'], revision: _mid, allowMove: allowMove)),
+      );
+      await tester.pump();
+      expect(rig.enabled('Undo $verb Tag v1.5.0'), isTrue);
+      await tester.runAsync(rig.model!.undoLast);
+      await tester.pump();
+      expect(rig.enabled('Redo $verb Tag v1.5.0'), isTrue);
+    }
+    rig.unbindGraph();
   });
 
   test('Undo and Redo name a remote bookmark or tag that jj quotes without quotes', () {

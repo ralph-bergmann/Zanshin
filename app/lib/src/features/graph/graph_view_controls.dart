@@ -25,8 +25,8 @@ const double graphCountHideWidth = 1040;
 /// width of at most [graphCountHideWidth] the legend, the count and its separator are not built.
 ///
 /// **View options** (DS chrome.jsx:87-98; kit.css:62): a [ZsPopover] 340 wide, 14 below the button, its right edge 5
-/// right of the button's, kept 8 inside the window: "Graph view" over Layout (Free | Compact), Detailed cards, Group
-/// stacks and Card width (160–400 in 10s), all bound to [preferences], then "Appearance, diffs and more" ·
+/// right of the button's, kept 8 inside the window: "View options" over Layout (Free | Compact), Detailed cards,
+/// Group stacks and Card width (160–400 in 10s), all bound to [preferences], then "Appearance, diffs and more" ·
 /// Settings…, which runs [onSettings], else the window actions' Settings on General (disabled without either; Story
 /// 11.7). The button opens and
 /// closes it; a press outside and Esc close it. Focus moves into it on open and back to the button on Esc; the Esc is

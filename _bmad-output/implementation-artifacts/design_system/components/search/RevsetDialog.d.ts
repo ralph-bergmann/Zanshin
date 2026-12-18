@@ -12,7 +12,7 @@ export interface RevsetRule {
 }
 export interface RevsetConfig { id: string; name: string; op?: "&" | "|"; rules?: RevsetRule[]; /** used when there are no rules */ expr?: string; }
 
-/** "jj log Configurations" — a window of its own (Window scaffold), not a sheet: built-ins + custom configurations, each can be the default search. 880 × 580 by default, resizable, min 680 × 460. States: open · entry selected · empty selection · dirty (Apply) · copied · asking ("Discard changes?") · inactive (the graph is key). */
+/** "jj log Configurations" — a window of its own (Window scaffold), not a sheet: built-ins + custom configurations, each can be the default search. 880 × 580 by default, resizable, min 680 × 460. States: open · entry selected · empty selection · dirty (Apply) · copied · asking ("Discard your edits?") · inactive (the graph is key). */
 export interface RevsetDialogProps {
   /** default: RevsetDialog.builtins (jj log, all()) */
   builtins?: Array<{ id: string; cmd: string; desc: string }>;
@@ -36,16 +36,16 @@ export interface RevsetDialogProps {
   width?: number;
   height?: number;
   onZoom?: () => void;
-  /** controlled "Discard changes?" (e.g. ⌘W from the menu bar); default: internal */
+  /** controlled "Discard your edits?" (e.g. ⌘W from the menu bar); default: internal */
   discarding?: boolean;
   onDiscarding?: (asking: boolean) => void;
   docHref?: string;
   onSelect?: (id: string | null) => void;
-  /** the Default search switch: on → this entry, off → "default" */
+  /** the Default configuration switch: on → this entry, off → "default" */
   onDefaultChange?: (id: string) => void;
   /** name, filters, combine, add / remove / duplicate / reorder */
   onChange?: (configs: RevsetConfig[]) => void;
-  /** Cancel, Esc, ⌘W and the red button — after "Discard changes?" when dirty */
+  /** Cancel, Esc, ⌘W and the red button — after "Discard your edits?" when dirty */
   onCancel?: () => void;
   onApply?: () => void;
   onOk?: () => void;

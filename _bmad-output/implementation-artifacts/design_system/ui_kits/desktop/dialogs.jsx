@@ -169,7 +169,7 @@ function ZKProjects({ tree, setTree, activeId, onOpen, onClose, onSettings, acti
         header={<>
           <span className="zs-win-grow"></span>
           <SearchField placeholder="Search projects, paths…" value={q} onChange={setQ} autoFocus style={{ width: 230 }}/>
-          <Button size="md" variant="primary" icon="plus" iconSize="sm">Add directory</Button>
+          <Button size="md" variant="primary" icon="plus" iconSize="sm">Add folder</Button>
           <Button size="md" icon="cloud">Clone…</Button>
           <Button size="md" variant="ghost" icon="folder-plus" label="New group" title="New group" onClick={newGroup}/>
         </>}>
@@ -215,7 +215,7 @@ const ZK_FILES = {
 // what jj answers — jj-lib's messages, verbatim (a mock; the app runs the verbs)
 function zkRunRemote(list, setList, op) {
   const has = (n) => list.some((r) => r.name === n), name = op.verb === "rename" ? op.newName : op.name;
-  if ((op.verb === "add" || op.verb === "rename") && name === "git") return { refusal: { message: "Git remote named 'git' is reserved for local Git repository", help: "jj uses the name git for the repository on disk. Pick another name." } };
+  if ((op.verb === "add" || op.verb === "rename") && name === "git") return { refusal: { message: "Git remote named 'git' is reserved for local Git repository", help: "jj uses the name git for the repository on disk. Choose another name." } };
   if ((op.verb === "add" || op.verb === "rename") && has(name)) return { refusal: { message: "Git remote named '" + name + "' already exists" } };
   if (op.verb === "remove" && (list.find((r) => r.name === op.name) || {}).pushUrl) return { refusal: { message: "Git remote named '" + op.name + "' has nonstandard configuration",
     help: <>Its git config has entries jj doesn’t manage, such as a push URL, so jj leaves it alone. <code>{"git remote remove " + op.name}</code> removes it.</> } };
@@ -275,7 +275,7 @@ function ZKSettings({ tab, setTab, page, setPage, imm, setImm, trunk, setTrunk, 
               <SettingsRow label="Layout"><Segmented variant="inset" label="Diff layout" value={prefs.diffMode} onChange={(v) => setPref("diffMode", v)} options={[{ value: "unified", label: "Unified" }, { value: "split", label: "Side by side" }]}/></SettingsRow>
               <SettingsRow label="Changed words" hint="Marks the words that changed inside a line, where jj diff underlines them."><Switch label="Mark changed words" checked={d.words} onChange={(v) => setD({ ...d, words: v })}/></SettingsRow>
               <SettingsRow label="Inline changes" configKey="diff.color-words.max-inline-alternation" hint="How often a line may switch between removed and added words before it shows as an old and a new line. Experimental in jj."><Select label="Inline changes" value={d.inline} onChange={(v) => setD({ ...d, inline: v })} options={[["0", "Never"], ["1", "Up to 1"], ["2", "Up to 2"], ["3", "Up to 3"], ["5", "Up to 5"], ["-1", "Always"]].map(([value, label]) => ({ value, label }))}/></SettingsRow>
-              <SettingsRow label="Context lines" configKey="diff.color-words.context" hint="Unchanged lines shown around each change."><Select label="Context lines" value={d.context} onChange={(v) => setD({ ...d, context: v })} options={["0", "1", "2", "3", "5", "10", "20"].map((n) => ({ value: n, label: n }))}/></SettingsRow>
+              <SettingsRow label="Context lines" configKey="diff.color-words.context" hint="Unchanged lines shown around each part."><Select label="Context lines" value={d.context} onChange={(v) => setD({ ...d, context: v })} options={["0", "1", "2", "3", "5", "10", "20"].map((n) => ({ value: n, label: n }))}/></SettingsRow>
             </SettingsGroup>
             <SettingsGroup title="Identity">
               <SettingsRow label="Name" configKey="user.name"><TextField value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} aria-label="Name"/></SettingsRow>

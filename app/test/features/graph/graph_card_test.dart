@@ -872,8 +872,8 @@ void main() {
       expect(controller.calls, hasLength(1));
     });
 
-    testWidgets('Story 10.51: a card without tags reveals a tag circle bottom-right on hover; "Add a tag"; a click '
-        'opens the tag popover there', (tester) async {
+    testWidgets('Story 10.51: a card without tags reveals a tag circle bottom-right on hover; '
+        '"Create or move a tag here"; a click opens the tag popover there', (tester) async {
       final controller = RecordingController();
       final RenderGraphCard card = await pumpCard(tester, one(), controller);
       final Rect circle = rectOf(card, GraphCardSlot.addTag);
@@ -892,7 +892,7 @@ void main() {
       await tester.pump();
       final GraphCardHoverArea? hover = controller.hoverArea.value;
       expect(hover?.part, GraphCardHoverPart.tags);
-      expect(hover?.tooltip, 'Add a tag');
+      expect(hover?.tooltip, 'Create or move a tag here');
       expect(hover?.rect, circle.shift(-card.cardRect.topLeft));
       await mouse.down(_at + circle.center);
       await mouse.up();
@@ -1233,7 +1233,7 @@ void main() {
       expect(data.flagsCollection.isButton, isTrue);
       expect(
         <String>[for (final int id in data.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
-        unorderedEquals(<String>['Show menu', 'Bookmarks: main, dev*', 'Add a tag']),
+        unorderedEquals(<String>['Show menu', 'Bookmarks: main, dev*', 'Create or move a tag here']),
       );
       final RenderGraphCard card = tester.renderObject(graphCard);
       expect(node.rect, card.cardRect);
@@ -1244,7 +1244,7 @@ void main() {
       expect(
         <String>[for (final int id in plain.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
         // The actions come in id order, which depends on which test registered a label first.
-        unorderedEquals(<String>['Show menu', 'Add bookmark', 'Add a tag']),
+        unorderedEquals(<String>['Show menu', 'Create or move a bookmark here', 'Create or move a tag here']),
       );
 
       await pumpCard(

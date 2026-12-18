@@ -90,7 +90,7 @@ void main() {
       expect(tester.getSize(search).width, 230);
       expect(tester.getRect(search).center.dy, 26, reason: 'centred in the 52 pt header row');
       expect(tester.getCenter(rig.id('projects-add-directory')).dy, onBlockLine);
-      expect(find.text('Add directory'), findsOneWidget);
+      expect(find.text('Add folder'), findsOneWidget);
       expect(find.text('Clone…'), findsOneWidget);
       expect(find.text('New group'), findsNothing, reason: 'New group is icon-only');
       expect(find.byType(ZsNamiMark), findsOneWidget);
@@ -158,7 +158,7 @@ void main() {
       for (final (String label, Finder item) in <(String, Finder)>[
         ('the title', title),
         ('the search', rig.id('projects-search')),
-        ('Add directory', rig.id('projects-add-directory')),
+        ('Add folder', rig.id('projects-add-directory')),
         ('Clone…', rig.id('projects-clone')),
         ('New group', rig.id('projects-new-group')),
       ]) {
@@ -172,7 +172,7 @@ void main() {
 
       expect(tester.getSize(rig.id('projects-search')).width, 120);
       expect(find.text('Clone…'), findsNothing);
-      expect(find.text('Add directory'), findsOneWidget);
+      expect(find.text('Add folder'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -580,7 +580,7 @@ void main() {
     });
   });
 
-  group('Add directory', () {
+  group('Add folder', () {
     testWidgets('a jj workspace is registered in the selected group and opened', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
@@ -1083,7 +1083,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Drop to add directory'), findsNothing);
+      expect(find.text('Drop to add folder'), findsNothing);
       expect(rig.repos.log, isEmpty);
     });
 
@@ -2826,7 +2826,7 @@ void main() {
         final Offset mobile = tester.getCenter(rig.row('MOBILE'));
         final int view = tester.view.viewId;
 
-        final Finder dropHint = find.text('Drop to add directory');
+        final Finder dropHint = find.text('Drop to add folder');
         expect(dropHint, findsNothing);
         shell.folderDragHandler!(FolderDragEntered(viewId: view, position: mobile, paths: <String>[jj, git, listed]));
         await tester.pump();
@@ -2868,7 +2868,7 @@ void main() {
       );
       shell.folderDragHandler!(FolderDragExited(viewId: view));
       await tester.pump();
-      expect(find.text('Drop to add directory'), findsNothing);
+      expect(find.text('Drop to add folder'), findsNothing);
 
       shell.folderDragHandler!(
         FolderDropped(viewId: view, position: top.topCenter + const Offset(0, 2), paths: <String>[jj]),
@@ -2952,7 +2952,7 @@ void main() {
 
       shell.folderDragHandler!(FolderDragEntered(viewId: view, position: middle, paths: <String>[path]));
       await tester.pump();
-      final Finder dropHint = find.text('Drop to add directory');
+      final Finder dropHint = find.text('Drop to add folder');
       expect(dropHint, findsOneWidget);
       shell.folderDragHandler!(FolderDropped(viewId: view, position: middle, paths: <String>[path]));
       await rig.settle(() => rig.session.current != null);
@@ -4741,16 +4741,16 @@ void main() {
       await rig.sheetIn();
       expect(rig.leave.window, mainWindowKey, reason: 'neither window is key: the project window');
       expect(rig.id('leave-sheet'), findsOneWidget);
-      expect(find.text('Quit while 2 operations run?'), findsOneWidget);
+      expect(find.text('Quit while 2 actions run?'), findsOneWidget);
       expect(find.text('Pushing to origin. A stopped push may already have reached it.'), findsOneWidget);
       expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
       expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Quit', 'Wait and Quit']);
       expect(await rig.windows.mayClose(kind: LeaveKind.quit), isFalse, reason: 'a second ⌘Q is refused');
       await tester.pump();
-      expect(find.text('Quit while 2 operations run?'), findsOneWidget, reason: 'the sheet stays');
+      expect(find.text('Quit while 2 actions run?'), findsOneWidget, reason: 'the sheet stays');
 
       await rig.choose('Wait and Quit');
-      expect(find.text('Waiting for 2 operations…'), findsOneWidget);
+      expect(find.text('Waiting for 2 actions…'), findsOneWidget);
       rig.repos.cloneGate!.complete();
       await rig.settle(() => rig.registry.entry('${rig.home}/repo') != null);
       expect(answer(), isNull, reason: 'the push still runs');
@@ -4788,6 +4788,24 @@ void main() {
       });
     }
 
+    testWidgets('a clone and a push that both fail under the quit sheet: its title counts them', (tester) async {
+      const failure = ZanshinFfiException('jj.network_error', 'no route');
+      final rig = _Rig(tester);
+      await rig.pump(mainHost: true);
+      rig.repos.creationFailures['${rig.home}/repo'] = failure;
+      await rig.startClone();
+      final FakeRemoteSync remotes = await rig.holdPush();
+      remotes.pushAnswer = (_) => throw failure;
+
+      rig.quit();
+      await rig.choose('Wait and Quit');
+      rig.repos.cloneGate!.complete();
+      remotes.pushGate!.complete();
+      await rig.settle(() => rig.leaveButtons().contains('Quit Anyway'));
+      expect(find.text('2 actions failed. Quit anyway?'), findsOneWidget);
+      await rig.choose('Keep Open');
+    });
+
     testWidgets('⌘Q with a creation and a push asks once in one sheet without Stop', (tester) async {
       final rig = _Rig(tester);
       await rig.pump(mainHost: true);
@@ -4797,7 +4815,7 @@ void main() {
       final ValueGetter<AppExitResponse?> answer = rig.quit();
       await rig.sheetIn();
       expect(rig.id('leave-sheet'), findsOneWidget);
-      expect(find.text('Quit while 2 operations run?'), findsOneWidget);
+      expect(find.text('Quit while 2 actions run?'), findsOneWidget);
       expect(rig.leaveButtons(), <String>['Cancel', 'Wait and Quit']);
       expect(find.text('Stop and Quit'), findsNothing);
 
@@ -5085,7 +5103,7 @@ void main() {
       expect(rig.session.current?.path, rig.top);
     });
 
-    testWidgets('Add directory asks too; Cancel opens nothing', (tester) async {
+    testWidgets('Add folder asks too; Cancel opens nothing', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
       await rig.startClone();
@@ -5410,13 +5428,13 @@ void main() {
       await rig.sheetIn();
       expect(rig.leave.window, projectsWindowKey);
       expect(rig.id('leave-sheet'), findsOneWidget);
-      expect(find.text('Open while 2 operations run?'), findsOneWidget);
+      expect(find.text('Open while 2 actions run?'), findsOneWidget);
       expect(find.text('Pushing to origin. A stopped push may already have reached it.'), findsOneWidget);
       expect(find.text('https://example.com/repo.git into ~/repo', findRichText: true), findsOneWidget);
       expect(rig.leaveButtons(), <String>['Cancel', 'Stop and Open', 'Wait and Open']);
 
       await rig.choose('Wait and Open');
-      expect(find.text('Waiting for 2 operations…'), findsOneWidget);
+      expect(find.text('Waiting for 2 actions…'), findsOneWidget);
       rig.repos.cloneGate!.complete();
       await rig.settle(() => rig.registry.entry('${rig.home}/repo') != null);
       expect(rig.session.current?.path, open);
@@ -5438,7 +5456,7 @@ void main() {
 
       await rig.doubleClick('top');
       await rig.sheetIn();
-      expect(find.text('Open while 2 operations run?'), findsOneWidget);
+      expect(find.text('Open while 2 actions run?'), findsOneWidget);
       rig.repos.cloneGate!.complete();
       await rig.settle(() => rig.progress().evaluate().isEmpty);
       await rig.choose('Cancel');
@@ -7132,7 +7150,7 @@ class _Rig {
     expect(windows.closed, isEmpty);
   }
 
-  /// Adds [path] by the Add directory button, or with [drop] by a Finder drop on the list, and lets a sheet come in.
+  /// Adds [path] by the Add folder button, or with [drop] by a Finder drop on the list, and lets a sheet come in.
   Future<void> add(String path, {bool drop = false}) async {
     if (drop) {
       (ZanshinShellPlatform.instance as RecordingShell).folderDragHandler!(

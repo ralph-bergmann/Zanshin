@@ -46,7 +46,7 @@ void main() {
     final ZsColors colors = ZsColors.of(tester.element(_id('push-row-bookmark-beta')));
     expect(_lineColor(tester, 'push-row-bookmark-beta', 'new, at'), colors.textDim);
     expect(_tip(tester, find.text(_off)), (
-      'beta isn’t on upstream yet, and jj doesn’t create it there by itself. Tick the box to create it.',
+      'beta isn’t on upstream yet, and jj doesn’t create it there by itself. Pick this line to create it there.',
       null,
     ));
     expect(_command(tester), 'jj git push');
@@ -604,7 +604,7 @@ void main() {
         expect(_box(tester, onOrigin), (value: false, enabled: true));
         expect(_box(tester, '$row-check').value, isTrue);
         expect(_tip(tester, _checkbox(onOrigin)), (
-          'fix isn’t on origin yet, and jj doesn’t create it there by itself. Tick the box to create it.',
+          'fix isn’t on origin yet, and jj doesn’t create it there by itself. Pick this line to create it there.',
           null,
         ));
         expect(_command(tester), 'jj git push --bookmark main\njj git push --remote github --bookmark fix');
@@ -782,7 +782,7 @@ void main() {
       expect(
         _note(tester),
         'Could not resolve host\n'
-        'The push stopped at upstream. origin already got its refs.\n'
+        'The push stopped at upstream. The push to origin is done.\n'
         'Nothing was recorded.',
       );
 
@@ -860,8 +860,8 @@ void main() {
       expect(_result(tester), <String>['beta | origin: not pushed', 'main | origin: pushed | upstream: pushed']);
       expect(
         _note(tester),
-        'Push stopped. origin may already have taken more refs; jj recorded none of those. A Fetch shows what origin '
-        'has.',
+        'Push stopped. origin may already have taken more bookmarks or tags; jj recorded none of those. A Fetch '
+        'shows what origin has.',
       );
       rig.repo.pushGate = null;
       final int before = rig.ran.length;
@@ -1192,7 +1192,7 @@ void main() {
           <String>[
             said,
             ?hint,
-            'The push stopped at origin. No remote got its refs.',
+            'The push stopped at origin. Nothing was pushed.',
             'Nothing was recorded.',
           ].join('\n'),
         );
@@ -1200,8 +1200,8 @@ void main() {
     }
 
     for (final (List<String> remotes, String sentence) in <(List<String>, String)>[
-      (<String>['origin', 'upstream'], 'The push stopped at upstream. origin already got its refs.'),
-      (<String>['origin', 'github', 'mirror'], 'The push stopped at mirror. origin and github already got their refs.'),
+      (<String>['origin', 'upstream'], 'The push stopped at upstream. The push to origin is done.'),
+      (<String>['origin', 'github', 'mirror'], 'The push stopped at mirror. The pushes to origin and github are done.'),
     ]) {
       testWidgets('the last one of ${remotes.length}: the note names those before it', (tester) async {
         expect(

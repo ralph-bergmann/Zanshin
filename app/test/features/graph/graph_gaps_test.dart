@@ -522,7 +522,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 370));
         expect(callout, findsNothing, reason: 'not yet');
         await tester.pump(const Duration(milliseconds: 20));
-        expect(find.text('Commits hidden between these changes'), findsOneWidget);
+        expect(find.text('Commits elided between these changes'), findsOneWidget);
         expect(tester.widget<ZsMenuMaterial>(find.byType(ZsMenuMaterial)).arrow, isFalse);
         // Onto the callout: it stays open.
         await mouse.moveTo(tester.getCenter(callout));

@@ -100,7 +100,7 @@ class _Ghosts extends StatelessWidget {
     ),
     ZsDragGhost(
       kind: ZsDragGhostKind.diff,
-      label: '5 hunks from 3 files',
+      label: '5 parts from 3 files',
       added: 31,
       removed: 9,
       hint: 'Drop on the change it belongs to',
@@ -140,7 +140,7 @@ class _Ghosts extends StatelessWidget {
             kind: ZsDragGhostKind.bookmark,
             label: 'feature/WMMA-607_Add_new_ids_for_test_automation',
             command: 'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to nmomqylo',
-            warning: 'Moves the bookmark back. A push drops the later commits from the shared branch.',
+            warning: 'The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.',
           ),
           ..._diffGhosts,
         ],

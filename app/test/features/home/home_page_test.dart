@@ -926,8 +926,8 @@ void main() {
         '  main@origin',
         'Hint: Run the following command to keep local bookmarks updated on future pulls:',
         '  jj bookmark track main@origin',
-        ('In Git a branch follows its remote counterpart; jj links a local bookmark to its remote one only once you '
-            'track it — then fetches and pushes keep them together.'),
+        ('In Git a branch follows its remote counterpart; in jj a local bookmark does so only once you track it — '
+            'then fetches and pushes keep them together.'),
         'This is a linked Git worktree.',
       ].join('\n'),
     );

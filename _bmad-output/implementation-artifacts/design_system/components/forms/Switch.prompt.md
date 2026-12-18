@@ -1,4 +1,4 @@
-Binary setting that applies immediately (detailed cards, group stacks, the Default search row).
+Binary setting that applies immediately (detailed cards, group stacks, the Default configuration row).
 
 ~~~jsx
 <OptionRow label="Group stacks"><Switch label="Group stacks" checked={stacks} onChange={setStacks} /></OptionRow>

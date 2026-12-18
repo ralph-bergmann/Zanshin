@@ -140,8 +140,8 @@ int graphCardsBetween(GraphLayout layout, int a, int b) {
 ///   kept);
 /// - the meta row: the change id and the commit id, each a [CopyId] (a click copies it whole), the author's full name
 ///   (else the email), the relative date in `--text-faint` mono;
-/// - the hint line: mutable "Click: details · Double-click: jj edit", immutable "Click: details", @ "Working copy (@)
-///   · Click for details", the root none.
+/// - the hint line: mutable "Click: select · Double-click: jj edit", immutable "Click: select", @ "Working copy (@) ·
+///   Click: select", the root none.
 ///
 /// The inspector's parent peek cuts the description to [descLines], adds the [distance] line after the meta row (the
 /// `history` glyph `--text-faint`, the text `--text-muted` at `--fs-id`) and puts [action] in the hint's place,

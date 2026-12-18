@@ -271,7 +271,7 @@ void main() {
     expect(
       find.bySemanticsLabel(
         'Here, and on origin when you push the deletion, default. jj bookmark delete feat. '
-        'Undo works until you push. A plain push skips deletions; the Push sheet offers to push them.',
+        'Undo works until you push. A plain push skips deletions; the Push window offers to push them.',
       ),
       findsOneWidget,
     );

@@ -41,8 +41,8 @@ final Uri revsetReferenceUrl = jjDocumentationUrl.resolve('revsets/'); // l10n-i
 
 /// The jj log Configurations window (Story 10.22; DS components/search/RevsetDialog.{jsx,prompt.md}, search.css:111-203):
 /// the list (Built-in `jj log` and `all()`, the custom configurations), the editor of the selected entry (name, the
-/// Default search switch, the rules), the command preview with its count, and the footer (Revset reference, Cancel,
-/// Apply, OK).
+/// Default configuration switch, the rules), the command preview with its count, and the footer (Revset reference,
+/// Cancel, Apply, OK).
 ///
 /// - **Which project:** count, `mine()`'s email, Apply and OK go through the project window's graph in [graph] (the
 ///   menu bar's binding), so they follow a project switch; without one the preview shows no count and Apply / OK only
@@ -50,8 +50,8 @@ final Uri revsetReferenceUrl = jjDocumentationUrl.resolve('revsets/'); // l10n-i
 /// - **Saving** writes [settings]' `graph` (the configurations and the default search, global) — never jj config. Apply
 ///   saves (the search redraws a shown entry whose expression changed); OK saves and shows the selected entry in one
 ///   request, then closes.
-/// - **Leaving:** Esc, ⌘W and the red button ([AppWindows.setCloseHandler]) cancel, asking "Discard changes?" first
-///   while the draft is dirty; while dirty the window also guards closing the project, switching it and quitting
+/// - **Leaving:** Esc, ⌘W and the red button ([AppWindows.setCloseHandler]) cancel, asking "Discard your edits?"
+///   first while the draft is dirty; while dirty the window also guards closing the project, switching it and quitting
 ///   ([AppWindows.addCloseGuard]) and shows unsaved edits ([AppWindows.setEdited]). ↩ outside a text field = OK, a
 ///   focused Cancel or Apply included (OK is the default button); Space presses the focused control.
 // WHY: Flutter needs a State for the name and rule fields' text controllers, the name field's and the window's
@@ -92,7 +92,7 @@ class RevsetConfigsWindow extends StatefulWidget {
   State<RevsetConfigsWindow> createState() => RevsetConfigsWindowState();
 }
 
-/// One "Discard changes?" question: [result] completes once its sheet has gone, true for Discard.
+/// One "Discard your edits?" question: [result] completes once its sheet has gone, true for Discard.
 class _Discard {
   final result = Completer<bool>();
   var closing = false;
@@ -133,7 +133,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
 }
 
 /// The jj log Configurations window's logic: the draft, the fields that follow it, the project window's graph it
-/// counts at, the close guard, the "Discard changes?" question and the copied note. It is built with the window's
+/// counts at, the close guard, the "Discard your edits?" question and the copied note. It is built with the window's
 /// settings, graph, windows and key, and notifies where the window used to rebuild. [apply], [ok] and [cancel] are the
 /// footer's Apply, OK and Cancel.
 class RevsetConfigsWindowController extends ChangeNotifier {
@@ -368,7 +368,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     return _ask();
   }
 
-  /// Shows "Discard changes?" (or joins the one showing); true once Discard dropped the edits.
+  /// Shows "Discard your edits?" (or joins the one showing); true once Discard dropped the edits.
   Future<bool> _ask() {
     final _Discard asking = _asking ??= _Discard();
     _rebuild();
@@ -448,7 +448,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   }
 }
 
-/// The window's content: the list beside the editor over the footer, and the "Discard changes?" sheet while it asks.
+/// The window's content: the list beside the editor over the footer, and the "Discard your edits?" sheet while it asks.
 /// It asks the search for the preview's count and marks the rule (and the span in a raw rule's field) the count's
 /// error points at.
 class _Window extends StatelessWidget {
@@ -871,8 +871,9 @@ class _Code extends StatelessWidget {
   }
 }
 
-/// The editor of the selected entry: its name, the Default search switch, the rules of a custom one and the command
-/// preview with [count]; [marked] is the rule the count's error points at and [fieldSpan] the span in its field.
+/// The editor of the selected entry: its name, the Default configuration switch, the rules of a custom one and the
+/// command preview with [count]; [marked] is the rule the count's error points at and [fieldSpan] the span in its
+/// field.
 class _Editor extends StatelessWidget {
   const _Editor({
     required this.controller,
@@ -1023,7 +1024,7 @@ class _BuiltInName extends StatelessWidget {
   }
 }
 
-/// The Default search row: its hint and the switch that makes the selected entry the default.
+/// The Default configuration row: its hint and the switch that makes the selected entry the default.
 class _HomeRow extends StatelessWidget {
   const _HomeRow({required this.draft});
 

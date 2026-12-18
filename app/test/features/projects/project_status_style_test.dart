@@ -30,7 +30,7 @@ void main() {
         'ahead of remote',
         'behind remote',
         'diverged',
-        'syncing',
+        'fetching or pushing',
       ],
     );
   });

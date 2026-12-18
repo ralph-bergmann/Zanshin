@@ -25,7 +25,7 @@
         <div className="bar"><Island shape="bar"><GraphSearch size="medium" hotkey={false}/><span className="n"><b>35</b> changes</span><IslandSeparator/><IconButton icon="view-options" label="View options" active/></Island></div>
         <div className="g">
           <Popover width={300}>
-            <PopoverHeader>Graph view</PopoverHeader>
+            <PopoverHeader>View options</PopoverHeader>
             <OptionRow label="Layout"><Segmented label="Layout" value={layout} onChange={setLayout} options={[{ value: "free", label: "Free", title: "Rows follow commit time" }, { value: "compact", label: "Compact", title: "Rows = dependency depth" }]}/></OptionRow>
             <OptionRow label="Detailed cards"><Switch label="Detailed cards" checked={det} onChange={setDet}/></OptionRow>
             <OptionRow label="Group stacks" title="Collapse linear runs of changes into one stack card"><Switch label="Group stacks" checked={stk} onChange={setStk}/></OptionRow>
@@ -43,7 +43,7 @@
           <Dialog title="Projects" width={640} height={262} onClose={() => {}}
             navHeader={<div className="brand"><NamiMark size={32} chip/><div><div className="brand-n">Zanshin</div><div className="brand-s">jj client · v0.24.0</div></div></div>}
             nav={[{ id: "projects", label: "Projects", icon: "folder-open" }, { id: "remotes", label: "Remotes", icon: "cloud" }, { id: "settings", label: "Settings", icon: "settings" }]} activeNav="projects"
-            tools={<><SearchField placeholder="Search projects, paths…" style={{ flex: 1 }}/><Button size="md" variant="primary" icon="plus" iconSize="sm">Add directory</Button></>}>
+            tools={<><SearchField placeholder="Search projects, paths…" style={{ flex: 1 }}/><Button size="md" variant="primary" icon="plus" iconSize="sm">Add folder</Button></>}>
             <ProjectRow kind="group" name="Work" expanded count={1} groups={2}/>
             <ProjectRow depth={1} name="MyApp" path="~/code/work/mobile/myapp" branch="feature/new-ui" status="dirty" ahead={6} lastOpened="now" open selected/>
             <ProjectRow depth={1} name="api-server" path="~/code/work/backend/api-server" branch="develop" status="ahead" ahead={2} lastOpened="1h ago"/>

@@ -17,5 +17,5 @@ The inspector's diff block — path, layout toggle and "Viewed" over the hunks o
   ~~~jsx
   <DiffView file="lib/a.dart" options={{ whitespace: "all", context: 3 }} onOption={apply} tools={layoutToggle}>…</DiffView>
   ~~~
-- Viewed folds the diff into "Viewed — diff folded away. Click to show it again." — a button whose focus ring sits inside the well (it clips).
+- Viewed folds the diff into "Viewed — diff collapsed. Click to expand it." — a button whose focus ring sits inside the well (it clips).
 - Keyboard · VoiceOver · Reduce motion: the toolbar's controls, each part's checkbox, the gap controls and the folded row are Tab stops · the code is selectable text (the numbers are not); word marks are visual only, VoiceOver reads the line's text as before · static.

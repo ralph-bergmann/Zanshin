@@ -244,7 +244,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const second = (b, r) => {
     const n = b.name, on = goes(b, r), creates = "will create a new " + (b.type === "tag" ? "tag" : "bookmark"), text = on ? creates : "will not be pushed", blocked = ref(b).blocked;
     const tip = (x, at) => (blocked ? x : <Tooltip className={at} cmd={on && tracking.includes(zsTrack(b, r)) ? zsTrack(b, r) : undefined}
-      label={on ? "Push creates " + n + " on " + r + ". From then on jj git push keeps it up to date there too." : n + " isn’t on " + r + " yet, and jj doesn’t create it there by itself. Tick the box to create it."}>{x}</Tooltip>);
+      label={on ? "Push creates " + n + " on " + r + ". From then on jj git push keeps it up to date there too." : n + " isn’t on " + r + " yet, and jj doesn’t create it there by itself. Pick this line to create it there."}>{x}</Tooltip>);
     return { on, box: tip(<Checkbox size="sm" checked={on} disabled={blocked || busy} title={undefined} label={n + " on " + r + ", " + text} onChange={() => toggleMade(b, r)}/>),
       text: tip(<span className={"zs-push-kind is-" + (on ? "new" : "none")} data-room={creates}>{text}</span>, "zs-push-end") };
   };
@@ -280,7 +280,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const refWord = hasTags ? "bookmark or tag" : "bookmark", refsWord = hasTags ? "bookmarks and tags" : "bookmarks";
   const bulks = [
     ["default", "As jj git push", "What jj git push sends without options: the " + refsWord + " you track, on the commits between " + to.join(" / ") + " and @.", "jj git push"],
-    ["tracked", "Tracked", "Every " + refWord + " you track that has something to send, except the ones you deleted here — on any branch, not only up to @.", "jj git push --tracked"],
+    ["tracked", "Tracked", "Every " + refWord + " you track that has something to send, except the ones you deleted here — also those outside @’s history.", "jj git push --tracked"],
     ["all", "All", "Every " + refWord + " that has something to send, except the ones you deleted here — new ones too, jj tracks them.", "jj git push --all"],
     ["deleted", "Deleted", "Deletes on " + to.join(" / ") + " the " + refsWord + " you deleted here (only the ones you track).", "jj git push --deleted"],
   ];
@@ -355,7 +355,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
           <div className="zs-push-note" role="note"><Icon name="conflict" size="md" className="zs-push-note-ic"/>
             <span className="zs-push-note-t">{warnN === 1 ? "One ref" : warnN + " refs"} will rewrite or remove history on {to.join(", ")} — moved backwards, sideways or deleted. jj checks each one against what you last fetched; one that has moved there since isn’t pushed.</span></div>
         )}
-        {empty && !err && !done && <div className="zs-push-empty" role="status">Nothing to push. Tick a {refWord}{change ? ", or push @ as a new one" : ""}.</div>}
+        {empty && !err && !done && <div className="zs-push-empty" role="status">Nothing to push. Pick a {refWord}{change ? ", or push @ as a new one" : ""}.</div>}
       </div>
       <div className="zs-push-ft">
         {busy ? <div className="zs-push-run" role="status"><ProgressBar value={progress} label="Pushing" width="100%"/><span>Pushing {preview ? "" : pushSet.length + (withChange ? 1 : 0) + " "}to {to.join(", ")}…</span></div>

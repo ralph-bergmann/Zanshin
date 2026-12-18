@@ -227,7 +227,7 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
     revert();
   };
 
-  const notInView = (c) => c && !visible.has(c.id) && <SearchTag>not in view</SearchTag>;
+  const notInView = (c) => c && !visible.has(c.id) && <SearchTag>not in the graph</SearchTag>;
   // as the ref tree's bookmark row: jj new <name> starts on the tag's commit
   const tagTwin = (r) => {
     if (!r.tag) return null;
@@ -255,7 +255,7 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
   const footer = (r) => {
     if (!r) return null;
     if (r.kind === "more") return { text: "Narrows the search to " + SLABEL[r.scope].toLowerCase() + "s", verb: "Show" };
-    if (r.go) { const c = r.c || changes.find((x) => x.id === r.go), hidden = c && !visible.has(c.id); return hidden ? { text: <>Not in this view — switches to <code>all()</code> and selects it</>, verb: "Show" } : { text: "Selects the change — the graph stays as it is", verb: "Select" }; }
+    if (r.go) { const c = r.c || changes.find((x) => x.id === r.go), hidden = c && !visible.has(c.id); return hidden ? { text: <>Not in the graph — switches to <code>all()</code> and selects it</>, verb: "Show" } : { text: "Selects the change — the graph stays as it is", verb: "Select" }; }
     return { text: <code>{zkSearchCmd(mk(r.s))}</code>, verb: "Filter" };
   };
   const recentLabel = scope === "any" ? "Recent" : "Recent " + (scope === "change" ? "changes" : SLABEL[scope].toLowerCase() + "s");

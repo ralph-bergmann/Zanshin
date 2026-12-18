@@ -1266,7 +1266,7 @@ void main() {
         expect(find.text('feat(onboarding): swipe gestures'), findsOneWidget);
         expect(find.text('Lena König'), findsOneWidget);
         expect(find.text('1h'), findsOneWidget);
-        expect(find.text('Click: details · Double-click: jj edit'), findsOneWidget);
+        expect(find.text('Click: select · Double-click: jj edit'), findsOneWidget);
         expect(find.textContaining('IMMUTABLE'), findsNothing);
         expect(paintedMarks(tester, of: peekIds['jj']).first, '*mzv*qrstk', reason: 'jj prefix bold');
         expect(viewportOf(tester).pinnedKeys, contains('mzvqrstklnwp'));
@@ -1300,11 +1300,11 @@ void main() {
         await tester.pump(peekDelay);
         await tester.pump();
         expect(eyebrow, findsOneWidget);
-        expect(find.text('Click: details'), findsOneWidget);
+        expect(find.text('Click: select'), findsOneWidget);
         expect(find.text('bob@example.com'), findsOneWidget);
 
         for (final (String key, String? hint) in <(String, String?)>[
-          ('wkmnvxoqrstl', 'Working copy (@) · Click for details'),
+          ('wkmnvxoqrstl', 'Working copy (@) · Click: select'),
           ('zzzzzzzz', null),
         ]) {
           await mouse.moveTo(tester.getCenter(cardOf(key)));
@@ -1369,7 +1369,7 @@ void main() {
 
       for (final (Exception? refusal, String heard) in <(Exception?, String)>[
         (null, 'Copied'),
-        (PlatformException(code: 'clipboard'), 'Couldn’t copy. Select the id to copy it.'),
+        (PlatformException(code: 'clipboard'), 'Couldn’t copy. Select the ID to copy it.'),
       ]) {
         testWidgets('the clipboard ${refusal == null ? 'takes' : 'refuses'} an id after the peek has closed: '
             '"$heard" is announced', (tester) async {
@@ -1413,7 +1413,7 @@ void main() {
         final Duration tooltipDelay = ZsMotion.full.delayTooltip;
         final Duration peekDelay = ZsMotion.full.delayPeek;
         final Finder peekWidget = find.byType(GraphPeek);
-        final Finder addBookmark = find.text('Add bookmark');
+        final Finder addBookmark = find.text('Create or move a bookmark here');
         await tester.pump(tooltipDelay);
         await tester.pump();
         expect(cards.hoverArea.value?.part, GraphCardHoverPart.bookmarks);
@@ -1462,7 +1462,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
         final Rect box = tester.getRect(card);
         final addCircle = Offset(box.right - graphCardOverhang - 20, box.top + graphCardOverhang - 1);
-        final Finder addBookmark = find.text('Add bookmark');
+        final Finder addBookmark = find.text('Create or move a bookmark here');
         await mouse.moveTo(addCircle);
         await tester.pump(show - const Duration(milliseconds: 10));
         expect(addBookmark, findsNothing, reason: 'not before 1.5 s');

@@ -109,7 +109,7 @@
         <div className="cell"><span className="cap"><b>Done — the second of two pushes failed</b> · the first one stays and is recorded · Push again sends only what was not pushed</span>
           {P({ bookmarks: [M.docs, M.swipe, M.main], defaultRemotes: ["origin", "upstream"], selected: ["feature/ZAN-412_swipe", "main"], created: [], state: "done", ran: { pushes: 2, recorded: 1 }, onFetch: noop, onAgain: noop, onDone: noop,
             results: [{ ref: "main", remote: "origin", status: "pushed" }, { ref: "main", remote: "upstream", status: "pushed" }, { ref: "feature/ZAN-412_swipe", remote: "origin", status: "lease" }] })}</div>
-        <div className="cell"><span className="cap"><b>Nothing to push</b> · nothing ticked: “Tick a bookmark, or push @ as a new one.” — never jj’s “Nothing changed.”</span>
+        <div className="cell"><span className="cap"><b>Nothing to push</b> · nothing ticked: “Pick a bookmark, or push @ as a new one.” — never jj’s “Nothing changed.”</span>
           {P({ bookmarks: [B.review], selected: [], change: { ...change, on: false } })}</div>
         <div className="cell"><span className="cap"><b>Pushing</b> · progress in the footer, Push busy · <b>Error</b> · credentials refused (network: the same note)</span>
           {P({ bookmarks: [B.docs, B.swipe], state: "pushing", progress: .55 })}

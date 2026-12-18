@@ -1018,7 +1018,7 @@ void main() {
             <String, String>{'main@origin': 'k2'},
           ),
           (const GraphBookmarkForget('main'), 'Forgot main', <String, String>{'main': 'k1'}),
-          (const GraphTagSet(<String>['v1']), 'Set tag v1 on @', <String, String>{'v1': 'k2'}),
+          (const GraphTagSet(<String>['v1']), 'Created tag v1 on @', <String, String>{'v1': 'k2'}),
           (const GraphTagDelete(<String>['v1']), 'Deleted tag v1', <String, String>{'v1': 'k2'}),
           (
             const GraphTagTrack('v1', 'origin'),
