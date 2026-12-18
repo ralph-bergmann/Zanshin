@@ -370,20 +370,20 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
 | No known flaw | 14.119, `091819077484..4a876ad2` | — |
 | No known flaw | 14.46, `aca9cf9b576e..539ec5c9` | — |
 
-- [ ] **Step 1: Prepare each case.** `git worktree add --detach <scratchpad>/case-<n> <end>`, copy the four standing
+- [x] **Step 1: Prepare each case.** `git worktree add --detach <scratchpad>/case-<n> <end>`, copy the four standing
   documents of today over the old ones there, and write `git diff <base>..<end>` to `<scratchpad>/case-<n>.diff`.
 
-- [ ] **Step 2: Run both reviewers on each case** with their text from the settings. Add: "Do not report that a document
+- [x] **Step 2: Run both reviewers on each case** with their text from the settings. Add: "Do not report that a document
   is wrong." Do not tell them that a flaw is known.
 
-- [ ] **Step 3: Judge the findings.** One fresh subagent per case gives each finding a verdict by the section "Classify"
+- [x] **Step 3: Judge the findings.** One fresh subagent per case gives each finding a verdict by the section "Classify"
   of BMad's `step-04-review.md`, against the old code. It does not know the known flaw either.
 
-- [ ] **Step 4: Count.** Passed: at least 3 of the 5 flaws found, and no more than 60 % of all findings rejected. Not
+- [x] **Step 4: Count.** Passed: at least 3 of the 5 flaws found, and no more than 60 % of all findings rejected. Not
   passed: change the reviewers' text and repeat steps 2 to 4, at most twice. Still not passed: Ralph decides with the
   numbers.
 
-- [ ] **Step 5: Clean up and commit.** `git worktree remove --force` for each case; the copied documents are its only
+- [x] **Step 5: Clean up and commit.** `git worktree remove --force` for each case; the copied documents are its only
   changes. Run `check_settings.py` again (exit 0) and commit a changed text as `fix(loop): …`. Tell Ralph the numbers of
   every round.
 

@@ -105,10 +105,9 @@ From here on, never ask Ralph anything; collect questions for the final report.
 
 ## Per story
 
-1. **Story run.** Dispatch `story-builder` (`run_in_background: false`) with the story-run prompt below. Never pass
-   `model` or `effort` to any `story-builder` dispatch: it inherits this session's model and effort. A dispatch may
-   still come back as a background run (seen 2026-12-01): then wait for its completion notification and go on from
-   there; this is not a problem to report.
+1. **Story run.** Dispatch `story-builder` with the story-run prompt below. Never pass `model` or `effort` to any
+   `story-builder` dispatch: it inherits this session's model and effort. Claude Code runs a dispatch in the
+   background: wait for its completion notification and go on from there.
 
    A run has ended when its message names a final status, `built` or `blocked`. A message that only says what the run
    waits for is not its end: the run wakes up by itself, so wait for its report. If an hour brings neither a message nor
