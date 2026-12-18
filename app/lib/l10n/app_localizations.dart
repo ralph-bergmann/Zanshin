@@ -3910,17 +3910,17 @@ abstract class AppLocalizations {
   /// **'Here and on {remotes} now'**
   String refDeleteNow(String remotes);
 
-  /// Note under the delete sheet's Now choice for a bookmark.
+  /// Note under the delete sheet's Now choice for a bookmark; remotes are the remote names, comma-joined, and count is how many they are.
   ///
   /// In en, this message translates to:
-  /// **'Can’t be undone: {remotes} loses the bookmark.'**
-  String refDeleteNowNoteBookmark(String remotes);
+  /// **'Can’t be undone: {remotes} {count, plural, =1{loses} other{lose}} the bookmark.'**
+  String refDeleteNowNoteBookmark(String remotes, int count);
 
-  /// Note under the delete sheet's Now choice for a tag.
+  /// Note under the delete sheet's Now choice for a tag; remotes are the remote names, comma-joined, and count is how many they are.
   ///
   /// In en, this message translates to:
-  /// **'Can’t be undone: {remotes} loses the tag.'**
-  String refDeleteNowNoteTag(String remotes);
+  /// **'Can’t be undone: {remotes} {count, plural, =1{loses} other{lose}} the tag.'**
+  String refDeleteNowNoteTag(String remotes, int count);
 
   /// Mark beside the delete sheet's default choice.
   ///

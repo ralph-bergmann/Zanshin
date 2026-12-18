@@ -84,6 +84,7 @@ class _ChoiceList extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final tag = request.kind == RefKind.tag;
+    final int count = request.remotes.length;
     return Semantics(
       container: true,
       label: strings.refDeleteChoices,
@@ -112,7 +113,9 @@ class _ChoiceList extends StatelessWidget {
                     tag ? strings.refDeleteOnlyHereNoteTag(remotes) : strings.refDeleteOnlyHereNote(remotes),
                   RefDeleteChoice.onPush => strings.refDeleteOnPushNote,
                   RefDeleteChoice.now =>
-                    tag ? strings.refDeleteNowNoteTag(remotes) : strings.refDeleteNowNoteBookmark(remotes),
+                    tag
+                        ? strings.refDeleteNowNoteTag(remotes, count)
+                        : strings.refDeleteNowNoteBookmark(remotes, count),
                 },
                 commands: refDeleteCommands(refDeleteSteps(request, option)),
               ),

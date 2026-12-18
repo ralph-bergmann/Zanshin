@@ -2794,13 +2794,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String refDeleteNowNoteBookmark(String remotes) {
-    return 'Can’t be undone: $remotes loses the bookmark.';
+  String refDeleteNowNoteBookmark(String remotes, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'lose',
+      one: 'loses',
+    );
+    return 'Can’t be undone: $remotes $_temp0 the bookmark.';
   }
 
   @override
-  String refDeleteNowNoteTag(String remotes) {
-    return 'Can’t be undone: $remotes loses the tag.';
+  String refDeleteNowNoteTag(String remotes, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'lose',
+      one: 'loses',
+    );
+    return 'Can’t be undone: $remotes $_temp0 the tag.';
   }
 
   @override

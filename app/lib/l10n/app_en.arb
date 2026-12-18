@@ -1890,15 +1890,15 @@
     "description": "Delete sheet choice: delete it and push the deletion at once.",
     "placeholders": {"remotes": {"type": "String", "example": "origin"}}
   },
-  "refDeleteNowNoteBookmark": "Can’t be undone: {remotes} loses the bookmark.",
+  "refDeleteNowNoteBookmark": "Can’t be undone: {remotes} {count, plural, =1{loses} other{lose}} the bookmark.",
   "@refDeleteNowNoteBookmark": {
-    "description": "Note under the delete sheet's Now choice for a bookmark.",
-    "placeholders": {"remotes": {"type": "String", "example": "origin"}}
+    "description": "Note under the delete sheet's Now choice for a bookmark; remotes are the remote names, comma-joined, and count is how many they are.",
+    "placeholders": {"remotes": {"type": "String", "example": "origin, upstream"}, "count": {"type": "int", "example": "2"}}
   },
-  "refDeleteNowNoteTag": "Can’t be undone: {remotes} loses the tag.",
+  "refDeleteNowNoteTag": "Can’t be undone: {remotes} {count, plural, =1{loses} other{lose}} the tag.",
   "@refDeleteNowNoteTag": {
-    "description": "Note under the delete sheet's Now choice for a tag.",
-    "placeholders": {"remotes": {"type": "String", "example": "origin"}}
+    "description": "Note under the delete sheet's Now choice for a tag; remotes are the remote names, comma-joined, and count is how many they are.",
+    "placeholders": {"remotes": {"type": "String", "example": "origin, upstream"}, "count": {"type": "int", "example": "2"}}
   },
   "refDeleteDefault": "default",
   "@refDeleteDefault": {"description": "Mark beside the delete sheet's default choice."},

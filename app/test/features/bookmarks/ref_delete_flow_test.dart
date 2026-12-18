@@ -164,7 +164,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Here and on origin, upstream now', findRichText: true), findsOneWidget);
-    expect(find.text('Can’t be undone: origin, upstream loses the tag.'), findsOneWidget);
+    expect(find.text('Can’t be undone: origin, upstream lose the tag.'), findsOneWidget);
     expect(
       find.text('jj tag delete v1.5.0-rc1\njj git push --remote origin --remote upstream --tag v1.5.0-rc1'),
       findsOneWidget,
@@ -187,6 +187,31 @@ void main() {
     await tester.pump();
     expect(chosen.last, RefDeleteChoice.onlyHere);
   });
+
+  for (final (RefKind kind, List<String> remotes, String warning) in const <(RefKind, List<String>, String)>[
+    (RefKind.bookmark, <String>['origin'], 'Can’t be undone: origin loses the bookmark.'),
+    (RefKind.bookmark, <String>['origin', 'upstream'], 'Can’t be undone: origin, upstream lose the bookmark.'),
+    (RefKind.tag, <String>['origin'], 'Can’t be undone: origin loses the tag.'),
+    (RefKind.tag, <String>['origin', 'upstream'], 'Can’t be undone: origin, upstream lose the tag.'),
+  ]) {
+    testWidgets('a ${kind.name} on ${remotes.join(' and ')}: the warning has the verb for that many remotes', (
+      tester,
+    ) async {
+      useShellWindow(tester);
+      await tester.pumpWidget(
+        shellHost(
+          RefDeleteSheet(
+            request: RefDeleteRequest(kind: kind, name: 'feat', remotes: remotes),
+            choice: _defaultChoice(),
+            onConfirm: (_) {},
+            onCancel: () {},
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(warning), findsOneWidget);
+    });
+  }
 
   testWidgets('the pointer over a choice row fills only that row; the fill follows the pointer to another row', (
     tester,
