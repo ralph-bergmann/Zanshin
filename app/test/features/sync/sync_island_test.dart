@@ -102,6 +102,13 @@ class _Rig {
   /// The text of each row in the notifications list, top to bottom.
   List<String> get rows => notificationTexts(tester).map(drawnText).toList();
 
+  /// What the one toast draws, its tooltip, and the text of its row in the notifications list.
+  ({String toast, String? tooltip, String row}) get told => (
+    toast: toastDrawnLines(tester),
+    tooltip: tester.widget<ZsToast>(find.byType(ZsToast)).tooltip,
+    row: rows.single,
+  );
+
   /// How many lines the first row's text, one without names, is cut to; null while it shows all.
   int? get rowLines => notificationTexts(tester).first.single.maxLines;
 
@@ -158,6 +165,20 @@ class _Rig {
   Future<void> push(GitPushResult result) async {
     sync.pushAnswer = (_) => result;
     expect(await model.pushNow(const PushRequest()), isTrue);
+    await settle();
+  }
+
+  /// Fetches; jj refuses with [error]. The toast has faded in then, so its buttons can be found.
+  Future<void> failFetch(ZanshinFfiException error) async {
+    sync.fetchAnswer = () => throw error;
+    await click('sync-fetch');
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  /// Pushes without the Push window, as after a delete; jj answers [failure].
+  Future<void> failPush(PushFailure failure) async {
+    sync.pushAnswer = (_) => pushResult(const <String, List<PushRef>>{}, failure: failure);
+    expect(await model.pushNow(const PushRequest()), isFalse);
     await settle();
   }
 
@@ -1888,6 +1909,101 @@ void main() {
             ...<String>{for (final ZanshinWarning w in result.warnings) w.message},
           ].join(' · '),
         ]);
+      });
+    }
+  });
+
+  group('a failed fetch or push', () {
+    const jjsLine = 'Git process failed: External git program failed:';
+    const reason =
+        "fatal: unable to access 'https://nowhere.invalid/a/b.git/': Could not resolve host: nowhere.invalid";
+    Finder retry() => find.bySemanticsIdentifier('sync-toast-retry');
+
+    for (final (String what, String said) in <(String, String)>[
+      ('one line', reason),
+      ('two lines', '$reason\nfatal: the remote end hung up unexpectedly'),
+    ]) {
+      _islandTest(
+        "git fails a fetch with $what: the toast draws git's first line, its tooltip and its row have all of git's",
+        list: true,
+        (tester, rig) async {
+          await rig.failFetch(gitFetchRefusal('$said\n'));
+          expect(rig.told, (toast: reason, tooltip: said, row: said));
+          expect(rig.styleOf('fatal')?.fontFamily, ZsType.monoFamily);
+          expect(retry(), findsOneWidget);
+        },
+      );
+
+      _islandTest(
+        "git fails a push with $what: the toast draws git's first line, its tooltip and its row have all of git's",
+        list: true,
+        (tester, rig) async {
+          await rig.failPush(PushFailure(kind: PushFailureKind.pushError, message: '$jjsLine\n$said\n'));
+          const lead = 'The push failed: ';
+          expect(rig.told, (toast: '$lead$reason', tooltip: '$lead$said', row: '$lead$said'));
+          expect(rig.styleOf('fatal')?.fontFamily, ZsType.monoFamily);
+          expect(rig.said.single.$1, ZsToastTone.error);
+        },
+      );
+    }
+
+    for (final ending in <String>['', '\n']) {
+      _islandTest(
+        "git fails and writes nothing, ${ending.isEmpty ? 'no' : 'a'} line break after jj's line: that line shows",
+        list: true,
+        (tester, rig) async {
+          await rig.failFetch(ZanshinFfiException('jj.network_error', '$jjsLine$ending'));
+          expect(rig.told, (toast: jjsLine, tooltip: null, row: jjsLine));
+          expect(retry(), findsOneWidget);
+
+          await rig.clear();
+          rig.toasts.clear();
+          await rig.failPush(PushFailure(kind: PushFailureKind.pushError, message: '$jjsLine$ending'));
+          const text = 'The push failed: $jjsLine';
+          expect(rig.told, (toast: text, tooltip: null, row: text));
+        },
+      );
+    }
+
+    for (final (String what, String first, String rest) in <(String, String, String)>[
+      (
+        'a config that jj refuses, with a hint',
+        'Invalid type or value for remotes.origin.fetch-bookmarks',
+        '\nCaused by: expected a string\nCheck the config file.',
+      ),
+      (
+        'another object format, with a hint',
+        'The remote repository uses a different object format',
+        '\njj cannot convert between object formats. To use this remote, clone it into a new repository with '
+            '`jj git clone`.',
+      ),
+      ("git's answer that jj cannot read", 'Git process failed: Line 3: unexpected end of line', ''),
+    ]) {
+      _islandTest('$what: the text shows as jj wrote it', list: true, (tester, rig) async {
+        final List<String> lines = '$first$rest'.split('\n');
+        // The last line of several is the hint.
+        final String text = lines.length == 1 ? first : lines.take(lines.length - 1).join('\n');
+        final String? hint = lines.length == 1 ? null : lines.last;
+        await rig.failFetch(
+          ZanshinFfiException.withReport(
+            'jj.config_error',
+            text,
+            precondition: null,
+            warnings: const <ZanshinWarning>[],
+            hints: <String>[?hint],
+          ),
+        );
+        expect(rig.told, (toast: first, tooltip: rest.isEmpty ? null : '$first$rest', row: '$first$rest'));
+
+        await rig.clear();
+        rig.toasts.clear();
+        await rig.failPush(PushFailure(kind: PushFailureKind.pushError, message: text, hint: hint));
+        const lead = 'The push failed: ';
+        expect(rig.told, (
+          toast: '$lead$first',
+          tooltip: rest.isEmpty ? null : '$lead$first$rest',
+          row: '$lead$first$rest',
+        ));
       });
     }
   });

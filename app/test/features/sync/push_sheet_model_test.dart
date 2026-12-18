@@ -1624,11 +1624,12 @@ void main() {
     expect(model.checkError, 'refused\na hint');
   });
 
-  test("a change refusal, a fix-it failure and a commit-check failure thrown with hints show jj's hints", () async {
-    // Each path refuses with its own text, so no getter can pass on another path's error.
+  test("a change refusal, a fix-it failure and a failed check, thrown or answered, show jj's hints", () async {
+    // Each path refuses with its own text, so no getter can pass on another path's error. Some of jj's texts end with a
+    // line break.
     ZanshinFfiException hinted(String path) => ZanshinFfiException.withReport(
       'jj.invalid_input',
-      '$path refused',
+      '$path refused\nCaused by: $path\n',
       precondition: null,
       warnings: const <ZanshinWarning>[],
       hints: <String>['$path h1', '$path h2'],
@@ -1640,14 +1641,34 @@ void main() {
             : throw hinted(request.changes.isNotEmpty ? 'change' : 'check'))
         ..trackError = hinted('fix'),
     );
-    expect(model.changeRefusal, 'change refused\nchange h1\nchange h2');
-
+    final said = <String?>[model.changeRefusal];
     await model.track(_main, 'main@origin');
-    expect(model.fixErrorOf(_main), 'fix refused\nfix h1\nfix h2');
-
+    said.add(model.fixErrorOf(_main));
     model.toggle(_main);
     await pumpEventQueue();
-    expect(model.checkError, 'check refused\ncheck h1\ncheck h2');
+    said.add(model.checkError);
+
+    sync.pushAnswer = (request) => request.mode != PushMode.tracked
+        ? _plans(request)
+        : pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[pushRef('main', path: PushPath.abort)],
+            },
+            failure: const PushFailure(
+              kind: PushFailureKind.refRefused,
+              message: 'answer refused\nCaused by: answer\n',
+              hint: 'answer h1',
+            ),
+          );
+    model.setMode(PushMode.tracked);
+    await pumpEventQueue();
+    said.add(model.checkError);
+    expect(said, <String>[
+      'change refused\nCaused by: change\nchange h1\nchange h2',
+      'fix refused\nCaused by: fix\nfix h1\nfix h2',
+      'check refused\nCaused by: check\ncheck h1\ncheck h2',
+      'answer refused\nCaused by: answer\nanswer h1',
+    ]);
     expect(sync.pushes, isEmpty);
   });
 

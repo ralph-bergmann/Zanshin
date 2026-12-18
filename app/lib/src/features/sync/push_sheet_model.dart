@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
+import '../../jj_error_text.dart';
 import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
 import 'push_early_rows.dart';
 import 'push_outcome.dart';
@@ -273,7 +274,7 @@ class PushSheetModel extends ChangeNotifier {
   String? get changeRefusal {
     final ZanshinFfiException? error = _changeError;
     if (error != null) {
-      return <String>[error.context ?? error.code, ...error.hints].join('\n');
+      return jjErrorText(error);
     }
     return _changeRefs.map((ref) => ref.explicitRefusal?.message).nonNulls.firstOrNull;
   }
@@ -1453,9 +1454,7 @@ class PushSheetModel extends ChangeNotifier {
       return;
     } on Object catch (error) {
       // The sheet runs fix-its unawaited: every failure lands on the row, none escapes to the zone.
-      final String text = error is ZanshinFfiException
-          ? <String>[error.context ?? error.code, ...error.hints].join('\n')
-          : '$error';
+      final String text = error is ZanshinFfiException ? jjErrorText(error) : '$error';
       _log.warning('a push fix-it failed: ${error is ZanshinFfiException ? error.code : error.runtimeType}');
       _fixError = (key: key, text: text);
       return;
@@ -1506,9 +1505,9 @@ class PushSheetModel extends ChangeNotifier {
     try {
       final GitPushResult result = await _sync.push(dryRun).result;
       final PushFailure? failure = result.failure;
-      return (result: result, error: failure == null ? null : <String>[failure.message, ?failure.hint].join('\n'));
+      return (result: result, error: failure == null ? null : pushFailureText(failure));
     } on ZanshinFfiException catch (error) {
-      return (result: null, error: <String>[error.context ?? error.code, ...error.hints].join('\n'));
+      return (result: null, error: jjErrorText(error));
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
     } on RepoHandleClosedError {
       return (result: null, error: null);

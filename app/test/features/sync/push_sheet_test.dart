@@ -801,19 +801,21 @@ void main() {
   });
 
   group("jj's hints on a refusal", () {
+    // Some of jj's texts end with a line break.
     const hinted = ZanshinFfiException.withReport(
       'jj.invalid_input',
-      'Invalid revset',
+      'Invalid revset\nCaused by: no such function\n',
       precondition: null,
       warnings: <ZanshinWarning>[],
       hints: <String>['Did you mean `main`?', 'second hint'],
     );
+    const shown = 'Invalid revset\nCaused by: no such function\nDid you mean `main`?\nsecond hint';
     String note(WidgetTester tester, String identifier) =>
         tester.widget<Text>(find.descendant(of: _id(identifier), matching: find.byType(Text))).data!;
 
     testWidgets('a refused plan shows the context, then each hint on its own line', (tester) async {
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = (_) => throw hinted);
-      expect(note(tester, 'push-plan-error'), 'Invalid revset\nDid you mean `main`?\nsecond hint');
+      expect(note(tester, 'push-plan-error'), shown);
       rig.dispose();
     });
 
@@ -832,7 +834,7 @@ void main() {
       await tester.tap(_id('push-submit'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(note(tester, 'push-error'), 'Invalid revset\nDid you mean `main`?\nsecond hint');
+      expect(note(tester, 'push-error'), shown);
       rig.dispose();
     });
 

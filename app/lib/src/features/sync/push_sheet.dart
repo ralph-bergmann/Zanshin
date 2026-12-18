@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_error_text.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart'
@@ -419,9 +420,9 @@ class _Body extends StatelessWidget {
           spacing: 14,
           children: <Widget>[
             if (model.planError case final ZanshinFfiException error)
-              _Note(text: _errorText(error), tone: _NoteTone.error, identifier: 'push-plan-error'),
+              _Note(text: jjErrorText(error), tone: _NoteTone.error, identifier: 'push-plan-error'),
             if (model.pushError case final ZanshinFfiException error)
-              _Note(text: _errorText(error), tone: _NoteTone.error, identifier: 'push-error'),
+              _Note(text: jjErrorText(error), tone: _NoteTone.error, identifier: 'push-error'),
             if (done) _DoneNote(model: model),
             // Keyed: a control the user is in must keep the focus, whatever comes or goes around it.
             _Rows(
@@ -455,9 +456,6 @@ String pushStoppedText(AppLocalizations strings, List<String> reached, {bool lat
   final String remotes = toastListText(strings, reached);
   return later ? strings.pushStoppedLater(remotes, reached.length) : strings.pushStopped(remotes, reached.length);
 }
-
-/// jj's text of [error]: its context (else its code), then its hints, one per line.
-String _errorText(ZanshinFfiException error) => <String>[error.context ?? error.code, ...error.hints].join('\n');
 
 /// What every dry run can change: the remotes that get nothing or that there is nothing to push, then, while sign-on-push
 /// is set, how many commits the push signs, once the dry run says, with what signing does, and the commits it skips.

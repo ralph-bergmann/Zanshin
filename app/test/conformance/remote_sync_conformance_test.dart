@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show effectiveConfigEntry;
 import 'package:zanshin/src/features/sync/push_sheet_model.dart' show reachedRemotes;
 import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin/src/jj_error_text.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../widgetbook/folders/sync.dart' show gitSwitcherPlan;
@@ -222,12 +223,13 @@ void main() {
       expect((result.failure?.kind, result.recorded), (PushFailureKind.cancelled, false));
       expect(reachedRemotes(result), <String>['origin']);
     },
-    "git fails at a remote: that remote's error is the text of the push's failure": (s) async {
+    "git fails at a remote: that remote's error is the push's failure, jj's line, then git's own lines": (s) async {
       s.breakOrigin();
       final GitPushResult result = await s.sync.push(const PushRequest(mode: PushMode.all)).result;
       expect((result.failure?.kind, result.recorded), (PushFailureKind.pushError, false));
       final PushRemote origin = result.remotes.single;
       expect((origin.finished, origin.error), (false, result.failure?.message));
+      expect(result.failure?.message, startsWith('$jjGitFailedLine\nfatal: '));
     },
     'a dry run and a push answer beside a running check': (s) async {
       await s.holdGit(checksOnly: true);
@@ -286,12 +288,8 @@ void main() {
     },
     for (final (String what, String wrapper, AsyncValueSetter<RemoteSync> call)
         in <(String, String, AsyncValueSetter<RemoteSync>)>[
-          ('a check', 'External git program failed:', (sync) => sync.remoteChanges('origin').result),
-          (
-            'a fetch',
-            'Git process failed: External git program failed:',
-            (sync) => sync.fetch(remotes: <String>['origin']).result,
-          ),
+          ('a check', jjGitCheckFailedLine, (sync) => sync.remoteChanges('origin').result),
+          ('a fetch', jjGitFailedLine, (sync) => sync.fetch(remotes: <String>['origin']).result),
         ])
       "$what that fails refuses with jj.network_error: a wrapper line, then git's own lines": (s) async {
         s.breakOrigin();

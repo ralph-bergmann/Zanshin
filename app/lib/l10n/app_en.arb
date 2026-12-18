@@ -2034,7 +2034,7 @@
   "@toastPushBusy": {"description": "Why a push from the delete sheet did not run; shown inside toastPushFailed."},
   "toastPushFailed": "The push failed: {detail}",
   "@toastPushFailed": {
-    "description": "Error toast when a push run from the delete sheet failed; detail is jj's text, verbatim.",
+    "description": "Error toast when a push run from the delete sheet failed, or one that leaving the project waited for. detail says why: jj's text, verbatim, or a sentence of the app; when git failed, git's lines without jj's line above them.",
     "placeholders": {"detail": {"type": "String", "example": "failed to connect to origin"}}
   },
   "cardMenuNewOnTop": "New change on top",

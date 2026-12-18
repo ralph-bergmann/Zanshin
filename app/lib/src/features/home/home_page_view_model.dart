@@ -7,6 +7,7 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show RepoHandleClosedError, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_error_text.dart';
 import '../projects/project_capsule.dart';
 import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
@@ -118,9 +119,7 @@ class HomePageViewModel extends ChangeNotifier {
     } on RepoHandleClosedError {
       // The project closed: nothing to report.
     } on Object catch (error) {
-      final String text = error is ZanshinFfiException
-          ? <String>[error.context ?? error.code, ...error.hints].join('\n')
-          : '$error';
+      final String text = error is ZanshinFfiException ? jjErrorText(error) : '$error';
       toasts.show(
         ShellToastEntry(
           tone: ZsToastTone.error,

@@ -14,6 +14,7 @@ import 'package:zanshin_shell/zanshin_shell.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../clock.dart';
+import '../../jj_error_text.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../window/app_window_actions.dart';
@@ -1720,7 +1721,7 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
 /// the refusal; null for an open, a listing or a cancel.
 SyncFailure? _leaveFailure(ProjectOpenOutcome outcome) => switch (outcome) {
   ProjectOpenFailed(:final String code, :final String? context, :final List<String> hints) => (
-    reason: <String>[context?.trimRight() ?? code, ...hints].join('\n'),
+    reason: jjTextWithHints(context ?? code, hints),
     recorded: false,
   ),
   ProjectRefused(:final String message) => (reason: message, recorded: false),

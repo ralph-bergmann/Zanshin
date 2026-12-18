@@ -6,7 +6,9 @@ import 'package:flutter/rendering.dart' show SemanticsAction, SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/notifications/notifications_rail_item.dart';
 import 'package:zanshin/src/features/projects/projects_work.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/leave_sheet_host.dart';
@@ -21,6 +23,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/notification_rows.dart';
 import '../../helpers/push_repo.dart';
 import '../../helpers/shell_host.dart';
 
@@ -458,13 +461,30 @@ void main() {
   for (final inWindow in <bool>[false, true]) {
     _sheetTest(
       "git's text of a failed push ${inWindow ? 'of the Push window' : 'without the Push window'} ends with line breaks: "
-      'the reason ends with its last line',
+      "the reason ends with its last line; the toast and its row show only git's lines",
       (tester, rig) async {
         useShellWindow(tester);
-        await tester.pumpWidget(shellHost(LeaveSheetHost(model: rig.sheet, child: const SizedBox.expand())));
+        final ticks = ValueNotifier<int>(0);
+        addTearDown(ticks.dispose);
+        await tester.pumpWidget(
+          shellHost(
+            LeaveSheetHost(
+              model: rig.sheet,
+              child: Row(
+                children: <Widget>[
+                  Expanded(child: ShellToastView(toasts: rig.toasts)),
+                  SizedBox(
+                    width: 320,
+                    child: NotificationsRailItem(AppLocalizationsEn(), rig.toasts, now: ticks).panel,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
         await tester.pump();
-        const said =
-            'Git process failed: External git program failed:\nssh: Could not resolve host\nfatal: Could not read';
+        const gitsLines = 'ssh: Could not resolve host\nfatal: Could not read';
+        const said = 'Git process failed: External git program failed:\n$gitsLines';
         rig.sync.pushAnswer = (request) => pushResult(
           <String, List<PushRef>>{
             'origin': <PushRef>[pushRef('main')],
@@ -493,6 +513,11 @@ void main() {
         final List<String?> texts = tester.widgetList<Text>(find.byType(Text)).map((text) => text.data).toList();
         final int reason = texts.indexWhere((text) => text?.startsWith(said) ?? false);
         expect(texts.sublist(reason, reason + 2), <String>[said, 'jj recorded nothing.']);
+        expect(
+          tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText(),
+          'The push failed: $gitsLines',
+        );
+        expect(notificationTexts(tester).map(drawnText), <String>['The push failed: $gitsLines']);
       },
     );
   }

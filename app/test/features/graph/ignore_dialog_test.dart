@@ -1075,6 +1075,18 @@ void main() {
       ),
       "'a' and 2 other files are not ignored.\nHint",
     );
+    expect(
+      ignoreRefusalText(
+        const ZanshinFfiException.withReport(
+          'jj.config_error',
+          'Config error\nCaused by: no TOML\n',
+          precondition: null,
+          warnings: <ZanshinWarning>[],
+          hints: <String>['Hint'],
+        ),
+      ),
+      'Config error\nCaused by: no TOML\nHint',
+    );
     expect(ignoreRefusalText(const ZanshinFfiException('jj.io', 'x\ny')), 'x\ny');
     expect(ignoreRefusalText(const ZanshinFfiException('jj.io')), 'jj.io');
     expect(

@@ -375,9 +375,10 @@ ShellToastEntry _successEntry(
 }
 
 /// jj's refusal [error] as a toast shows it: its text — a multi-line one (a caret diagram) in mono, so its
-/// columns line up — then its hints, one per line.
+/// columns line up — then its hints, one per line. A line break at the text's end goes: it would show as an empty line
+/// before the hints.
 InlineSpan _refusal(BuildContext context, ZanshinFfiException error) {
-  final String? detail = error.context;
+  final String? detail = error.context?.trimRight();
   final String text = error.code == 'jj.change_not_found' && detail != null
       ? context.l10n.toastRevisionNotFound(detail)
       : detail ?? error.code;

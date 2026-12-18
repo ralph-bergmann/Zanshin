@@ -4156,7 +4156,7 @@ abstract class AppLocalizations {
   /// **'another fetch or push is running'**
   String get toastPushBusy;
 
-  /// Error toast when a push run from the delete sheet failed; detail is jj's text, verbatim.
+  /// Error toast when a push run from the delete sheet failed, or one that leaving the project waited for. detail says why: jj's text, verbatim, or a sentence of the app; when git failed, git's lines without jj's line above them.
   ///
   /// In en, this message translates to:
   /// **'The push failed: {detail}'**

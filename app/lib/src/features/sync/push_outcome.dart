@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
 
+import '../../jj_error_text.dart';
 import 'push_early_rows.dart' show PushLine, PushLineTarget;
 import 'push_sheet_model.dart' show PushRowKey;
 import 'remote_sync.dart';
@@ -51,9 +52,8 @@ PushRef unsentLine(PushRowKey key, PushLine line) {
   );
 }
 
-/// jj's text of a push's [failure]: its message, then its hint. jj keeps the line breaks at the end of git's text, which
-/// would show as an empty line before whatever follows.
-String pushFailureText(PushFailure failure) => <String>[failure.message.trimRight(), ?failure.hint].join('\n');
+/// jj's text of a push's [failure]: its message, then its hint.
+String pushFailureText(PushFailure failure) => jjTextWithHints(failure.message, <String>[?failure.hint]);
 
 /// How the pushes of one click ended when one of them did not succeed in full: the window shows them as one push.
 @immutable

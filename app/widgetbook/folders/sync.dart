@@ -22,6 +22,7 @@ import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_windows.dart' show LeaveKind, pushWindowSpec;
 import 'package:zanshin/src/features/window/leave_operation.dart';
+import 'package:zanshin/src/jj_error_text.dart' show jjGitFailedLine;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsChangeId;
@@ -30,13 +31,14 @@ import '../catalogue_view_model.dart';
 import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder: the top bar's sync island in its states, the warning of a Reload that one remote refused and of a
-/// push that skipped 42 bookmarks, and the Push sheet (DS components/push/PushDialog) over demo dry-run plans — the
-/// preselection with a deleted bookmark, a bookmark whose commit jj refuses and a tag, the window before its dry runs
-/// answer and once the first one did, two remotes with the small checkbox that creates a bookmark on the second one, off
-/// and on, the change row with its inline Allow, a push that failed in part, two pushes of which the second failed, a
-/// plan refused with jj's hints or with a diagram of jj's, a push that runs (Stop), and one the user stopped with its
-/// note; and the leave sheet asking about a push, about a push and a fetch, waiting, and after a failed push, and closing
-/// Projects or quitting during a clone or a creation, with a push too, waiting for them and after they failed.
+/// push that skipped 42 bookmarks, the failure of a fetch and of a push, and the Push sheet (DS
+/// components/push/PushDialog) over demo dry-run plans — the preselection with a deleted bookmark, a bookmark whose
+/// commit jj refuses and a tag, the window before its dry runs answer and once the first one did, two remotes with the
+/// small checkbox that creates a bookmark on the second one, off and on, the change row with its inline Allow, a push
+/// that failed in part, two pushes of which the second failed, a plan refused with jj's hints or with a diagram of jj's,
+/// a push that runs (Stop), and one the user stopped with its note; and the leave sheet asking about a push, about a push
+/// and a fetch, waiting, and after a failed push, and closing Projects or quitting during a clone or a creation, with a
+/// push too, waiting for them and after they failed.
 final syncFolder = WidgetbookFolder(
   name: 'Sync',
   children: <WidgetbookNode>[
@@ -54,6 +56,11 @@ final syncFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Push warning',
           builder: (context) => _PushWarning(viewModelFactory: catalogueViewModelFactory(_IslandStatesModel.new)),
+        ),
+        WidgetbookUseCase(
+          name: 'Failed fetch and push',
+          builder: (context) =>
+              _FailedFetchAndPush(viewModelFactory: catalogueViewModelFactory(_IslandStatesModel.new)),
         ),
       ],
     ),
@@ -535,11 +542,15 @@ class _DemoSync implements RemoteSync {
     this.untracked = false,
     this.stops = false,
     this.skips = false,
+    this.fails = false,
     this.holdsDryRuns = false,
     this.answersBare = false,
   });
 
   final List<String> names;
+
+  /// git reaches no remote for a fetch or a real push.
+  final bool fails;
 
   /// A push skips 42 bookmarks for two reasons ([_pushedSkipping]).
   final bool skips;
@@ -626,7 +637,8 @@ class _DemoSync implements RemoteSync {
   );
 
   @override
-  NetworkOperation<GitFetchResult> fetch({List<String>? remotes}) => _untilStopped();
+  NetworkOperation<GitFetchResult> fetch({List<String>? remotes}) =>
+      fails ? _refused(const ZanshinFfiException('jj.network_error', _unreachable)) : _untilStopped();
 
   /// `upstream` refuses the login.
   @override
@@ -701,8 +713,8 @@ class _DemoSync implements RemoteSync {
     if (stops) {
       return _untilStoppedPush(plan);
     }
-    final bool fails = failsSecond && !request.bookmarks.contains('main');
-    return _now(_ran(plan, error: fails ? _unreachable : null));
+    final bool unreached = fails || (failsSecond && !request.bookmarks.contains('main'));
+    return _now(_ran(plan, error: unreached ? _unreachable : null));
   }
 
   /// As jj without `git.fetch` / `git.push`: the only remote, else `origin`.
@@ -934,10 +946,10 @@ class _DemoSync implements RemoteSync {
   );
 }
 
-/// git's text for a remote that does not answer.
+/// jj's text of a fetch or push to a remote that git cannot reach.
 const _unreachable =
-    'External git program failed:\n' // l10n-ignore: jj's text
-    'ssh: Could not resolve hostname example.com'; // l10n-ignore: git's text
+    '$jjGitFailedLine\n'
+    "fatal: unable to access 'https://example.com/a/b.git/': Could not resolve host: example.com\n"; // l10n-ignore: git's text
 
 /// A refusal with a context and two hints.
 const _hintsRefusal = ZanshinFfiException.withReport(
@@ -1095,6 +1107,22 @@ class _PushWarning extends StatelessWidget {
   );
 }
 
+/// The toasts of a fetch and of a push, as after a delete, that git failed.
+class _FailedFetchAndPush extends StatelessWidget {
+  const _FailedFetchAndPush({required this.viewModelFactory});
+
+  final ViewModelFactory<_IslandStatesModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => unawaited(model.fail()),
+    builder: (context, model, _) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: ShellToastView(toasts: model.toasts),
+    ),
+  );
+}
+
 /// The island demo's sync models, each over its own graph, sharing their toasts.
 class _IslandStatesModel extends ChangeNotifier {
   final toasts = ShellToasts();
@@ -1108,6 +1136,7 @@ class _IslandStatesModel extends ChangeNotifier {
   late final SyncModel fetching = _model();
   late final SyncModel pushing = _model(stops: true);
   late final SyncModel skipping = _model(skips: true);
+  late final SyncModel failing = _model(fails: true);
   late final SyncModel none = _model(names: const <String>[]);
   late final SyncModel noDefault = _model(names: const <String>['fork', 'mirror']);
   late final SyncModel unreadable = _model(unreadable: true);
@@ -1125,6 +1154,13 @@ class _IslandStatesModel extends ChangeNotifier {
         ),
       ),
     );
+  }
+
+  /// A fetch, then a push without the window, which both fail.
+  Future<void> fail() async {
+    await failing.reloadRemotes();
+    await failing.fetch();
+    await failing.pushNow(const PushRequest());
   }
 
   @override
@@ -1146,13 +1182,14 @@ class _IslandStatesModel extends ChangeNotifier {
     bool waits = false,
     bool stops = false,
     bool skips = false,
+    bool fails = false,
     List<String> names = const <String>['origin'],
     RemotePollSetting poll = RemotePollSetting.off,
   }) {
     final graph = GraphViewModel()..init(FakeGraphSource((_) => _emptyLayout(), staleCause: stale ? 'stale' : null));
     _graphs.add(graph);
     final model = SyncModel(
-      sync: _DemoSync(names: names, unreadable: unreadable, waits: waits, stops: stops, skips: skips),
+      sync: _DemoSync(names: names, unreadable: unreadable, waits: waits, stops: stops, skips: skips, fails: fails),
       graph: graph,
       toasts: toasts,
       pollSetting: () => poll,

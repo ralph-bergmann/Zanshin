@@ -383,7 +383,7 @@ void main() {
       (
         'two lines',
         'ssh: Could not resolve host\nfatal: Could not read\n',
-        'Git process failed: External git program failed:\nssh: Could not resolve host\nfatal: Could not read',
+        'ssh: Could not resolve host\nfatal: Could not read',
       ),
     ]) {
       _rigTest("git fails a fetch and says $what: the toast and its tooltip end with the text's last line", (
@@ -1505,10 +1505,7 @@ void main() {
 
       for (final (String what, String said) in <(String, String)>[
         ('one line', 'Could not resolve host'),
-        (
-          'several lines',
-          'Git process failed: External git program failed:\nssh: Could not resolve host\nfatal: Could not read',
-        ),
+        ('several lines', 'ssh: Could not resolve host\nfatal: Could not read'),
       ]) {
         _rigTest("git's text of $what ends with line breaks: the toast and its tooltip end with the last line", (
           tester,
@@ -1518,14 +1515,14 @@ void main() {
           for (final ending in <String>['\n', '\n\n']) {
             rig.sync.pushAnswer = (_) => pushResult(
               const <String, List<PushRef>>{},
-              failure: PushFailure(kind: PushFailureKind.pushError, message: '$said$ending'),
+              failure: PushFailure(
+                kind: PushFailureKind.pushError,
+                message: 'Git process failed: External git program failed:\n$said$ending',
+              ),
             );
             expect(await rig.model.pushNow(request), isFalse);
             expect(await _toastText(tester, rig.toasts), 'The push failed: $said');
-            expect(
-              tester.widget<ZsToast>(find.byType(ZsToast)).tooltip,
-              said.contains('\n') ? 'The push failed: $said' : isNull,
-            );
+            expect(tester.widget<ZsToast>(find.byType(ZsToast)).tooltip, 'The push failed: $said');
           }
         });
       }
@@ -1754,7 +1751,7 @@ void main() {
       await sheet.push();
       repo.operationsError = const ZanshinFfiException.withReport(
         'jj.backend_error',
-        'No such operation',
+        'No such operation\nCaused by: no such file\n',
         precondition: null,
         warnings: <ZanshinWarning>[],
         hints: <String>['Try again'],
@@ -1762,7 +1759,7 @@ void main() {
       await undo(tester, rig);
       expect(rig.graph.undos, isEmpty);
       expect(rig.toasts.current?.tone, ZsToastTone.error);
-      expect(await _toastText(tester, rig.toasts), 'No such operation\nTry again');
+      expect(await _toastText(tester, rig.toasts), 'No such operation\nCaused by: no such file\nTry again');
     });
 
     _rigTest('the second push fails: the toast names the first one alone, whose Undo takes back one operation', (

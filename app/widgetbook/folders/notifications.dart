@@ -93,6 +93,13 @@ enum _Sample {
   /// A fetch that changed 25 bookmarks: the list names 20.
   manyNames;
 
+  static const _unreachable =
+      "fatal: unable to access 'https://example.com/a/b.git/': Could not resolve host: example.com";
+  static const _invalidPattern =
+      'Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n  |\n'
+      '1 | glob:"feat/*" | glob:"fix/*" | bogus:"release/*"\n'
+      '  |                                ^---------------^\n'
+      '  |\n  = Invalid string pattern';
   static const _fetched = 'Fetched from origin · 2 bookmarks changed';
   static const _importFailed = <ZanshinWarning>[
     ZanshinWarning(code: ZanshinWarningCode.gitImportFailed, message: 'Failed to import some Git refs'),
@@ -158,6 +165,13 @@ enum _Sample {
   ZsToast _toast(BuildContext context, VoidCallback dismiss) => ZsToast(
     tone: _tone,
     message: _message(ZsColors.of(context)),
+    // As the app's toast of a failed fetch has it: the row then shows the text in mono.
+    tooltip: switch (this) {
+      _Sample.fetchFailed => _unreachable,
+      _Sample.patternBroken => _invalidPattern,
+      _ => null,
+    },
+    tooltipMono: true,
     actions: <ZsToastAction>[
       if (this == _Sample.squashed)
         ZsToastAction(
@@ -210,14 +224,8 @@ enum _Sample {
     ),
     _Sample.fetchedNames => toastWithWarnings(colors, const TextSpan(text: _fetched), _importFailed),
     _Sample.manyNames => const TextSpan(text: 'Fetched from origin · 25 bookmarks changed'),
-    _Sample.fetchFailed => const TextSpan(text: 'Fetch failed — could not resolve host: github.com'),
-    _Sample.patternBroken => const TextSpan(
-      text:
-          'Fetch failed — Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n  |\n'
-          '1 | glob:"feat/*" | glob:"fix/*" | bogus:"release/*"\n'
-          '  |                                ^---------------^\n'
-          '  |\n  = Invalid string pattern',
-    ),
+    _Sample.fetchFailed => const TextSpan(text: _unreachable),
+    _Sample.patternBroken => const TextSpan(text: _invalidPattern),
   };
 }
 

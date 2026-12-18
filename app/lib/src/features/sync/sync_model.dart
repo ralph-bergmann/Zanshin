@@ -9,6 +9,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_error_text.dart';
 import '../../l10n/strings.dart';
 import '../graph/active_graph.dart' show GraphMenuSync;
 import '../graph/graph_actions.dart';
@@ -42,10 +43,8 @@ List<String> _bookmarkNames(List<RemoteRefChange> changes) => <String>[
 
 /// Why git could not check a remote: git's own lines without the bridge's line above them, then jj's hints.
 String _gitReason(ZanshinFfiException error) {
-  const wrapper = 'External git program failed:'; // l10n-ignore: jj's text
   final String text = (error.context ?? error.code).trim();
-  final String said = (text.startsWith(wrapper) ? text.substring(wrapper.length) : text).trim();
-  return <String>[if (said.isEmpty) text else said, ...error.hints].join('\n');
+  return jjTextWithHints(gitLinesBelow(jjGitCheckFailedLine, text) ?? text, error.hints);
 }
 
 /// What Reload's own reads found: the `text` to show, whether a read `failed`, and whether everything was read and is
@@ -542,7 +541,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _log.warning('the push failed: ${error.code}');
       failed = _failureOf(error);
       if (error.code != 'jj.stale_working_copy') {
-        _show(_pushFailedEntry((_) => _errorText(error)));
+        _show(_pushFailedEntry((_) => jjErrorText(error)));
       }
       return false;
       // ignore: avoid_catching_errors -- a closed handle is an expected end, not a bug
@@ -1207,13 +1206,15 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     listenable: this,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
-      final String text = _errorText(error);
+      final String whole = jjErrorText(error);
+      final String? git = gitLinesBelow(jjGitFailedLine, whole);
+      final String text = git ?? whole;
       return ZsToast(
         tone: ZsToastTone.error,
         message: TextSpan(text: text),
-        // The toast draws one line: jj's further lines (a `Caused by:` diagram, the hints) show in its tooltip, in
-        // mono.
-        tooltip: text.contains('\n') ? text : null,
+        // The toast draws one line and cuts git's, which are often long. jj's further lines (a `Caused by:` diagram, the
+        // hints) and all of git's show in its tooltip, in mono.
+        tooltip: git != null || text.contains('\n') ? text : null,
         tooltipMono: true,
         actions: <ZsToastAction>[
           if (_canFetch(remotes))
@@ -1273,12 +1274,15 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     tone: ZsToastTone.error,
     kind: ShellToastKind.syncPushFailed,
     build: (context, dismiss) {
-      final String text = context.l10n.toastPushFailed(detail(context.l10n));
+      final String whole = detail(context.l10n);
+      final String? git = gitLinesBelow(jjGitFailedLine, whole);
+      final String text = context.l10n.toastPushFailed(git ?? whole);
       return ZsToast(
         tone: ZsToastTone.error,
         message: TextSpan(text: text),
-        // The toast draws one line: jj's further lines show in its tooltip, in mono.
-        tooltip: text.contains('\n') ? text : null,
+        // The toast draws one line and cuts git's, which are often long. jj's further lines and all of git's show in its
+        // tooltip, in mono.
+        tooltip: git != null || text.contains('\n') ? text : null,
         tooltipMono: true,
         onDismiss: dismiss,
         identifier: 'sync-toast',
@@ -1405,7 +1409,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
             tone: ZsToastTone.error,
             build: (context, dismiss) => ZsToast(
               tone: ZsToastTone.error,
-              message: TextSpan(text: <String>[error.context ?? error.code, ...error.hints].join('\n')),
+              message: TextSpan(text: jjErrorText(error)),
               maxLines: toastMostLines,
               onDismiss: dismiss,
               identifier: 'sync-toast',
@@ -1513,12 +1517,7 @@ class SyncOperation extends LeaveOperation {
 
 /// How [error] failed a fetch or push: jj's text, nothing recorded; null for a cancel, which is no failure.
 SyncFailure? _failureOf(ZanshinFfiException error) =>
-    error.code == 'jj.cancelled' ? null : (reason: _errorText(error), recorded: false);
-
-/// jj's text of [error]: its context, else its code, then its hints. Some of jj's texts end with a line break (git's
-/// lines, a config file that is no TOML), which would show as an empty line before whatever follows.
-String _errorText(ZanshinFfiException error) =>
-    <String>[(error.context ?? error.code).trimRight(), ...error.hints].join('\n');
+    error.code == 'jj.cancelled' ? null : (reason: jjErrorText(error), recorded: false);
 
 /// jj's line for a ref (`print_imported_changes` and `RefStatus::output`, cli/src/git_util.rs @ v0.48.0):
 /// `<kind>: <symbol> <status>`, with one space where jj pads the symbols to one width: the list is too narrow for columns.

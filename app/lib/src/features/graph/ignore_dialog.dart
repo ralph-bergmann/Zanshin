@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../jj_error_text.dart';
 import '../../l10n/strings.dart';
 import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import 'graph_view_model.dart' show GraphStale;
@@ -142,7 +143,7 @@ String ignoreRefusalText(ZanshinFfiException error) {
       : paths.length == 1
       ? "'${paths.first}' is not ignored." // l10n-ignore: jj's own words
       : "'${paths.first}' and ${paths.length - 1} other files are not ignored."; // l10n-ignore: jj's own words
-  return <String>[text, ...error.hints].join('\n');
+  return jjTextWithHints(text, error.hints);
 }
 
 /// [path] with its middle cut out until it [fits]: the start names the folder it is in, the end the file.

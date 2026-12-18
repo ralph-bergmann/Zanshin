@@ -915,7 +915,7 @@ void main() {
   toastTest('Story 10.44: a multi-line refusal shows in mono, its hints one per line after it', (tester) async {
     actions.refuse = const ZanshinFfiException.withReport(
       'jj.invalid_input',
-      'Failed to parse name pattern:\n  |\n1 | a b\n  |  ^',
+      'Failed to parse name pattern:\n  |\n1 | a b\n  |  ^\n',
       precondition: null,
       warnings: <ZanshinWarning>[],
       hints: <String>['Try quoting the name.', 'See `jj help -k patterns`.'],
@@ -931,6 +931,23 @@ void main() {
     expect(leaves(tester).first.style?.fontFamily, ZsType.monoFamily);
     expect(leaves(tester).last.style?.fontFamily, isNot(ZsType.monoFamily));
     expect(shown(tester)!.maxLines, 12);
+  });
+
+  toastTest('a refusal of one line that ends with a line break is no multi-line one: its hint is the second line', (
+    tester,
+  ) async {
+    actions.refuse = const ZanshinFfiException.withReport(
+      'jj.config_error',
+      'Config error\n',
+      precondition: null,
+      warnings: <ZanshinWarning>[],
+      hints: <String>['Check the config file.'],
+    );
+    await tester.runAsync(() => model.run(const GraphTagDelete(<String>['v1'])));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(text(tester), 'Config error\nCheck the config file.');
+    expect(leaves(tester).map((span) => span.style?.fontFamily), everyElement(isNot(ZsType.monoFamily)));
   });
 
   toastTest('Story 10.44: forget, tag delete, tag track and untrack say what they did, with Undo', (tester) async {
