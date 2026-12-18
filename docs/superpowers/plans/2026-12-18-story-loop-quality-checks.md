@@ -259,7 +259,7 @@ instruction = """Launch a context-free subagent with this prompt: …"""
 **Interfaces:** Consumes `check_settings.py` and the reviewers' names from Task 5. Produces `run-rules.md`, which every
 prompt except the fix-up prompt names.
 
-- [ ] **Step 1: Write `run-rules.md`** with these sections:
+- [x] **Step 1: Write `run-rules.md`** with these sections:
   - *Checks instead of the full gate:* today's gate rule, word for word.
   - *Witnesses:* what to write down under "Witnesses". The rule itself stays in the Testing Rules.
   - *Standing decisions:* no ledger; matching the jj CLI is decided; design-system changes go to the files in the
@@ -281,7 +281,7 @@ This replaces the routing in step 4 of bmad-build-auto for entries that only `pr
 In a closing run and its follow-up passes, BMad's routing applies unchanged.
 ```
 
-- [ ] **Step 2: Change `SKILL.md`:**
+- [x] **Step 2: Change `SKILL.md`:**
 
 | Place today | Change |
 |---|---|
@@ -302,15 +302,15 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
   Size of a story: added and removed lines between its `baseline_revision` and its last commit, without tests, generated
   files and planning files.
 
-- [ ] **Step 3: Change `story-builder.md`:** final states `built` and `blocked`; the gate sentence names `run-rules.md`;
+- [x] **Step 3: Change `story-builder.md`:** final states `built` and `blocked`; the gate sentence names `run-rules.md`;
   the ban on background work (line 19) becomes a pointer to "Background work" in that file. Change the pointer in
   `CLAUDE.md` too.
 
-- [ ] **Step 4: Check that each rule stands once.** `rg -l "do NOT run the full quality gate" .claude _bmad CLAUDE.md`
+- [x] **Step 4: Check that each rule stands once.** `rg -l "do NOT run the full quality gate" .claude _bmad CLAUDE.md`
   prints only `run-rules.md`. `rg -c "run-rules.md" .claude/skills/story-loop/SKILL.md` prints at least 4, one for each
   prompt.
 
-- [ ] **Step 5: Ask a fresh subagent.** It reads only `SKILL.md`, `run-rules.md`, `story-builder.md`, the contract and
+- [x] **Step 5: Ask a fresh subagent.** It reads only `SKILL.md`, `run-rules.md`, `story-builder.md`, the contract and
   BMad's `step-04-review.md`, answers with the sentence it relies on, and lists contradictions between the files.
 
 | # | Question | Expected |
@@ -328,7 +328,7 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
 
   Expected: ten right answers, no contradiction. Correct the text, not the questions.
 
-- [ ] **Step 6: Commit** — `feat(loop): runs follow one rules file, and the loop looks at what it built`
+- [x] **Step 6: Commit** — `feat(loop): runs follow one rules file, and the loop looks at what it built`
 
 ### Task 7: Publishing the design system automatically
 
