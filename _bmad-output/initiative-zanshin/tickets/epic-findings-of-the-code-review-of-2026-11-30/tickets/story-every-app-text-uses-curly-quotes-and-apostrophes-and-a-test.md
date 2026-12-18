@@ -8,7 +8,7 @@ context:
   - _bmad-output/project-context.md
   - _bmad-output/implementation-artifacts/design_system/readme.md
 after: []
-refined: false
+refined: true
 hitl: false
 risk: low
 ---

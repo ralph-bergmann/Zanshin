@@ -9,7 +9,7 @@ context:
   - _bmad-output/implementation-artifacts/design_system/components/overlays/Toast.prompt.md
   - _bmad-output/implementation-artifacts/design_system/components/overlays/Notifications.prompt.md
 after: []
-refined: false
+refined: true
 hitl: false
 risk: low
 severity: P3

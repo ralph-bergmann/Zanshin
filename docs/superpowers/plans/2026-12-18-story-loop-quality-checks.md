@@ -403,13 +403,13 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
   answer, and open decisions came as questions with a proposal. If one is missing, correct `refine_before` or the
   question, run `check_settings.py`, and refine that ticket again.
 
-- [ ] **Step 4: Commit** — `chore(tickets): refine Stories 14.<new>, 14.130 and 14.131`
+- [x] **Step 4: Commit** — `chore(tickets): refine Stories 14.<new>, 14.130 and 14.131`
 
 ### Task 10: Trial loop
 
 **Interfaces:** Consumes everything above.
 
-- [ ] **Step 1: Ask Ralph about `.claude/settings.json`.** The loop needs a clean tree. Keep his decision in step with
+- [x] **Step 1: Ask Ralph about `.claude/settings.json`.** The loop needs a clean tree. Keep his decision in step with
   the sentence in `story-builder.md` that the project settings deny `sed`, `python -c` and `cat >`.
 
 - [ ] **Step 2: Run** `/story-loop 14.<new> 14.130 14.131`.

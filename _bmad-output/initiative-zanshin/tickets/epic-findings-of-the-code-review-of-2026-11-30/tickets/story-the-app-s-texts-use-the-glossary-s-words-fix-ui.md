@@ -29,7 +29,7 @@ context:
   - _bmad-output/implementation-artifacts/design_system/components/surfaces/Popover.prompt.md
   - _bmad-output/implementation-artifacts/design_system/components/window/Window.prompt.md
 after: [132]
-refined: false
+refined: true
 hitl: false
 risk: low
 ---
