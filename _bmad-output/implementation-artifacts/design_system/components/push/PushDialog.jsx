@@ -100,7 +100,7 @@ const zsTracksNew = (b, r, to) => zsAt(b, r).kind === "new" && !zsAt(b, r).track
 // the default remotes need no flag; any other choice names every one
 const zsRemotes = (to, defs) => (zsSame(to, defs) ? [] : to.map((r) => "--remote " + r));
 
-// PushDialog — "Push" opens this window instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.46.0): nothing
+// PushDialog — "Push" opens this window instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.48.0): nothing
 // invented; a click runs more than one command only to track a ref first, and to push refs that go to other remotes. Since sync #35 a dialog
 // window of the project window (in a Window: 560 × 640 at first, its last size afterwards, resizable to 560 × 360, zoom), not modal; the
 // content never sizes it, the body scrolls. scrim keeps the old sheet for specimens.

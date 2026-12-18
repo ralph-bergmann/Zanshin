@@ -11,7 +11,7 @@ import { HatchSwatch } from "../graph/HatchSwatch.jsx";
 
 // ImmutablePage — Settings › Project › Immutable commits: revset-aliases."immutable_heads()" as switches, chips and one field, with the TOML
 // it writes and what it locks. jj won't rewrite the heads or anything below them (root() always); --ignore-immutable overrides.
-// jj v0.46: builtin_immutable_heads() = trunk() | tags() | untracked_remote_bookmarks() | untracked_remote_tags().
+// jj v0.48: builtin_immutable_heads() = trunk() | tags() | untracked_remote_bookmarks() | untracked_remote_tags().
 // The page only edits the config; the app evaluates it (count, heads, unknown terms) and re-hatches the graph at once.
 const ZS_IMM_BUILT = [
   ["trunk", "trunk()", "trunk"],

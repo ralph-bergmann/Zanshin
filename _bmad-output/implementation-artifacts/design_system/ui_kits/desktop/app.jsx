@@ -91,7 +91,7 @@ function zkDropActions(p, tid, cs) {
   if (p.kind === "bookmark") {
     if (tid === p.from) return [];
     const fwd = O.desc(cs, p.from).has(tid);
-    return [{ id: "bm", group: "move", icon: "bookmark", label: "Move " + short(p.name) + " here", hint: fwd ? "bookmark move" : undefined, note: fwd ? undefined : "backwards", cmd: `jj bookmark move ${p.name} --to ${b}${fwd ? "" : " --allow-backwards"}` }];
+    return [{ id: "bm", group: "move", icon: "bookmark", label: "Move " + short(p.name) + " here", hint: fwd ? "bookmark move" : undefined, note: fwd ? undefined : "backwards", cmd: `jj bookmark move ${p.name} --to ${b}` }];
   }
   if (p.kind === "diff") {
     if (tid === p.from || T.immutable) return [];

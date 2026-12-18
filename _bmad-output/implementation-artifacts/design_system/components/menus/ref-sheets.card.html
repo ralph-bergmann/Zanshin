@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1100x920" name="Ref popovers — name field, move picker" subtitle="Naming a ref in a popover beside the card (sync #35; were sheets): the bookmark / tag name field (refused characters become _ with a note; a whole-name rule is the field's error and turns Create off), Rename on the old name, and Move existing here… as a picker: search rows with each ref's change, a backwards pill and the --allow-backwards switch, a published tag's warning" -->
+<!-- @dsCard group="Components" viewport="1100x920" name="Ref popovers — name field, move picker" subtitle="Naming a ref in a popover beside the card (sync #35; were sheets): the bookmark / tag name field (refused characters become _ with a note; a whole-name rule is the field's error and turns Create off), Rename on the old name, and Move existing here… as a picker: search rows with each ref's change, a backwards or sideways pill, a published tag's warning" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -20,8 +20,6 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
 .well .zs-gs-path{font-size:var(--fs-md)}
 .now{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-faint)}
 .pill{color:var(--warn);background:var(--warn-bg)}
-.allow{display:flex;align-items:center;gap:10px;font-size:var(--fs-sm);color:var(--text-muted)}
-.allow code{font:var(--fs-sm) var(--font-mono)}
 .note{font-size:var(--fs-sm);line-height:1.4;color:var(--text-dim)}
 .warn{color:var(--warn)}
 </style>
@@ -34,7 +32,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
 <script src="../../_ds_bundle.js"></script>
 <script type="text/babel">
 (() => {
-  const { ChangeCard, TextField, Switch, SearchRow, SearchMatch, ChangeId, Button } = window.ZanshinDesignSystem_a33847;
+  const { ChangeCard, TextField, SearchRow, SearchMatch, ChangeId, Button } = window.ZanshinDesignSystem_a33847;
   // Story 10.46: characters git refuses anywhere in a ref name become "_" as they are typed or pasted (length kept).
   const clean = (s) => s.replace(/[\s~^:?*[\\\x00-\x1f\x7f]/g, "_");
   const NOTE = "Spaces and ~ ^ : ? * [ \\ become _";
@@ -47,7 +45,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
   const Row = ({ r, q, active, tag }) => (
     <SearchRow icon={tag ? "tag" : "bookmark"} active={active} mono label={<SearchMatch text={r.name} match={q}/>}
       meta={<>
-        {r.dir && <span className="zs-gs-tag pill" title="Moving it there needs --allow-backwards">{r.dir}</span>}
+        {r.dir && <span className="zs-gs-tag pill" title="jj moves it there and shows a warning.">{r.dir}</span>}
         <span className="now">now on <ChangeId id={r.at} length={8}/> {r.subject}</span>
       </>}/>
   );
@@ -62,7 +60,6 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
   );
   const Card = ({ top = 40, width = 170, ...p }) => <ChangeCard style={{ left: 0, top }} width={width} id={ON.id} subject={ON.subject} author="Ralph Stein" date="2h" {...p}/>;
   function Demo() {
-    const [allow, setAllow] = React.useState(false);
     return (
       <div className="g">
         <div className="c">
@@ -84,21 +81,19 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           </div>
         </div>
         <div className="c">
-          <div className="cap"><b>Move a bookmark here</b> · the bookmark popover’s Move existing here… (360 wide): the field filters jj’s bookmarks (case-insensitive), each row the top search’s with its change now; a move that is not a fast-forward carries <i>backwards</i> or <i>sideways</i> (by ancestry) and needs the switch. Until then Move is off and says why; the command line follows the switch.</div>
+          <div className="cap"><b>Move a bookmark here</b> · the bookmark popover’s Move existing here… (360 wide): the field filters jj’s bookmarks (case-insensitive), each row the top search’s with its change now; a move that is not a fast-forward carries <i>backwards</i> or <i>sideways</i> (by ancestry): jj moves it there and shows a warning.</div>
           <div className="stage" style={{ height: 380 }}>
             <Card width={132}/>
-            <Pop move title="Move a bookmark here" verb="Move" ok={allow} cmd={"jj bookmark move feature/onboarding/pager --to " + ON.id + (allow ? " --allow-backwards" : "")} style={{ left: 146, top: 18 }}>
+            <Pop move title="Move a bookmark here" verb="Move" cmd={"jj bookmark move feature/onboarding/pager --to " + ON.id} style={{ left: 146, top: 18 }}>
               <TextField mono value="feat" placeholder="Bookmark name" aria-label="Bookmark name" onChange={() => {}}/>
               <div className="well" role="listbox">
                 {BOOKMARKS.map((r, i) => <Row key={r.name} r={r} q="feat" active={i === 1}/>)}
               </div>
-              <label className="allow"><Switch checked={allow} onChange={setAllow} label="Allow moving backwards or sideways"/>Allow backwards or sideways <code>--allow-backwards</code></label>
-              {!allow && <div className="note warn">This move goes backwards: turn on the switch to allow it.</div>}
             </Pop>
           </div>
         </div>
         <div className="c">
-          <div className="cap"><b>Move a tag here</b> · from the tag circle on the card’s bottom edge, so the popover opens at that height: no switch — a tag moves only with <code>--allow-move</code>, which the note says. A tag a remote holds warns instead: moving it changes a published tag.</div>
+          <div className="cap"><b>Move a tag here</b> · from the tag circle on the card’s bottom edge, so the popover opens at that height. A tag moves only with <code>--allow-move</code>, which the note says. A tag a remote holds warns instead: moving it changes a published tag.</div>
           <div className="stage" style={{ height: 380 }}>
             <Card top={60} width={132} hover onTag={() => {}}/>
             <Pop move title="Move a tag here" verb="Move" cmd={"jj tag set v1.5.0-rc1 -r " + ON.id + " --allow-move"} style={{ left: 146, top: 70 }}>
