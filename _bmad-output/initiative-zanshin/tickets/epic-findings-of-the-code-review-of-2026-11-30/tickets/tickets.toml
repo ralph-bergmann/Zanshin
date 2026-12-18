@@ -672,7 +672,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-22-tests-fail-on-what-their-names-claim"
-notes = ["Four parity scenarios' names disagree with their expected outcome — deferred by Story 14.21: bookmark_set_noop is Done (both sides write a 'point bookmark' operation), undo_no_change is Done (the start-up 'import git head'), file_list_without_working_copy and commit_without_working_copy are Done (in the colocated repo the start-up 'import git head' gives default a new working copy); rename each or change its setup (Ralph, 2026-12-03).", "B1's close order has no witness: no test reaches _doClose's ack-timeout path without a seam only for the test; decide whether such a seam is allowed — deferred by Story 14.7: zanshin_worker.dart _doClose clears the event sink before it kills the worker, as _onWorkerDeath does; _shutdownAckTimeout is a static const and every ShutdownCommand is answered (Ralph, 2026-12-04).", "The test 'a divergent parent' can fail by chance in about 1 run of 256 — deferred by the fix-up run after the loop 14.59–14.60: packages/zanshin_core/test/worker/change_id_look_test.dart:129 expects a prefix of exactly two letters beside a new change with a random id; one that also starts with 'xs' makes it longer. Reading the expected length after newChange (readLooks, then looks) would fix it. Found by reading, not reproduced (Ralph, 2026-12-08).", "Done: the note above about 'a divergent parent' is fixed in commit 1aa9d42a (fix-up run after the loop 14.62–14.67); the test reads the expected prefix after the new change.", "A failed test in app/test/features/home/home_page_test.dart also makes the next test fail, with \"A ActiveGraph was used after being disposed\" — deferred by the fix-up run after the loop 14.62–14.67: pumpHome disposes the ActiveGraph in a teardown while the failed test's widget tree is still mounted; unmounting the tree in a teardown that runs before the dispose would fix it. Decided (Ralph, 2026-12-08): part of this story.", "The helper settle in app/test/features/home/home_page_test.dart reports \"settings writes not done\" whatever it waited for, also for a fetch or a switch — deferred by the fix-up run after the loop 14.62–14.67: a neutral message, or one that names the condition, would fix it. Decided (Ralph, 2026-12-08): part of this story."]
+notes = ["Four parity scenarios' names disagree with their expected outcome — deferred by Story 14.21: bookmark_set_noop is Done (both sides write a 'point bookmark' operation), undo_no_change is Done (the start-up 'import git head'), file_list_without_working_copy and commit_without_working_copy are Done (in the colocated repo the start-up 'import git head' gives default a new working copy); rename each or change its setup (Ralph, 2026-12-03).", "B1's close order has no witness: no test reaches _doClose's ack-timeout path without a seam only for the test; decide whether such a seam is allowed — deferred by Story 14.7: zanshin_worker.dart _doClose clears the event sink before it kills the worker, as _onWorkerDeath does; _shutdownAckTimeout is a static const and every ShutdownCommand is answered (Ralph, 2026-12-04).", "The test 'a divergent parent' can fail by chance in about 1 run of 256 — deferred by the fix-up run after the loop 14.59–14.60: packages/zanshin_core/test/worker/change_id_look_test.dart:129 expects a prefix of exactly two letters beside a new change with a random id; one that also starts with 'xs' makes it longer. Reading the expected length after newChange (readLooks, then looks) would fix it. Found by reading, not reproduced (Ralph, 2026-12-08).", "Done: the note above about 'a divergent parent' is fixed in commit 1aa9d42a (fix-up run after the loop 14.62–14.67); the test reads the expected prefix after the new change.", "A failed test in app/test/features/home/home_page_test.dart also makes the next test fail, with \"A ActiveGraph was used after being disposed\" — deferred by the fix-up run after the loop 14.62–14.67: pumpHome disposes the ActiveGraph in a teardown while the failed test's widget tree is still mounted; unmounting the tree in a teardown that runs before the dispose would fix it. Decided (Ralph, 2026-12-08): part of this story.", "The helper settle in app/test/features/home/home_page_test.dart reports \"settings writes not done\" whatever it waited for, also for a fetch or a switch — deferred by the fix-up run after the loop 14.62–14.67: a neutral message, or one that names the condition, would fix it. Decided (Ralph, 2026-12-08): part of this story.", "Found on 2026-12-18, when the rules were compared with the code (noted with Ralph's approval): 31 places with `other => panic!` in 19 files, almost all in tests, three of them newer than the rule against it (project-context.md, \"Test layout\"), and a time measurement that stands as a test with `#[ignore]` instead of in `benches/` (`crates/zanshin-jj/tests/it/revset.rs:373`).", "Found on 2026-12-18 by the new reviewers, stand-ins that show what the app never does: the order of the windows names windows that are not open (`app/test/features/window/app_windows_test.dart:738, 787`, `app/test/app/quit_order_test.dart:217`, `app/test/features/home/unsaved_drafts_leave_test.dart:1581`; the test at `app_windows_test.dart:671-679` does it right), and the test of a divergent change uses a card whose key is the change ID, while the graph takes the commit ID (`app/test/features/graph/graph_view_test.dart:1326-1343`).", "Found on 2026-12-18 by the new reviewers, missing tests: `stackRememberedWindows` (`app/lib/src/features/window/app_windows.dart:727-733`) has none of its own; no test presses ↩ on a chip or on the switch in jj log Configurations, where ↩ runs OK (`revset_configs_window_test.dart`); half of the clone test still passes when `git.object-hash` is not read (`crates/zanshin-jj/tests/it/clone_init.rs:841-876`); `set_immutable_heads` (`crates/zanshin-jj/tests/it/push.rs:1951-1963`) does not notice when it changed nothing.", "Found on 2026-12-18 by the new reviewers, names and helpers: three test names say \"leaves ↩ to the default button\" where no default button is (`zs_checkbox_test.dart:100`, `zs_chip_test.dart:37`, `inspector_flat_button_test.dart:34`); helpers for the clipboard, VoiceOver's announcements and a resting mouse exist twice (`app/test/helpers/peek_ids.dart:25, 37, 40, 128`, `graph_inspector_test.dart:732, 937`, `graph_view_test.dart:630`); three helpers exist twice in `inspector_diff_view_test.dart` (`settle`, `glyphOf` and `glyph`, `click`)."]
 
 [[entry]]
 id = 9
@@ -739,6 +739,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-10-zanshin-ffi-one-call-shell-one-request-reader"
+notes = ["Found on 2026-12-18, when the rules were compared with the code (noted with Ralph's approval): `zanshin_describe`, `zanshin_git_remote_rename` and `zanshin_git_remote_changes` take two C strings beside the handle, against AD-1 of the architecture document (at most one plain value, everything else together in one request table). Places: `crates/zanshin-ffi/src/repo.rs:1226`, `git.rs:479`, `remotes.rs:309`."]
 
 [[entry]]
 id = 11
@@ -772,6 +773,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-11-zanshin-jj-repo-and-config-split"
+notes = ["Found on 2026-12-18, when the rules were compared with the code (noted with Ralph's approval), duplicated code in `crates/zanshin-jj/src/`: the check whether a bookmark has tracked remotes, twice (`bookmark_ops.rs:132`, `push.rs:552`); rebase the descendants or only reparent them, four times (`mutate.rs:2167`, `diffedit.rs:133`, `wc_ops.rs:736`, `restore_tree.rs:124`); the check for \"Nothing changed.\", eleven times beside the two shared functions `finish_verb` and `finish_or_no_op_at` (such as `arrange.rs:408`, `rebase.rs:742`, `fix.rs:897`).", "Found on 2026-12-18 (noted with Ralph's approval), two places that break a rule: `warning.rs:424` logs the text of a dropped warning at `warn`, and it can hold a path (project-context.md, \"Logging\"); `ignore.rs:433` reads the sparse patterns before the snapshot, so a change just made in the terminal is missed (AD-2 of the architecture document). The second one changes behavior: it needs a test of its own."]
 
 [[entry]]
 id = 12
@@ -841,6 +843,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-13-the-apps-largest-files-split"
+notes = ["Found on 2026-12-18, when the rules were compared with the code (noted with Ralph's approval), against AD-10 of the architecture document: `_ChangeRowDelegate` holds its widget (`diff_change_row_selection.dart:107`), `_CanvasController` holds five callbacks (`graph_canvas.dart:260-281`), `_ToastMotion` one (`shell_toasts.dart:571`), and `AppMenuModel` builds the whole menu bar, which is the view's job (`app_menu_model.dart:222-250`).", "To decide in the refinement (found on 2026-12-18, noted with Ralph's approval), border cases of AD-10: three models build their toast with its texts themselves (`sync_model.dart:1094`, `home_page_view_model.dart:124`, `project_files.dart:277`), and two controllers get a function from the view that is no callback (`graph_minimap.dart:697`, `calm_controller.dart:34`)."]
 
 [[entry]]
 id = 15
@@ -874,6 +877,7 @@ hitl = false
 risk = "low"
 refine = true
 v6_key = "14-15-zanshin-ui-token-tables-and-state-machines"
+notes = ["Found on 2026-12-18, when the rules were compared with the code (noted with Ralph's approval), both in `packages/zanshin_ui/lib/src/materials/zs_sheet.dart`: `_SheetController` reads its widget through a function (`:155`, `:164`), against AD-10 of the architecture document, and `_WindowPanel` (`:511-538`) repeats `ZsWindowFill` (`zs_window_fill.dart:19-27`)."]
 
 [[entry]]
 id = 14
@@ -3021,7 +3025,7 @@ refine = true
 [[entry]]
 id = 131
 type = "bug"
-title = "Two clicks in the diff select the wrong text: right of a short right line, and on the number of a line scrolled out of view [fix] [UI]"
+title = "A double or triple click in the diff never selects another line's text [fix] [UI]"
 description = "*(Added 2026-12-18, Ralph — two leftovers of the closing run of Story 14.129.)*\n\n**Motivation.** A double or triple click in the diff selects the word or the line under the pointer. In two places it selects nothing or another line.\n\n**Scope** (R5).\n1. **Right of a short text on the right side.**\n   - Observed: side by side, the left line is long and the right line short. A double or a triple click right of the end of the right text copies nothing, with the sides together and apart.\n   - Expected: the same as right of a short text in the unified view and in the left cell.\n2. **On the number of a line whose text is scrolled out of view.**\n   - Observed: lines `text`, `ab`, `text`, scrolled 200 px to the right, so nothing of `ab` shows. A triple click on the middle line's number copies a neighbour line, unified and side by side.\n   - Expected: the click never selects a neighbour line."
 verify = "Widget tests, each seen failing first, click in the diff and read what Copy gives. Item 1: side by side, sides together and apart, a double and a triple click right of a short right text beside a long left one. Item 2: unified and side by side, a triple click on the number of a short line scrolled wholly out of view."
 covers = ["R5"]
@@ -3029,4 +3033,139 @@ after = []
 hitl = false
 risk = "low"
 notes = ["Decided (Ralph, 2026-12-18): one ticket for the two items.", "Source: `deferred:` in the plan of the closing run of Story 14.129 (`plan-14-129-closing-run.md`). Each was measured there with a temporary widget test. Both are older than Story 14.129. Item 1 seen in the running app on 2026-12-18 (debug build, side by side, sides together, at rest): a triple click right of a short right text marked nothing, while one in the blank before it marked the line. Item 2 not seen there.", "Item 1, cause as far as known: the long left line's rect holds the point and passes the click on (`_pastLeftText`); the right text's rect does not hold it, and `_shownAt` leaves the point alone because it lies inside the shown span. Code: `dispatchSelectionEventToChild` and `_shownAt` in `app/lib/src/features/graph/diff_selection_scope.dart`.", "Item 2, cause as far as known: no text's rect holds the point, so Flutter's `MultiSelectableSelectionContainerDelegate` picks the nearest text, which is a neighbour line. Code: `_dispatchShown` in the same file. The copy was the same before and after the closing run's change to triple clicks.", "Item 2, to settle in the refinement: whether the click selects its own line, although none of its text shows, or nothing. Proposal: its own line, as a triple click on the number of a line whose text shows.", "Prior art: Story 14.37 moves word and line clicks in the blank before a scrolled line into the shown text; the closing run of Story 14.129 does the same for the right cell's line number and blank."]
+refine = true
+
+[[entry]]
+id = 132
+type = "story"
+title = "Every app text uses curly quotes and apostrophes, and a test checks the marks [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — part 5 of the design \"Quality checks in the story loop\".)*\n\n**Motivation.** 31 of the app's texts have a straight apostrophe, 26 a curly one, so \"can't\" and \"won’t\" stand side by side.\n\n**Scope** (R16). All texts in `app_en.arb` and `zs_en.arb` get curly marks. A test fails when a text breaks a rule on marks: a straight quote or apostrophe, \"...\", \"!\", \"please\", \"we\", \"us\", \"our\" or an emoji. Text that repeats jj's own words is an exception with its reason. The design rules say it, and the design system's cards and UI kit follow."
+verify = "The new test fails first with the 31 texts and passes afterwards. Unit tests of the check: one sample text for each rule, and samples that must pass. Bundle check and render checks for the changed cards."
+covers = ["R16"]
+after = []
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 133
+type = "story"
+title = "The app's texts use the glossary's words [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — the glossary of the same day, read against every text of the app.)*\n\n**Motivation.** One thing has several names in the app: a part of a diff is a \"part\", a \"hunk\", a \"piece\" or \"work\".\n\n**Scope** (R16). About 80 texts take the glossary's word; the story file has the table. Where a text also said something untrue or left out the reason, the new one puts that right. A new tag and a moved tag get texts of their own. The design system's cards, its UI kit and the catalogue follow."
+verify = "Every key of the table reads as the table says. Widget tests, seen failing first, for the texts that depend on a state: \"Everything\" and \"Picked\", a new and a moved tag, the number of files, \"From repository config\". Pictures of the catalogue show that no longer text is cut off."
+covers = ["R16"]
+after = [132]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 134
+type = "bug"
+title = "Unsaved text on the Config file page is lost when the Projects window closes last [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — found while the new reviewers of the story loop were tried on old changes.)*\n\n**Motivation.** Text that the user typed into jj's config file can be lost without a question.\n\n**Scope** (R3, R20).\n- Observed, read in the code: only the Projects window and the Settings window are open, and the Config file page holds text that is not saved. Closing the Projects window ends the app without a question.\n- Expected: the app asks first, as it does when the Settings window closes with such text."
+verify = "The story starts by reproducing it in the app. Then a widget test, seen failing first: Projects and Settings are open, the Config file page has unsaved text, the Projects window closes; the question of the Settings window shows, Cancel keeps both windows and the text, Discard ends the app."
+covers = ["R3", "R20"]
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-18): a ticket of its own.", "Read in the code, not tried in the app: `projects_window.dart:1057-1070` (the Projects window closes), `app_windows.dart:412-424` and `:811` (the app ends when neither the project window nor the Projects window is open).", "Rule it breaks: architecture document, AD-11: a text that takes work to write must have a close guard in `AppWindows`, and everything that ends the app must ask the guards."]
+refine = true
+
+[[entry]]
+id = 135
+type = "bug"
+title = "While a dialog is open, clicks, VoiceOver and ⌘F no longer reach the windows behind it [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — found while the new reviewers of the story loop were tried on old changes.)*\n\n**Motivation.** A dialog that asks something must be answered first. Today three ways lead past it.\n\n**Scope** (R6).\n1. **Mouse.** Observed, read in the code: a click, a drag or scrolling beside an open dialog still reaches the window behind it. Expected: it does nothing there.\n2. **VoiceOver.** Observed, read in the code: VoiceOver reaches the controls of the window behind a dialog and can press them. Expected: it reaches only the dialog.\n3. **⌘F.** Observed, read in the code: Find stays enabled while a dialog of the Projects window is open, and brings the project window to the front for a moment. Expected: Find is disabled, as with a dialog of the project window."
+verify = "The story starts by reproducing each item in the app. Item 1: a Swift test sends an event through the installed monitor, not to `admit` directly, and is seen failing first. Items 2 and 3: widget tests, seen failing first. In the app: after the answer in a dialog, the window it belongs to is active again."
+covers = ["R6"]
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-18): one ticket for the three items.", "Item 1, cause: `app/macos/Runner/WindowFrameStore.swift:596` has `self?.admit(event) ?? event`. `admit` answers nil to drop the event, and `??` puts the event back. Confirmed with a small Swift program. The tests call `store.admit` themselves (`app/macos/RunnerTests/RunnerTests.swift:1102-1112`), so none notices.", "Item 2, cause as far as known: `packages/zanshin_ui/lib/src/materials/zs_sheet.dart:176-178` draws only `SizedBox.shrink()` in the owner's window, so the `BlockSemantics` at `:424` is missing there, and nothing in `app/macos` marks the dialog as modal for VoiceOver. A VoiceOver press is no mouse event, so `admit` does not see it.", "Item 3, cause: `_find` in `app/lib/src/app/menu/app_menu_model.dart:707-717` asks `_sheetIn(projectsWindowKey)` only while Projects is key, but then the dialog's own window is key. The design wants Find grey (design rules, `readme.md:361`). `app/test/app/menu/app_menu_model_test.dart:934-951` checks a state that the app no longer has.", "Also try: whether the right window becomes active after the answer. Reading the code did not settle it.", "Mac conventions win over earlier decisions on windows and dialogs (Ralph, 2026-12-10)."]
+refine = true
+
+[[entry]]
+id = 136
+type = "bug"
+title = "⌃↩ never confirms or opens something, and ↩ on a file's checkbox acts on that file [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — found while the new reviewers of the story loop were tried on old changes.)*\n\n**Motivation.** On the Mac ⌃↩ opens the context menu. In Zanshin it can delete something.\n\n**Scope** (R5, R6).\n1. **Dialogs.** Observed, read in the code: ⌃↩ confirms a dialog that deletes. Somebody who opens a row's menu with ⌃↩, picks Delete… and presses ↩ to cancel with ⌃ still down, deletes. Expected: only ⌘↩ confirms such a dialog, as the design says.\n2. **Projects list and the gap legend.** Observed, read in the code: ⌃↩ on a project opens it and closes the window, and ⌃↩ in the graph's legend for gaps acts like ↩. Expected: ⌃↩ opens the row's menu where there is one, else it does nothing.\n3. **A file's checkbox.** Observed, read in the code: ↩ on a file's checkbox in the inspector expands or collapses the folder that is selected. Expected: ↩ acts on the row of the checkbox, as the list's other keys do."
+verify = "The story starts by reproducing each item in the app. Then widget tests, each seen failing first: ⌃↩ on a destructive dialog confirms nothing and ⌘↩ still does; ⌃↩ on a project opens its menu; ⌃↩ in the legend does nothing; ↩ on the checkbox of a file leaves the selected folder as it is."
+covers = ["R5", "R6"]
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-18): one ticket for the three items.", "Item 1, code: `packages/zanshin_ui/lib/src/controls/zs_confirm_dialog.dart:356`: `isMetaPressed` or `isControlPressed` is enough. The card `ConfirmDialog.prompt.md:84` names only ⌘↩, but the design's own code takes ⌃ too (`ConfirmDialog.jsx:31`). It happens on macOS 15 as well, because AppKit makes a context-menu key only of a ⌃↩ that Flutter left unhandled (`app/lib/src/features/graph/graph_view.dart:370`).", "Item 2, code: `_enterKey` in `app/lib/src/features/projects/projects_tree.dart:762-777` looks at no modifier. `_keys` (`:693-708`) knows neither the context-menu key nor ⇧F10, although the rows have a right-click menu (`:1328`). `app/lib/src/features/graph/graph_gap_legend.dart:158-160` takes ⌃↩ the same way. The review of Story 14.113 set both aside as low.", "Item 3, code: the checkbox passes ↩ on (`packages/zanshin_ui/lib/src/controls/zs_checkbox.dart:208`), and `_openKey` in `app/lib/src/features/graph/graph_inspector.dart:5679-5698` uses `rows[current]`. No test presses ↩ there.", "Prior art: Stories 14.113 and 14.116 for ⌃↩ in other places. Search for further places that take ↩ without looking at ⌃."]
+refine = true
+
+[[entry]]
+id = 137
+type = "bug"
+title = "Moving a bookmark backwards says so before it happens, everywhere and to VoiceOver [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — found while the new reviewers of the story loop were tried on old changes.)*\n\n**Motivation.** Since jj 0.48 a bookmark moves backwards or sideways without a flag. So Zanshin must say it before.\n\n**Scope** (R17, R19).\n1. **\"Move to…\" in a bookmark's menu.** Observed, read in the code: the typed target goes straight to jj, and only the toast says afterwards that the bookmark moved backwards. Expected: the dialog says it before, as the move picker and the drag do.\n2. **The move picker.** Observed, read in the code: the row shows \"backwards\", but the explanation is only a tooltip, and VoiceOver hears nothing of it. Expected: the keyboard and VoiceOver get the same explanation."
+verify = "The story starts by reproducing both items in the app. Then widget tests, each seen failing first: a typed target that lies backwards or sideways shows the warning before Move runs, a forward one shows none; in the move picker the row under the keyboard is named to VoiceOver with its direction and the explanation."
+covers = ["R17", "R19"]
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-18): one ticket for the two items.", "Item 1, code: `app/lib/src/features/graph/graph_card_menu.dart:744-756`: the typed text goes into `GraphBookmarkMove(<String>[name], to: text)` (`:752`), and `graph_name_sheet.dart` checks no direction.", "Item 2, code: the tooltip sits on `_WarnPill` (`app/lib/src/features/graph/graph_move_sheet.dart:695`, shown at `:641-645`), which is no control. `_MoveField` (`:206`) does not name the row the keyboard is on, as the graph search does (`graph_search_field.dart:916-917`). `blocked()` (`:408`) lets a backwards move pass.", "Open question: how the dialog of item 1 looks while it checks the typed target. Proposal: the same word and sentence as in the move picker, below the field."]
+refine = true
+
+[[entry]]
+id = 138
+type = "bug"
+title = "The Projects window shows its dialogs at the right moment [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — found while the new reviewers of the story loop were tried on old changes.)*\n\n**Motivation.** A dialog of the Projects window belongs to what the user does there. Today it comes too early or not at all.\n\n**Scope** (R3).\n1. **An offer over another window.** Observed, read in the code: after \"Open config file\" an offer (Create, Convert, Add) opens over the Settings window, locks the app, and ↩ runs it. Expected: it waits until the Projects window is active again, as a failure does.\n2. **A folder dropped from Finder.** Observed, read in the code: a folder that jj can't open gets no answer until the user clicks into the Projects window. Expected: the answer to a drop opens at once.\n3. **A window made in the background.** Observed, read in the code: a Projects window that is made while another app is in front counts as active, and a failure's dialog opens at once. Expected: the dialog waits until the window is active."
+verify = "The story starts by reproducing each item in the app. Then widget tests, each seen failing first: an offer after \"Open config file\" waits for the Projects window; a dropped folder that jj refuses shows its dialog without a click; a window made while the app is in the background shows its failure only once it is active."
+covers = ["R3"]
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-18): one ticket for the three items.", "Item 1, code: `_Content` in `app/lib/src/features/projects/projects_window.dart:1768-1788` shows an offer as soon as no failure shows. It looks at neither `_key` nor `_awayForFile`, which a failure does (`:913-914`). The review of Story 14.113 set it aside as low.", "Item 2, code: `_dropped` (`:1023-1027`) ends in `_note`, and `_showNextFailure` returns while the window is not key (`:913`). A drop from Finder always lands in such a window (design rules, `readme.md:353`), and `FolderDropView.swift:109-114` does not make it key. The card `ConfirmDialog.prompt.md:86` says that an answer to what the user just did opens at once.", "Item 3, code: `_key` (`:384`, `:684-703`) starts as true and hears only later focus events. `app/lib/src/features/window/active_window_tracker.dart:34` knows the earlier ones, so the window could ask it instead of keeping a record of its own. `_showProjectsInstead` (`app/lib/src/app/app_window_coordinator.dart:316`) makes such a window."]
+refine = true
+
+[[entry]]
+id = 139
+type = "bug"
+title = "A changed jj setting shows in every window, also when it was changed outside Zanshin [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph.)*\n\n**Motivation.** Somebody changes jj's config in the terminal, such as with `jj config set`, or on another page of Zanshin. Parts of the app go on with the old value.\n\n**Scope** (R20).\n- Observed, read in the code: Rust notices the change at its next call, and the graph loads again when the project window becomes active. What Dart keeps beside the graph stays old:\n  1. the open Settings window;\n  2. the reason why a change is immutable;\n  3. the default remotes of Fetch and Push, and the open Push window;\n  4. the open diff;\n  5. the e-mail address that the search uses, even after a change in Zanshin's own Settings;\n  6. the open operation in the Undo Timeline;\n  7. the order of the bookmark and tag lists.\n- Expected: every window reads jj's settings again when it becomes active. A change made in Zanshin arrives everywhere at once.\n- Text that the user is typing stays."
+verify = "Widget tests, each seen failing first, for each of the seven places: the config changes outside, the window becomes active, the new value shows; the config changes through Zanshin's Settings, the new value shows without a change of window. Text in a field that the user is editing stays. One test against a real worker changes the repository config file itself."
+covers = ["R20"]
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-18): read everything again when the window becomes active. The rule is AD-2 of the architecture document.", "Code, by the numbers above: 1. `app/lib/src/features/settings/` does not listen to `configWrites`. 2. `immutable_reasons.dart:86-100`. 3. `sync_model.dart:246, 290-293, 687-690, 1036-1041`: read again only at a new operation, on Reload, after a write in Settings, or when empty or unreadable. 5. `graph_search_controller.dart:154, 329, 339`.", "Who listens to `configWrites` today: `operation_changes_model.dart:70`, `projects_window.dart:715`, `project_scope.dart:103`. Only the config file page watches its own file.", "Open question: one place that tells all listeners, such as `configWrites` also firing when a window becomes active, or a check whether the config files changed at all before everything reads again. Proposal: settle it in the refinement with a measurement of what the reads cost.", "Size: check in the refinement whether the seven places fit one story. If not, split by place, never by layer."]
+refine = true
+
+[[entry]]
+id = 140
+type = "bug"
+title = "Small visual flaws around copied ids, pale commit ids and the ignore dialog's list [fix] [UI] [DS]"
+description = "*(Added 2026-12-18, Ralph — found while the new reviewers of the story loop were tried on old changes.)*\n\n**Motivation.** The app and its design system differ in small things around the ids that a click copies.\n\n**Scope** (R5, R19).\n1. **Pale commit ids.** Observed: on a selected or hovered row of the Undo Timeline and in a search hit the commit ID has too little contrast (calculated 3.8:1 and 3.4:1 in Night, the design asks for 4.5:1), and its grey differs from the change ID's beside it. Expected: both IDs look alike and reach 4.5:1.\n2. **The ignore dialog.** Observed, read in the code: the list \"Add to\" starts with a separator when every `.gitignore` is a link. Expected: no separator above the first entry.\n3. **An ID that a click copies.** Observed, read in the code: it shows the hand and does not react to the pointer. Expected: the arrow, as at every button, and a hover state.\n4. **`CopyId` in code.** Its time and its corner radius are typed as numbers, although tokens exist, and `showWhenUnlinked: false` has neither a comment nor a test.\n5. **The design system.** `CopyId` draws a focus ring of its own, its popover after a failed copy does not look like a popover, it announces nothing to VoiceOver, and \"Copied\" does not fade in. The UI kit's parent ids still copy on a click. A card describes the old ↩. `DiffView` and `ScrollArea` declare options they do not have."
+verify = "Widget tests for items 1 to 4, seen failing first where they check behavior; item 1 reads the colors of both IDs on a selected row in Night and Paper. Item 5: bundle check and render checks in the repo."
+covers = ["R5", "R19"]
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-18): one ticket for the small visual things.", "Item 1, code: `operation_changes_model.dart:1131` and `:1144`, `graph_search_field.dart:1762` and `:1770`: `textMuted` beside `textFaint`. `ZsTextRung` is there for text on a filled row. Tests expect the two greys (`operation_changes_model_test.dart:220, 222`). Rules: design rules `readme.md:288, 297` and `ChangeId.prompt.md:13`.", "Item 2, code: `ignore_dialog.dart:397` adds the separator whenever one place is not committed; `crates/zanshin-jj/src/ignore.rs:270` takes the linked files out. `ignore_dialog_test.dart:225-243` reads only the options.", "Item 3, code: `app/lib/src/features/graph/copy_id.dart:134, 138`; `graph.css:46` in the design system. Rule: the hand only on links with an address (`readme.md:256, 260`).", "Item 4, code: `copy_id.dart:43` (1300 ms, the token `durCopied` has 1200), `:136` (3, the token is `radiusKbd`), `:116` (without `showWhenUnlinked: false` \"Copied\" jumps to the window's corner when the inspector fades while the graph scrolls).", "Item 5, places in `design_system/`: `components/graph/graph.css:47, 50, 51, 52`, `components/graph/CopyId.jsx:19, 22-26`, `ui_kits/desktop/inspector.jsx:289-293` and `kit.css:146-150`, `components/controls/feedback.card.html:67`, `DiffView.d.ts:24-25` and `ScrollArea.d.ts:7-8`.", "The bundle's render checks check `CopyId`; change them with it."]
+refine = true
+
+[[entry]]
+id = 141
+type = "story"
+title = "Files with code ported from jj name both licences and whose code it is [docs]"
+description = "*(Added 2026-12-18, Ralph — found while the rules were compared with the code.)*\n\n**Motivation.** jj is under Apache-2.0. About 13 files in `zanshin-jj` hold code ported from jj and name only Zanshin's MIT licence. The rule for copied code asks for both licences and for the origin.\n\n**Scope** (R16). Each file with ported code gets the licence line and the sentence on its origin, as `source_symbol.rs` has them. No code changes."
+verify = "Every file whose comments call a part a port of jj's code has `MIT AND Apache-2.0` in its first line and names the Jujutsu authors. The repository holds the text of the Apache licence. `cargo make test` is green."
+covers = ["R16"]
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-18): a ticket of its own.", "Rule: `project-context.md`, \"Documentation\": a file with code copied from another project names that licence too and says whose code it is. Example: `crates/zanshin-jj/src/source_symbol.rs`.", "Found by the words \"port of\" and \"ported from\" in `crates/zanshin-jj/src/`: `arrange.rs`, `mutate.rs`, `op_diff.rs`, `op_log.rs`, `push.rs`, `restore_tree.rs`, `snapshot.rs`, `stale.rs`, `warning.rs`, `wc_ops.rs`. Look through the others too: a file can hold ported code and call it \"the CLI's\".", "Open question: which files really hold jj's code, and which only follow its steps in code of their own. Proposal: name both licences wherever a comment calls it a port."]
+refine = true
+
+[[entry]]
+id = 142
+type = "bug"
+title = "The Push window no longer warns that a remote that gets nothing makes the push fail [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — found while the new reviewers of the story loop were tried on old changes.)*\n\n**Motivation.** The warning describes a fault that Zanshin no longer has, so it can keep somebody from a push that works.\n\n**Scope** (R18).\n- Observed, read in the code: with several remotes, when one gets nothing, the window says \"Nothing goes to upstream. jj still runs git push there, which fails, and then the push is not recorded.\" Since Story 14.46 that remote is left out, and the push is recorded.\n- Expected: the window says \"Nothing goes to upstream.\", and only when none of the pushes sends anything there."
+verify = "Widget tests, each seen failing first: one remote of two gets nothing in any push, the note reads \"Nothing goes to upstream.\"; one push sends nothing there but another one does, no note. The existing test against a real repository still shows that such a remote is left out and the push recorded."
+covers = ["R18"]
+risk = "low"
+notes = ["Decided (Ralph, 2026-12-18): the false warning goes, first as a part of the story on the app's texts. The check of that story found that the words alone do not do it: when the note shows must change too. So it is a ticket of its own.", "Code: `emptyRemotes` in `app/lib/src/features/sync/push_sheet_model.dart:332-344` looks at each push alone, so it names a remote that another push does send something to. Texts: `pushSheetEmptyRemotes` and `pushSheetEmptyPush` (`app_en.arb:3093`, `3098`), shown in `push_sheet.dart:483-489`. One text is enough afterwards.", "jj's side: `push_remotes` in `crates/zanshin-jj/src/push.rs:2423-2424` skips a remote without updates, as the CLI does (`cli/src/commands/git/push.rs:514-517` at v0.48.0). Test: `a_remote_without_updates_is_left_out_of_the_push` (`crates/zanshin-jj/tests/it/push.rs:1892`).", "The test `push_two_remotes_test.dart:241-263` and the card `PushDialog.prompt.md:52` hold the old rule and change with it."]
+refine = true
+
+[[entry]]
+id = 143
+type = "bug"
+title = "A failed fetch or push over ssh says why it failed [fix] [UI]"
+description = "*(Added 2026-12-18, Ralph — found in the check of Story 14.130.)*\n\n**Motivation.** When a fetch or a push over ssh fails, Zanshin hides the cause, such as a key that the server refuses.\n\n**Scope** (R18).\n- Observed, read in the code: over ssh git writes the cause first (\"git@github.com: Permission denied (publickey).\") and then its own line (\"fatal: Could not read from remote repository.\"). jj hands the lines before `fatal:` over one by one while git runs, and Zanshin drops them. So the toast, its tooltip and Notifications hold only git's own line.\n- Expected: the cause shows wherever git's lines show, first."
+verify = "The story starts by reproducing it in the app with an ssh remote that refuses the key. Then a Rust test, seen failing first: a fetch and a push whose git writes a line before `fatal:` fail with a text that holds this line. Widget test: the toast shows the cause, the tooltip and Notifications show all lines."
+covers = ["R18"]
+after = [130]
+risk = "medium"
+notes = ["Decided (Ralph, 2026-12-18): a ticket of its own, after 14.130, which decides what the toast shows of git's lines.", "Code: `ProgressCallback::local_sideband` in `crates/zanshin-jj/src/remotes.rs:221` drops the lines, and the test at `:827` holds that fast. jj's side: `git_subprocess.rs:758` and `:916` in jj-lib 0.48.0. The CLI prints them with \"git: \" in front (`cli/src/git_util.rs:173-178` at v0.48.0).", "Open question: which of these lines belong to a failure. git also writes harmless ones there, such as a new host key that ssh added to the known hosts. Proposal: keep them only when the command fails, and then show all of them.", "Open question: the server's own lines (`remote_sideband`, `:225`), such as the reason a hook gives for refusing a push, are dropped in the same way. Proposal: take them into this ticket, because it is the same place and the same reader."]
 refine = true

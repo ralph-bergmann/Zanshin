@@ -258,6 +258,27 @@ Stories und in den Notes des Epics.
   keine Leerzeile mehr vor einem Hinweis von jj im Push-Fenster und beim Undo. Nicht eilig.
 - [ ] **14.131** Zwei Klicks im Diff markieren das Falsche: rechts neben einem kurzen Text der rechten Seite, und auf der
   Nummer einer Zeile, deren Text weggescrollt ist. Nicht eilig.
+- [ ] **14.132** Alle Texte der App haben typografische Anführungszeichen und Apostrophe, und ein Test achtet darauf. Mit
+  14.130, 14.131 und 14.133 der Probelauf für die neuen Prüfer im Story-Loop.
+- [ ] **14.133** Die Texte der App benutzen die Wörter aus dem Glossar. Braucht 14.132.
+- [ ] **14.134** Ungesicherter Text auf der Seite „Config file“ geht nicht mehr verloren, wenn das Fenster Projects als
+  letztes schließt. Als Nächstes.
+- [ ] **14.135** Solange ein Dialog offen ist, kommen Klicks, VoiceOver und ⌘F nicht mehr an den Fenstern dahinter an.
+- [ ] **14.136** ⌃↩ bestätigt und öffnet nichts mehr, sondern öffnet das Kontextmenü; ↩ auf der Checkbox einer Datei
+  wirkt auf diese Datei. Als Nächstes, weil ⌃↩ heute löschen kann.
+- [ ] **14.137** Wer ein Bookmark rückwärts verschiebt, erfährt es überall vorher, auch mit VoiceOver.
+- [ ] **14.138** Das Fenster Projects zeigt seine Dialoge im richtigen Moment: nicht über den Einstellungen, sofort nach
+  einem Drop aus dem Finder, nicht im Hintergrund.
+- [ ] **14.139** Eine geänderte jj-Einstellung kommt in jedem Fenster an, auch wenn sie außerhalb von Zanshin geändert
+  wurde.
+- [ ] **14.140** Kleine Schönheitsfehler: blasse Commit-IDs, der Mauszeiger auf kopierbaren IDs, eine Trennlinie zu viel
+  im Ignore-Dialog, dazu Reste im Design-System. Nur optisch, nicht eilig.
+- [ ] **14.141** Dateien mit Code, der aus jj übertragen ist, nennen beide Lizenzen und die Herkunft. Nicht eilig, aber
+  vor einer Veröffentlichung.
+- [ ] **14.142** Das Push-Fenster warnt nicht mehr vor einem Fehler, den es seit 14.46 nicht mehr gibt: Ein Remote, an den
+  nichts geht, lässt den Push nicht scheitern.
+- [ ] **14.143** Scheitert ein Fetch oder Push über ssh, sagt die App warum, zum Beispiel dass der Server den Schlüssel
+  ablehnt. Braucht 14.130.
 
 ### Block 4: Tests nachziehen
 
