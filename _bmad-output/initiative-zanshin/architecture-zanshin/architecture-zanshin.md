@@ -1,732 +1,428 @@
 ---
-type: architecture
-title: "Architecture Decision Document"
+title: "Zanshin architecture"
+template: arch-spine
+status: final
 created: 2026-05-15
-stepsCompleted: [1, 2, 3, 4, 5, 6, 7, 8]
-inputDocuments:
-  - _bmad-output/initiative-zanshin/prd-zanshin/prd-zanshin.md
-  - _bmad-output/initiative-zanshin/research/technical-zanshin-jj-flutter-dart-hooks-mcp-research-2026-05-15.md
-  - .claude/projects/-Users-ralph-bergmann-development-projects-privat-Zanshin/memory/project_zanshin.md
-workflowType: 'architecture'
-project_name: 'Zanshin'
-user_name: 'Ralph'
-date: '2026-05-15'
-lastStep: 8
-status: 'complete'
-completedAt: '2026-05-15'
+updated: 2026-12-18
+sources:
+  - docs/adr/0001-ffi-data-transport-flatbuffers.md
+  - docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md
+  - docs/adr/0003-jj-operation-api-surface.md
+  - _bmad-output/project-context.md
 ---
 
-# Architecture Decision Document
+# Zanshin architecture
 
-_This document builds collaboratively through step-by-step discovery. Sections are appended as we work through each architectural decision together._
+The parts of Zanshin, who may call whom, and the decisions that every change must keep. How to write code is in
+[`project-context.md`](../../project-context.md). The reasons and the evidence for decisions are in
+[`docs/adr/`](../../../docs/adr/).
 
-## Project Context Analysis
+## Table of Contents
 
-### Requirements Overview
+- [Context and inherited invariants](#context-and-inherited-invariants)
+- [Design paradigm and boundaries](#design-paradigm-and-boundaries): the parts, what each holds and may use
+- [Invariants and decisions](#invariants-and-decisions): AD-1 to AD-14
+- [Consistency conventions](#consistency-conventions)
+- [Stack](#stack)
+- [Structural seed and operations](#structural-seed-and-operations): how a verb runs
+- [Contract index](#contract-index)
+- [Capability map](#capability-map): where each area of the app is
+- [Explicitly deferred decisions](#explicitly-deferred-decisions)
 
-**Functional Requirements (~64 FRs in 8 categories):**
+## Context and inherited invariants
 
-| Category | Count | Component | Architectural Role |
-|---|---|---|---|
-| FR-JJ-* | 16 | `zanshin-jj` | Adapter / anti-corruption layer over jj-lib (pre-1.0) |
-| FR-FFI-* | 10 | `zanshin-ffi` | Single cdylib; FFI surface + watcher subsystem |
-| FR-MCP-* | 9 | `zanshin-mcp` | Standalone Rust binary using `rmcp`, stdio transport |
-| FR-DF-* | 5 | `zanshin-diff` | Word-level diff + syntax highlight (Delta class) |
-| FR-GR-* | 6 | `zanshin-graph` *(2026-10-01, Story 4.11: the `zanshin-graph` crate was removed in Story 4.12; the FR-GR-1 layout lives in `packages/zanshin_core/lib/src/graph_layout/` (Dart, worker isolate); contract `docs/graph-layout.md`)* | DAG lane-assignment on jj-lib's `default_index` |
-| FR-BO-* | 8 | Build orchestration | `cargo-make` + Dart Hooks + committed codegen |
-| FR-DR-* | 6 | Distribution | Codesign + notarize + Sparkle + GitHub Releases |
-| FR-RX-* | 4 | Reactivity (cross-cutting) | End-to-end behaviour of the watcher path |
+- Goals and requirements are in the [initiative](../initiative-zanshin.md) and the
+  [PRD](../prd-zanshin/prd-zanshin.md). When one of them contradicts this document, say so (`project-context.md`,
+  "Standing documents").
+- Every part inherits the rules on the platform and on breaking changes (`project-context.md`, "Scope") and the rules on
+  data loss, telemetry and licences (`project-context.md`, "Critical Don't-Miss Rules").
 
-**Non-Functional Requirements — architecturally load-bearing:**
+## Design paradigm and boundaries
 
-- **Performance budgets (design targets — soft while WIP, no CI enforcement):**
-  - Repo open with full lane-cache @ 10k commits: < 2s (NFR-P-1)
-  - `zanshin-graph` full lane-cache: < 1s (sub-budget of NFR-P-1) *(2026-10-01, Story 4.12: the crate is removed; the graph read is `zanshin_graph_topology`, the whole revset's index-only topology — 22 ms @ 10k incl. its precondition, spec-4-12 § Measurements)*
-  - `zanshin-diff` JSON output @ 5k-line file: < 500ms (NFR-P-3)
-  - Watcher `op_heads` → Dart callback: < 100ms (NFR-P-4 / FR-RX-1)
-  - FFI handle create/destroy: < 1ms (NFR-P-5) — validates long-running-worker pattern
-  - External edit → Watchman → jj snapshot → callback: < 500ms (NFR-P-6 / FR-RX-2)
+Zanshin is jj's command line, short the CLI, with windows in place of the terminal. The Rust side offers jj's commands
+as typed calls. The Dart side shows what jj has on disk and runs those calls. The repository on disk is the only truth
+(AD-2). When jj writes a new operation, a watcher says so, and the Dart side reads again. Most reads take a snapshot
+first. So a file that the user saved shows with the next read, at the latest when the project window becomes active
+again.
 
-  Budgets inform algorithm choice (e.g., `imara-diff` Histogram over `similar`); they are not enforced by CI perf-gates in the WIP phase.
-- **No telemetry. Ever.** (NFR 5.3) — excludes Sentry/Crashlytics/Firebase/etc. Update check is the only outbound call; User-Agent only.
-- **Licensing posture:** MIT project; permissive-only dependencies. `cargo-deny` runs `advisories` + `bans` checks (security backstop). License-gate (`cargo-deny licenses`) and `pana` are deferred to the release phase.
-- **FFI contract stability (post-1.0, aspirational):** once 1.0 ships, breaking `extern "C"` changes will require a major bump. While WIP (0.x), breaking changes are allowed — schemas, error codes, and FFI signatures may evolve without `_v2` suffixes; callers update. jj-lib churn is absorbed inside `zanshin-jj` (FR-JJ-16 — architectural invariant).
-- **No data loss tolerance:** all mutations go through jj-lib via `zanshin-jj`. No shelling to `jj` CLI. No string-parsing of CLI output.
-
-**Scale & Complexity:**
-
-- Primary technical domain: native macOS desktop application with a cross-language stack (Rust core + Dart/Flutter shell + MCP protocol).
-- Domain complexity: low (developer tooling, single-user, no multi-tenancy, no compliance regime beyond Apple notarization).
-- Technical complexity: high (FFI lifecycle management, native async bridging via `NativeCallable.listener`, OS integration via Watchman through jj, codesign/notarize pipeline, jj-lib pre-1.0 absorption layer).
-- Greenfield; no migration constraints.
-- Code-quality production-grade from day one; scope/release-readiness is treated as WIP (release infrastructure deferred — see Section 4.7 deferred box in PRD). No "MVP shortcut" framing — every line of code that ships meets the project's quality bar; not every release-grade artefact ships yet.
-- Architectural components: ~8 logical components (5 Rust libraries, 1 Rust binary, 1 Dart bootstrap, build/distribution pipeline).
-
-### Technical Constraints & Dependencies
-
-**Platform / Distribution:**
-- **macOS-only.** Windows/Linux out of scope.
-- Apple Developer ID codesigning + `notarytool` notarization mandatory for every binary (`.app`, embedded `zanshin-mcp`, Rust cdylib).
-- Sparkle 2.x for auto-update; appcast served from GitHub Pages, artefacts from GitHub Releases.
-
-**Environmental prerequisites (no Zanshin coupling):**
-- **Watchman is a runtime dependency of JJ's `fsmonitor.backend = "watchman"` path, NOT of Zanshin.** Zanshin neither links, bundles, ships, nor calls Watchman. Its only interaction (FR-FFI-7) is to *detect* whether Watchman is installed and whether the relevant `.jj/repo/config.toml` keys are set (`fsmonitor.backend = "watchman"`, `register-snapshot-trigger = true`), then surface the result via FFI.
-  - When present + configured: external edits trigger jj auto-snapshots → `op_heads` mutates → Zanshin's watcher fires. FR-RX-2 / NFR-P-6 budget (< 500ms) is reachable.
-  - When absent: Zanshin still functions. External-edit detection degrades to non-reactive — refreshes only happen when a jj operation runs. FR-RX-2 / NFR-P-6 become unreachable; this is a UX consequence, not a Zanshin failure mode.
-  - Why we don't bundle: Watchman runs as a per-user daemon — a bundled instance would conflict with a brew-installed one (facebook/watchman#558); codesign + auto-update complexity for a daemon we don't own; Homebrew already publishes a current bottle (2026.05.11.00) built from upstream source, which is the canonical macOS install path.
-
-**Library dependencies (pinned):**
-- Flutter `main` channel (≥ `3.44.0-1.0.pre-573`) / Dart `main` channel (≥ `3.13.0-104.0.dev`) / Rust `1.95.0` (systemwide installs, no FVM). README.md is the human source-of-truth; `app/pubspec.yaml` + `rust-toolchain.toml` are the machine-enforced pins.
-- jj-lib v0.41.0 (pre-1.0 — API churn risk absorbed inside `zanshin-jj`, FR-JJ-16).
-- `rmcp` v1.7.0, `native_toolchain_rust` v1.0.4, `imara-diff`, `tree-sitter-highlight`, `notify-rs`, `cargo-make`.
-
-**Pattern constraints (locked by prior research and project_zanshin memory):**
-- Rust integration: Dart Hooks + `native_toolchain_rust` only. `flutter_rust_bridge` rejected.
-- One cdylib (`zanshin-ffi`); internal crates are plain `lib` and re-exported.
-- All async Rust→Dart signals use `NativeCallable.listener` uniformly (watcher events + progress notifications).
-- Dart async: one long-running worker isolate via manual `Isolate.spawn` + SendPort/ReceivePort.
-- Generated code (`ffigen`, `cbindgen`) committed; build does not regenerate.
-- `cargo make build` is the single build entry point.
-
-**Scope boundaries (explicit non-goals):**
-- No Flutter widgets / layout / navigation / theming (Ralph's separate work).
-- No UX terminology decisions, no a11y work, no i18n.
-- No Windows / Linux builds.
-- No Git-only repo support (jj-init required; jj's Git backend is fine).
-- No "good enough for now" code quality. (Scope is WIP — see code-quality vs. release-readiness clarification above.) No telemetry. No third-party analytics SDKs.
-
-### Cross-Cutting Concerns Identified
-
-These concerns span multiple components and will be explicitly decided in later sections:
-
-1. **FFI boundary contract** — opaque handle types, FlatBuffers for composite data (ADR-0001), structured-error model with no panic crossings (FR-FFI-9), version handshake (FR-FFI-10), `NativeCallable.listener` shape for events and progress.
-2. **Aggregator re-export discipline** — how `zanshin-ffi` re-exports internal crates' `extern "C"` APIs (single namespace? per-crate prefix? wrapper layer for FFI-only types?).
-3. **Watcher reactivity end-to-end** — recovery from FS disturbances (FR-RX-4), event coalescing, channel backpressure, ordering guarantees for `op_heads` vs `working_copy/checkout` events.
-4. **Same-repo concurrency model** — GUI + MCP server + external CLI simultaneously; filesystem mutation is the notification channel; no IPC; no locking choreography (FR-MCP-9, FR-RX-3).
-5. **License compliance posture** — `cargo-deny` config for `advisories` + `bans` only in WIP. Full license-gate (`cargo-deny licenses` + Dart `pana`) is deferred to the release phase.
-6. **Diagnostics & local-only logging** — the no-telemetry constraint forces a self-service diagnostics API (`extern "C"` returns version-string + log-path; full structured-JSON diagnostics deferred) and a local crash log location (`~/Library/Logs/Zanshin/`).
-
-## Starter Template Evaluation
-
-### Primary Technology Domain
-
-**Cross-language native macOS desktop application** — Flutter shell + Rust workspace (5 crates) + Rust MCP binary, integrated via Dart Hooks + manual FFI (`cbindgen` + `ffigen`). No single starter template covers this composition.
-
-### Starter Options Considered
-
-| Candidate | Verdict |
-|---|---|
-| `brickpop/flutter-rust-ffi` | Rejected — iOS/Android focus, pre-Hooks era |
-| `hareendranmg/rust-in-flutter` | Rejected — single-crate, not workspace |
-| `shekohex/flutterust` | Rejected — older, not Dart-Hooks-based |
-| `flutter_rust_bridge` starter | Rejected per existing decision — version-churn aversion, manual `cbindgen + ffigen` chain preferred |
-| `native_toolchain_rust` example | Insufficient as starter — single-crate reference only; used as wiring reference (see below) |
-
-### Decision: No starter template
-
-**Rationale:**
-
-1. No existing starter matches the Zanshin composition (macOS-only Flutter shell + multi-crate Cargo workspace + `zanshin-ffi` aggregator cdylib + `zanshin-mcp` binary + `cbindgen`/`ffigen` toolchain + `cargo-make` orchestration + codesign/notarize/Sparkle pipeline). Adapting any of them would leave nothing of the original.
-2. Code-quality production-grade from day one is incompatible with starter cruft we would need to remove (demo widgets, alternative build paths, mobile-target boilerplate).
-3. Flutter UI is explicitly out of scope for this architecture; a Flutter starter would force UI decisions (theming, navigation, state management) that belong in Ralph's separate UI work.
-4. Vanilla CLI commands plus a hand-maintained workspace `Cargo.toml` produce a smaller, clearer, more reviewable scaffold than any generator output.
-5. Epic A (Workspace & Build Foundation) executes this scaffolding explicitly — a starter would be redundant to and inconsistent with Epic A.
-
-### Initialization Sequence (executed in Epic A)
-
-```bash
-# 1. Flutter macOS-only shell
-flutter create --platforms=macos --org=de.dasralph zanshin
-
-# 2. Cargo workspace — top-level Cargo.toml hand-written;
-#    crate-type for zanshin-ffi set in its own Cargo.toml.
-cargo new --lib zanshin-jj
-cargo new --lib zanshin-ffi      # Cargo.toml manually set to crate-type = ["cdylib"]
-cargo new --lib zanshin-diff
-cargo new --lib zanshin-graph    # 2026-10-01, Story 4.12: removed (the layout is computed in Dart)
-cargo new --bin zanshin-mcp
-
-# 3. Dart Hooks + FFI toolchain
-dart pub add native_toolchain_rust hooks
-dart pub add ffigen --dev
-
-# 4. Build orchestrator
-cargo install cargo-make
-# Makefile.toml hand-maintained (Epic A deliverable)
-
-# 5. License compliance toolchain (wired into CI in Epic H)
-cargo install cargo-deny
-dart pub global activate pana
+```mermaid
+flowchart TD
+  subgraph app["app"]
+    frame["frame"] --> features["features"]
+  end
+  subgraph packages["packages"]
+    ui["zanshin_ui"] --> settings["zanshin_settings"]
+    ui --> shell["zanshin_shell"]
+    core["zanshin_core"]
+  end
+  runner["macOS Runner, in Swift"] <-.->|"channels"| app
+  app --> packages
+  core -->|"C functions"| ffi["zanshin-ffi"]
+  ffi -.->|"events"| core
+  ffi --> jj["zanshin-jj"]
+  jj --> lib["jj-lib, parts of jj-cli"]
 ```
 
-**Toolchain pins** (committed at workspace root):
-- `rust-toolchain.toml` → Rust 1.95.0
-- Flutter / Dart pinned via README (no FVM) → Flutter `main` channel (≥ `3.44.0-1.0.pre-573`) / Dart `main` channel (≥ `3.13.0-104.0.dev`)
-- `native_toolchain_rust` 1.0.4, `ffigen` 20.1.1, `rmcp` 1.7.0, `jj-lib` 0.41.0 (in respective `pubspec.yaml` / `Cargo.toml`)
-
-### Reference Implementations (consult, do not fork)
-
-| Reference | Used for |
-|---|---|
-| [hewigovens/JayJay](https://github.com/hewigovens/jayjay) | Adapter-crate pattern over `jj-lib`; validates the anti-corruption-layer approach |
-| [native_toolchain_rust example](https://github.com/GregoryConrad/native_toolchain_rs) | Canonical `hook/build.dart` form for `RustBuilder` |
-| [modelcontextprotocol/rust-sdk examples](https://github.com/modelcontextprotocol/rust-sdk) | Minimal `rmcp` stdio server skeleton |
-
-**Note:** Workspace scaffolding via the commands above is the first implementation story of Epic A.
-
-## Core Architectural Decisions
-
-### Decision Priority Analysis
-
-**Already Decided** (PRD + Research + Auto-Memory):
-Toolchain pins, workspace layout, FFI tooling chain, async patterns, MCP framework, build orchestrator, watcher paths, Watchman role, diff/graph libraries, licensing, update mechanism. See "Project Context Analysis" and "Starter Template Evaluation" sections above.
-
-**Critical (block Epic A or C):** AD-1 through AD-5.
-**Important (shape architecture but not blocking):** AD-6, AD-7.
-**Deferred to Step 5 (Patterns):** code-form conventions, naming, test-strategy details.
-
-### AD-1: FFI Error Model
-
-> **⚠️ AMENDED by [ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md) (2026-06-15):**
-> the transport is now **FlatBuffers**, not JSON. The envelope is a FlatBuffers table
-> `Envelope { ok: bool; error: FfiError; data: Payload (union); }` returned as an owned
-> buffer (`*mut u8` + len, freed via `zanshin_buffer_free`). Lone strings stay CString
-> (`zanshin_string_free`); fixed scalars stay plain. The error model and panic-catch
-> behaviour below are unchanged — only the serialization format changed. See the ADR
-> for the spike evidence and full rationale.
-
-**Original decision (superseded — kept for history):** JSON result envelope for all faillible FFI functions:
-`{ "ok": bool, "data": <payload> | null, "error": { "code": string, "message": string, "context": object | null } | null }`
-returned as a `*mut c_char` (owned by Rust, freed via dedicated `zanshin_free_string`).
-
-**Rationale (original):** Consistent with FR-FFI-3 (JSON for complex types). One pattern for all calls — AI implementation agents cannot accidentally choose a divergent error-handling form. Per-call allocation cost is negligible against the <1ms FFI overhead budget (NFR-P-5).
-
-**Exception:** Infallible, hot-path functions (e.g., `zanshin_ffi_version()`, `zanshin_free_string()`) return plain types directly — they cannot fail in a recoverable way.
-
-**Implementation note:** Rust panics inside `extern "C"` functions are caught via `std::panic::catch_unwind` and converted to `error.code = "internal_panic"`. No panic crosses the FFI boundary (FR-FFI-9).
-
-### AD-2: Handle Lifetime & Ownership
-
-**Decision:** Rust owns all opaque handles via `Box<T>`; Dart holds raw `*mut c_void` pointers. Lifecycle pairs: `zanshin_X_open(...) -> *mut X` / `zanshin_X_close(ptr)`.
-
-Per [ADR-0002](../../../docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md), the repo handle is a **warm `Workspace` loader and owner of the op-heads watcher**, not a cache of repo state — reads re-resolve to the latest operation per call (cheap: ~100–250µs at ≤1k commits, benchmarked Story 3.11). The app is **multi-repo** (holds 0..N handles concurrently); the single-threaded model holds for N repos (one worker isolate serializes all access).
-
-**Dart-side safety net:** Every handle-wrapping Dart class registers a finalizer pointing at the corresponding `_close` (a `NativeFinalizer` for synchronous frees like `FfiBuffer`; a Dart `Finalizer` for the repo handle whose close is async across the isolate) — guards against forgotten explicit close. The Dart worker also keeps a `handleId → raw pointer` table (Story 3.9), which removes the mapping on close so a stale handle never reaches Rust.
-
-**Concurrency assumption:** Single-threaded Rust-side access. The long-running worker isolate is the sole consumer; no `Arc<Mutex<T>>` overhead. If a second consumer ever appears (e.g., a UI-thread diagnostic call), it goes through the worker via the command bus, not directly to the handle.
-
-**Rationale:** Minimal overhead; matches the worker-isolate concurrency model (PRD §3.1). The finalizer is belt-and-suspenders against leaks during development. Reads re-resolving to head eliminate the coherency bugs that plague held-cache models and align Zanshin with jj's lock-free design (ADR-0002).
-
-### AD-3: Schemas as Wire Contract
-
-> **⚠️ AMENDED by [ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md) (2026-06-15):**
-> the wire contract is now **FlatBuffers `.fbs` schemas** at `schemas/*.fbs`
-> (`flatc`-generated, committed accessors on both sides), not JSON Schema. The
-> correctness backstop survives in a stronger form: typed accessors make a wrong shape
-> a compile error, and the FlatBuffers `Verifier` checks buffer integrity at runtime.
-> No `jsonschema` / `json_schema`. The WIP-scope clause below (breaking changes in
-> place, no `schema_version`, no `_v2`) still holds — applied to `.fbs`.
-
-**Original decision (superseded — kept for history):** JSON Schema files at `schemas/*.schema.json` are the source of truth for the FFI wire format. Both Rust tests (`jsonschema` crate) and Dart tests (`json_schema` package) validate fixtures against the committed schemas — schema validation in every FFI-JSON test is mandatory (correctness backstop, not versioning).
-
-**WIP scope (0.x):** Breaking changes are allowed. Schemas are updated in place; the old shape is deleted; callers update in the same PR. No `schema_version` field on emitted JSON. No `_v2`-suffix discipline on FFI functions when shapes change. Post-1.0 stability policy is open and will be revisited.
-
-**Rationale:** AI agents reading the codebase determine field shape from the schema files (single source of truth). Schema-validation in tests catches encoder/decoder drift at the boundary — this stays. The versioning *machinery* (parallel `v1`/`v2`, in-wire `schema_version`, FFI `_v2` suffixes) is release-grade scaffolding that does not earn its keep while the API is still moving.
-
-### AD-4: Worker Isolate Command Protocol
-
-**Decision:**
-- **Commands (UI → Worker):** Dart `sealed class WorkerCommand` with concrete subclasses per operation (`OpenRepo`, `GetStatus`, `Describe`, etc.). Sent over `SendPort` as Dart objects.
-- **Responses (Worker → UI):** FlatBuffers byte buffers (the same bytes that crossed the FFI boundary; see [ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md)). Read by the requesting code via the generated typed accessors.
-- **Correlation:** each command carries a `commandId` (incrementing int); worker echoes it in the response. A `Map<int, Completer<String>>` in the main isolate resolves the appropriate future.
-- **Async events (watcher, progress):** separate `SendPort` per stream type. The worker isolate fans these out from the corresponding `NativeCallable.listener` callbacks.
-
-**Rationale:** Typed commands give compile-time safety on the easy side (Dart→Worker). Responses are the FlatBuffers buffers already produced by Rust (ADR-0001), read via typed accessors. One correlation mechanism, one event-stream mechanism — no special cases for AI agents to misremember.
-
-### AD-5: Watcher Event Coalescing & Backpressure
-
-**Decision:** Use `notify-debouncer-full` (the official `notify-rs` companion crate) with a **50ms debounce window**.
-
-- **One pending event per kind** between the debouncer and the dispatch thread that forwards to the `NativeCallable.listener` sink: an op-heads change, a heartbeat and a watch error, each in its own slot behind a `Mutex` + `Condvar`. A kind that fires again before the dispatch thread takes it replaces its pending event — the latest batch's paths, the latest error message. The dispatch thread takes and delivers whatever is pending, one event per kind. The watcher thread never panics or blocks on a busy sink, and no kind is lost. *(Changed 2026-12-04: replaces the 256-event channel, which dropped the newest event when full.)*
-- **Recovery from FS disturbances** (FR-RX-4): the debouncer auto-rescans when a watched path disappears and reappears (network drives, Time Machine snapshots).
-
-**Rationale:** 50ms window leaves 50ms headroom inside the <100ms NFR-P-4 budget. Keeping the latest event per kind preserves the latest state — the only state that matters for UI refresh — and every consumer matches on the kind only.
-
-### AD-6: MCP Server Process Model
-
-**Decision:** `zanshin-mcp` is a single-repo process. Repository selected at process start:
-
-- **Primary:** `--repo <path>` CLI argument.
-- **Fallback:** current working directory; binary walks up looking for `.jj/`. Errors if not found.
-- **Not supported:** repository switching at runtime; multi-repo within one process; repository discovery beyond the CWD ancestor walk.
-
-**Rationale:** Same-repo concurrency (FR-MCP-9) is about multiple consumers (GUI + MCP + external CLI) hitting the *same* repo, not about one MCP process serving multiple repos. Stateless process model. MCP-host configuration (Claude Desktop's `claude_desktop_config.json`) explicitly names the repo path. Anti-features (runtime switching, in-process repo registry) are excluded.
-
-### AD-7: Workspace Versioning & Public API
-
-**Decision:**
-- **Versioning:** workspace-wide single version via `[workspace.package] version = "0.1.0"` in the root `Cargo.toml`. All five lib crates and the `zanshin-mcp` binary move together.
-- **WIP stability (0.x):** breaking changes are allowed across the `extern "C"` ABI of `zanshin-ffi`, the MCP tool surface, and the `.fbs` wire schemas. Callers update in the same PR. No `_v2`-suffix discipline.
-- **Post-1.0 stability:** open. The intent is that `extern "C"` ABI and MCP tool surface become the external SemVer contract once 1.0 ships, but the exact policy is deferred and will be revisited.
-- **Crates.io publishing:** none in 0.x. MIT license at the repo level covers reuse by source. Post-1.0, `zanshin-jj` may be published as a standalone crate for other jj-GUI builders — opt-in, not a 0.1 deliverable.
-- **Wire schemas:** FlatBuffers `.fbs` committed at `schemas/*.fbs`; `flatc`-generated accessors committed on both sides. Typed accessors + `Verifier` are the correctness backstop (see AD-3, as amended by ADR-0001).
-
-**Rationale:** Internal crate version-skew has no benefit for a single-team mono-repo. While WIP, locking the FFI/MCP/schema surface against breaking change would be premature — they're still discovering their shape.
-
-### Decision Impact Analysis
-
-**Implementation sequence (across epics):**
-1. **Epic A** establishes workspace, versioning (AD-7), schema-dir convention (AD-3), `cargo-deny advisories + bans` config.
-2. **Epic C** is where AD-1 (error envelope), AD-2 (handle lifetime), AD-3 (schemas as wire contract), AD-4 (command protocol), AD-5 (watcher debouncer) all land in code form.
-3. **Epic G** applies AD-6 (MCP process model).
-4. Other epics consume these patterns; nothing in B/D/E/F/H re-decides them.
-
-**Cross-component dependencies:**
-- AD-1 + AD-3 share the FlatBuffers `Envelope` (ADR-0001): error and data ride the same table. No in-wire `schema_version` in WIP.
-- AD-2 + AD-4: handles are *only* dereferenced inside the worker isolate; commands carry handle-IDs (Dart-side), the worker resolves ID → pointer.
-- AD-5 feeds AD-4: debounced watcher events become messages on the dedicated event-stream port.
-- AD-6 + AD-1: MCP error responses re-use the same `error.code` taxonomy, mapped into MCP's own error structure (`McpError` from `rmcp`). MCP stays JSON-RPC (ADR-0001); the FlatBuffers envelope is FFI-only.
-
-## Implementation Patterns & Consistency Rules
-
-These rules exist to prevent divergence when multiple AI implementation agents touch the codebase. Where alternatives exist, the first form is canonical.
-
-### P-1: FFI Function Naming
-- All `extern "C"` symbols use prefix `zanshin_` + snake_case.
-- Pattern: `zanshin_<noun>_<verb>` (e.g., `zanshin_repo_open`, `zanshin_diff_compute`).
-- Constructor/destructor pairs share the noun (every `_open` has a matching `_close`).
-- **WIP (0.x):** breaking changes are in-place — rename / change signature / delete; update all callers in the same PR. No `_v2`/`_v3` suffixes while WIP. (Suffix discipline is the deferred post-1.0 stability policy.)
-
-### P-2: JSON Field Naming
-- `snake_case` in all JSON across the FFI boundary and in committed schema files.
-- Dart-side `@JsonKey(name: '...')` (or `json_serializable`) translates to `lowerCamelCase` on parse.
-- Schema files at `schemas/*.fbs` are the source of truth (`flatc`-generated accessors committed; ADR-0001).
-
-### P-3: Module/File Structure
-
-**`zanshin-ffi` layout:**
-```
-src/
-├── lib.rs              # re-exports + panic_handler + zanshin_ffi_version
-├── repo.rs             # zanshin_repo_* — wraps zanshin-jj
-├── diff.rs / graph.rs  # respective zanshin_<crate>_* wrappers
-├── watcher.rs          # zanshin_watcher_*, debouncer, callback dispatch
-├── envelope.rs         # FlatBuffers Envelope (AD-1, ADR-0001)
-├── handle.rs           # Box<T> ↔ *mut T helpers, panic_catch wrapper
-└── ffi_strings.rs      # CString in/out + zanshin_string_free + zanshin_buffer_free
-```
-Internal Rust crates stay pure `lib` — no `extern "C"` outside `zanshin-ffi`.
-
-**Dart shell layout:**
-```
-lib/src/
-├── ffi/         # bindings.dart (ffigen-generated, committed) + envelope.dart
-├── worker/      # commands.dart (sealed classes), isolate.dart, correlation.dart
-└── domain/      # typed result classes
-hook/build.dart  # native_toolchain_rust hook
-```
-
-### P-4: Error Code Taxonomy
-- `error.code` is a dotted lowercase string: `<domain>.<reason>`.
-- Domains: `jj`, `diff`, `graph`, `ffi`, `watcher`, `mcp`, `internal`.
-- Reasons are short, stable, machine-readable (`jj.repo_not_found`, `ffi.invalid_handle`, `internal.panic`).
-- `docs/rust-error-codes.md` lists every code; PRs adding codes update it.
-- Reasons never change after release; new reasons are added, old ones deprecated but callable.
-
-### P-5: Tracing / Logging Discipline
-- **Rust:** `tracing` + `tracing_appender`. Initialised once per process (`zanshin-ffi`, `zanshin-mcp`).
-- **Sink:** rotating files at `~/Library/Logs/Zanshin/zanshin.log.YYYY-MM-DD`. No console in release builds.
-- **Levels:** `error` (boundary violation), `warn` (degraded mode), `info` (lifecycle events), `debug` (per-call entry/exit — compiled out in release), `trace` (off in release).
-- **Spans:** one per FFI call, fields `fn_name`, `command_id?`, `handle_id?`.
-- **Verbosity:** `ZANSHIN_LOG=info` env override; default `info`.
-- **Dart side (revised 2026-06-17 — supersedes the original "no Dart logger" clause):** A thin Dart logging façade forwards *every* record to the Rust `tracing` sink via the infallible `extern "C" zanshin_log(level, target, message)`. Rust stays the **single** log sink — no package-level Dart logger, no second log file. `dart:developer` `log()` survives ONLY as the bootstrap fallback, for records emitted before tracing/FFI is available (e.g. isolate-spawn failures). `zanshin_log` carries two lone strings as CStrings (ADR-0001: lone string → CString, not FlatBuffers); inbound-string ownership is the reverse of the outbound rule (Dart allocates + frees, Rust borrows for the call); it is `catch_unwind`-wrapped, returns `void` (no `Envelope`), is handle-free, and is therefore exempt from the single-consumer rule (AD-2) — callable from any isolate because `tracing`'s global subscriber is thread-safe.
-
-### P-6: Generated Code Location & Regeneration
-- `zanshin-ffi/include/zanshin_ffi.h` — cbindgen output, committed.
-- `zanshin/lib/src/ffi/bindings.dart` — ffigen output, committed.
-- **Regeneration:** explicit `cargo make codegen` only. `cargo make build` does NOT regenerate (FR-BO-6).
-- **CI gate:** `cargo make verify-codegen` re-runs codegen into tmpdir, diffs against committed files, fails on drift.
-- `cbindgen.toml` at workspace root; `ffigen.yaml` in the Dart package root.
-
-### P-7: Test Layout
-- Rust unit tests inline (`#[cfg(test)] mod tests`). Integration tests in each crate's `tests/`.
-- **Fixture repos** committed at `test-fixtures/repos/` as pre-initialized `.jj/` trees (compressed `.tar.zst`):
-  `tiny-3-commits/`, `medium-1k-commits/`, `large-10k-commits/`.
-- Fixtures are built by an `xtask gen-fixture` once and committed — never re-built at test time.
-- Watcher tests assert functional arrival of events (filesystem mutation → callback fires). Latency assertions are deferred while WIP — NFR-P-4 (`<100ms`) remains a soft target.
-- Dart tests boot a real worker isolate; the isolate boundary is not mocked.
-- JSON outputs: `insta` snapshot tests in Rust; same JSON validated against committed schemas in both Rust + Dart test suites (correctness backstop — see AD-3).
-
-### P-8: Cargo.toml Hygiene
-- Shared deps via `[workspace.dependencies]`; member crates use `serde = { workspace = true }`.
-- **Version pins:** explicit `=x.y.z` for load-bearing pre-1.0 deps (`jj-lib`, `rmcp`, `imara-diff`). Caret for stable deps.
-- `default-features = false` requires a `# WHY:` comment explaining the rationale.
-- No `[patch.crates-io]` in 0.x. Forks need an issue link explaining when they can be dropped.
-
-### P-9: Linter / Formatter Configs
-- **Rust:** `rustfmt.toml` at workspace root (`max_width = 100`). `clippy::pedantic` enabled crate-wide; CI runs `cargo clippy -- -D warnings`. Suppressions only at crate root with documented rationale.
-- **Dart:** `analysis_options.yaml` based on `package:flutter_lints` + selected `package:very_good_analysis` rules. `dart format` enforced in CI.
-- **SPDX license identifier on the first line of every source file:** `// SPDX-License-Identifier: MIT` for Rust and Dart. Single line, machine-readable, makes the license visible to anyone reading a file in isolation (OD-2). Repo-root `LICENSE` is still authoritative; SPDX is the per-file pointer. No license boilerplate in-file. (Decided 2026-05-15; relicensed Apache-2.0 → MIT 2026-06-20. Supersedes earlier "no per-file headers" rule.)
-
-### Anti-Patterns
-
-These mistakes would be silently corrosive — they pass review by individual look but break a core architectural invariant.
-
-- **Don't shell out to the `jj` CLI.** All jj access goes through `zanshin-jj` → `jj-lib`. Fixture setup may shell out; production code may not.
-- **Don't parse jj CLI output strings.** Structured access is the whole point of the adapter crate.
-- **Don't add `extern "C"` functions outside `zanshin-ffi`.** Internal crates stay pure-Rust `lib`.
-- **Don't introduce FFI abstractions** (`flutter_rust_bridge`, `flutter_ffi_plugin`, etc.). Decided per the `flutter_rust_bridge` rejection.
-- **Don't add upload-on-error logging frameworks** (Sentry, Crashlytics, Firebase, datadog-agent). NFR 5.3.
-- **Don't add GPL/AGPL/LGPL/SSPL dependencies.** `cargo-deny` will fail CI; run `cargo deny check licenses` locally before adding deps.
-- **Don't regenerate `bindings.dart` or `zanshin_ffi.h` outside `cargo make codegen`.** The CI drift-check (`cargo make verify-codegen`) is deferred while WIP; the discipline rule still applies during development.
-- **Don't use `Isolate.run` for repeated work.** Send the work as a command on the existing worker bus.
-- **Don't invent alternative envelope shapes or put JSON on the FFI wire.** Faillible functions return the FlatBuffers `Envelope` (AD-1 as amended by ADR-0001); infallible functions return plain types.
-- **Don't add per-call locking** (`Arc<Mutex<T>>`, `RwLock`, etc.) around handles. Concurrency model is single-threaded Rust-side (AD-2).
-
-## Project Structure & Boundaries
-
-### Repo Layout Decision
-
-**Cargo workspace at repo root; Flutter package in `app/`.**
-
-Rationale: `cargo make build` is the FR-BO-1 single entry point; the Rust workspace has 7 crates (5 lib + bin + xtask) against one minimal Flutter package; CI scripts run from the Cargo root naturally. The `native_toolchain_rust` default path is overridden in `app/hook/build.dart` via `manifestPath: '../crates/zanshin-ffi/Cargo.toml'` — one line.
-
-### Complete Project Directory Structure
-
-```
-zanshin/                                # repo root, Cargo workspace
-├── README.md
-├── LICENSE                             # MIT
-├── CHANGELOG.md
-├── .gitignore
-├── .gitattributes                      # binary detection for *.tar.zst fixtures
-├── .editorconfig
-│
-├── Cargo.toml                          # [workspace] declaration, shared deps
-├── Cargo.lock                          # committed
-├── rust-toolchain.toml                 # pins Rust 1.95.0
-├── rustfmt.toml                        # max_width = 100
-├── cbindgen.toml                       # P-6 — workspace-level cbindgen config
-├── deny.toml                           # cargo-deny: licenses + advisories
-├── Makefile.toml                       # cargo-make orchestration (FR-BO-1..4)
-├── .cargo/
-│   └── config.toml                     # cargo aliases (e.g., `cargo xtask ...`)
-│
-├── crates/
-│   ├── zanshin-jj/                     # FR-JJ-* — jj-lib adapter (lib)
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs                  # public surface; FR-JJ-16 invariant
-│   │       ├── repo.rs                 # FR-JJ-1..3 open/init/clone
-│   │       ├── status.rs               # FR-JJ-4
-│   │       ├── revset.rs               # FR-JJ-5
-│   │       ├── change.rs               # FR-JJ-6
-│   │       ├── op_log.rs               # FR-JJ-7, 14
-│   │       ├── bookmarks.rs            # FR-JJ-8, 11
-│   │       ├── remotes.rs              # FR-JJ-9, 13 (progress callbacks)
-│   │       ├── mutate.rs               # FR-JJ-10a/b/c
-│   │       ├── conflict.rs             # FR-JJ-12
-│   │       └── settings.rs             # FR-JJ-15
-│   │
-│   ├── zanshin-diff/                   # FR-DF-* — word-level diff (lib)
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs
-│   │       ├── hunks.rs                # FR-DF-1 line-level via jj-lib
-│   │       ├── word_diff.rs            # imara-diff Histogram
-│   │       ├── highlight.rs            # tree-sitter-highlight
-│   │       ├── grammars.rs             # FR-DF-5 Kern-Set 9
-│   │       └── output.rs               # FR-DF-3 JSON serialization
-│   │
-│   ├── zanshin-graph/                  # FR-GR-* — DAG lane-assignment (lib) *(2026-10-01, Story 4.11: the zanshin-graph crate was removed in Story 4.12; the FR-GR-1 layout lives in packages/zanshin_core/lib/src/graph_layout/ (Dart, worker isolate); contract docs/graph-layout.md)*
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs
-│   │       ├── lane.rs                 # FR-GR-1 algorithm
-│   │       ├── stream.rs               # FR-GR-3 → lazy revset stream (`stream_lanes`, Story 4.3; was `cache.rs`), NO materialized cache (ADR-0002 AC-4 resolved: ~3 ms full graph derive @ 10k — 2026-09-30, Story 4.10: that is the index-only topology walk; the whole topology call is 22 ms @ 10k packed and since Story 4.8 a full row costs the commit loads, see ADR-0002 Addendum 2026-09-30)
-│   │       ├── slice.rs                # FR-GR-4 → return-all lanes for a revset (`collect_lanes`, Story 4.4; windowing deferred past WIP)
-│   │       └── output.rs               # FR-GR-2 JSON
-│   │
-│   ├── zanshin-ffi/                    # FR-FFI-* — single cdylib
-│   │   ├── Cargo.toml                  # crate-type = ["cdylib"]
-│   │   ├── include/
-│   │   │   └── zanshin_ffi.h           # P-6 cbindgen output, COMMITTED
-│   │   └── src/                        # P-3 module breakdown
-│   │       ├── lib.rs                  # init, panic handler, zanshin_ffi_version (FR-FFI-10)
-│   │       ├── envelope.rs             # AD-1/ADR-0001 FlatBuffers Envelope, error code emission (P-4)
-│   │       ├── handle.rs               # Box<T> ↔ *mut T, catch_unwind wrapper
-│   │       ├── ffi_strings.rs          # CString in/out + zanshin_string_free + zanshin_buffer_free
-│   │       ├── repo.rs                 # zanshin_repo_*
-│   │       ├── diff.rs                 # zanshin_diff_*
-│   │       ├── graph.rs                # zanshin_graph_* (2026-10-01, Story 4.12: zanshin_graph_topology)
-│   │       └── watcher.rs              # FR-FFI-5..7, AD-5 — notify-debouncer-full + dispatch
-│   │
-│   ├── zanshin-mcp/                    # FR-MCP-* — standalone bin
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── main.rs                 # rmcp stdio setup; AD-6 CLI parse
-│   │       ├── env.rs                  # --repo arg / CWD walk-up
-│   │       ├── tracing_init.rs         # P-5
-│   │       └── tools/
-│   │           ├── mod.rs              # registry + descriptions (FR-MCP-5 quality gate)
-│   │           ├── read.rs             # FR-MCP-3
-│   │           └── write.rs            # FR-MCP-4
-│   │
-│   └── xtask/                          # ad-hoc project tooling (cargo xtask pattern)
-│       ├── Cargo.toml
-│       └── src/
-│           ├── main.rs                 # dispatch
-│           └── tasks/
-│               ├── gen_fixture.rs      # P-7 fixture generation
-│               └── verify_codegen.rs   # P-6 codegen drift check (manual in WIP)
-│               # appcast.rs, reproducibility.rs — deferred (release phase)
-│
-├── app/                                # Flutter macOS package (minimal bootstrap)
-│   ├── pubspec.yaml                    # name: zanshin
-│   ├── analysis_options.yaml           # P-9 lint config
-│   ├── ffigen.yaml                     # P-6 ffigen config
-│   ├── lib/
-│   │   ├── main.dart                   # minimal — Ralph fills the UI later
-│   │   └── src/
-│   │       ├── ffi/
-│   │       │   ├── bindings.dart       # P-6 ffigen output, COMMITTED
-│   │       │   └── envelope.dart       # AD-1/ADR-0001 FlatBuffers envelope reader
-│   │       ├── worker/                 # AD-4 worker isolate
-│   │       │   ├── isolate.dart        # Isolate.spawn + ports
-│   │       │   ├── commands.dart       # sealed WorkerCommand classes
-│   │       │   └── correlation.dart    # commandId → Completer<String>
-│   │       └── domain/                 # typed result classes (parsed JSON)
-│   │           ├── status.dart
-│   │           ├── change.dart
-│   │           ├── diff.dart
-│   │           ├── graph.dart
-│   │           └── progress.dart       # progress event payloads
-│   ├── hook/
-│   │   └── build.dart                  # native_toolchain_rust hook;
-│   │                                   # manifestPath: '../crates/zanshin-ffi/Cargo.toml'
-│   ├── macos/                          # `flutter create --platforms=macos` output
-│   │   ├── Runner.xcodeproj/
-│   │   ├── Runner/
-│   │   │   ├── AppDelegate.swift
-│   │   │   ├── Info.plist              # entitlements, hardened-runtime flags
-│   │   │   └── Resources/
-│   │   │       └── zanshin-mcp         # ← copied by `cargo make build` from target/ (release phase; WIP runs standalone CLI)
-│   │   └── Podfile
-│   │   # Sparkle/ — deferred (release phase)
-│   ├── test/                           # P-7 Dart unit tests
-│   │   ├── ffi/
-│   │   ├── worker/
-│   │   └── domain/
-│   └── integration_test/               # E2E worker tests (real isolate, real cdylib)
-│
-├── schemas/                            # AD-3, P-2 — single source of truth for wire format
-│   ├── README.md                       # how schemas are used in tests + WIP-policy on breaking changes
-│   ├── envelope.fbs                    # AD-1/ADR-0001 FlatBuffers Envelope + FfiError + Payload union
-│   ├── status.fbs
-│   ├── change.fbs
-│   ├── op_log.fbs
-│   ├── diff.fbs
-│   ├── graph.fbs
-│   └── progress.fbs                    # progress callback events
-│
-├── test-fixtures/                      # P-7 — committed, not generated at test time
-│   ├── README.md                       # regenerate via `cargo xtask gen-fixture`
-│   ├── repos/
-│   │   ├── tiny-3-commits.tar.zst
-│   │   ├── medium-1k-commits.tar.zst
-│   │   └── large-10k-commits.tar.zst
-│   ├── diffs/                          # diff input fixtures
-│   │   ├── rust-5k-lines.before.in
-│   │   └── rust-5k-lines.after.in
-│   └── golden/                         # snapshot expected outputs (insta)
-│
-├── docs/
-│   ├── architecture.md                 # → THIS DOCUMENT
-│   ├── rust-error-codes.md             # P-4 taxonomy registry (PR-updated)
-│   ├── ffi-abi.md                      # how to read cbindgen header + stability rules
-│   ├── release-process.md              # codesign/notarize/Sparkle/GH-Releases
-│   ├── watchman-setup.md               # what users see on first-run if missing
-│   └── adr/                            # optional — ADRs for future delta-decisions
-│
-├── .github/
-│   ├── workflows/
-│   │   └── ci.yml                      # build + clippy + fmt + test + dart analyze (release.yml + reproducibility.yml deferred)
-│   └── ISSUE_TEMPLATE/
-│       ├── bug.md                      # asks for diagnostics-API output
-│       └── feature.md
-│
-# ci/codesign/, sparkle/ — deferred (release phase, alongside release.yml)
-│
-├── target/                             # gitignored — cargo output
-└── app/build/                          # gitignored — flutter output
-```
-
-### Architectural Boundaries
-
-**Compile-time boundaries:**
-
-| Boundary | Crossing artefact | Format | Owner |
-|---|---|---|---|
-| Rust workspace ↔ FFI | `extern "C"` symbols in `zanshin-ffi` | C ABI (cbindgen header) | `crates/zanshin-ffi/include/zanshin_ffi.h` |
-| FFI ↔ Dart shell | `dart:ffi` bindings | C ABI via ffigen translation | `app/lib/src/ffi/bindings.dart` |
-| Internal crate ↔ internal crate | Plain Rust `pub fn` | Rust API | Crate's `src/lib.rs` |
-| `zanshin-mcp` ↔ MCP host | `rmcp` tool surface (JSON-RPC over stdio) | MCP protocol | `crates/zanshin-mcp/src/tools/*` |
-| `zanshin-mcp` ↔ jj | Direct `zanshin-jj` Rust API (no FFI) | Rust API | `crates/zanshin-jj/src/lib.rs` |
-
-**Run-time boundaries:**
-
-| Boundary | Channel | Format | Reference |
-|---|---|---|---|
-| Filesystem ↔ Watcher | `notify-rs` events on `.jj/repo/op_heads/heads/` + `.jj/repo/working_copy/checkout` | Raw fsevents → debounced events | AD-5, FR-FFI-5 |
-| Watcher ↔ Dart UI | `NativeCallable.listener` callback delivering a FlatBuffers buffer | `progress.fbs` / `op_heads_changed` event | AD-4, FR-RX-1 |
-| Dart UI ↔ Worker isolate | `SendPort` / `ReceivePort` | sealed `WorkerCommand` classes (in) / JSON strings (out) | AD-4 |
-| Worker isolate ↔ FFI | direct dart:ffi calls | C ABI | bindings.dart |
-| Same-repo concurrency | Filesystem only — no IPC, no locks | `op_heads` mutation is the notification | FR-MCP-9, FR-RX-3 |
-
-**Stability boundaries** (WIP — 0.x — breaking changes allowed; post-1.0 policy open):
-
-1. `extern "C"` ABI of `zanshin-ffi` (the C-header surface) — evolves freely in WIP; callers update.
-2. MCP tool surface of `zanshin-mcp` (tool names + parameter schemas + return shapes) — same.
-3. FlatBuffers `.fbs` schemas in `schemas/*.fbs` — updated in place; no `_v2` discipline, no in-wire `schema_version` (ADR-0001).
-
-Everything else (internal crate APIs, internal Rust types, Flutter widgets, JSON test fixtures, log formats) is **not** part of any contract.
-
-Post-1.0 the intent is that the three surfaces above become the external SemVer contract, but the exact policy is deferred and will be revisited when the API stabilises.
-
-### Requirements → Structure Mapping (Epic Level)
-
-| Epic | Primary locations | Cross-cuts into |
+| Part | Holds | May use |
 |---|---|---|
-| A — Workspace & Build Foundation | `Cargo.toml`, `Makefile.toml`, `rust-toolchain.toml`, `deny.toml`, `crates/*/Cargo.toml`, `app/pubspec.yaml`, `app/hook/build.dart`, `.github/workflows/ci.yml`, `schemas/README.md` | All — establishes the scaffolding |
-| B — `zanshin-jj` Adapter & Read Path | `crates/zanshin-jj/src/{repo,status,revset,change,op_log,bookmarks,remotes}.rs` | `test-fixtures/repos/` |
-| C — `zanshin-ffi` & Watcher | `crates/zanshin-ffi/src/{lib,envelope,handle,ffi_strings,repo,watcher}.rs`, `app/lib/src/{ffi,worker}/*.dart` | `schemas/envelope.fbs`, `schemas/progress.fbs`, `docs/rust-error-codes.md`, `docs/ffi-abi.md` |
-| D — `zanshin-graph` *(2026-10-01, Story 4.12: crate removed; the graph read is `zanshin-jj`'s `Repo::graph_topology` behind `crates/zanshin-ffi/src/graph.rs`, the layout is Dart, Story 4.11)* | `crates/zanshin-graph/src/*.rs`, `crates/zanshin-ffi/src/graph.rs` | `schemas/graph.fbs`, `test-fixtures/repos/large-10k-commits.tar.zst` |
-| E — `zanshin-diff` | `crates/zanshin-diff/src/*.rs`, `crates/zanshin-ffi/src/diff.rs` | `schemas/diff.fbs`, `test-fixtures/diffs/` |
-| F — Write Path & FFI Exposure | `crates/zanshin-jj/src/{mutate,conflict}.rs`, `crates/zanshin-ffi/src/repo.rs` (write surface) | `schemas/change.fbs` |
-| G — `zanshin-mcp` Binary | `crates/zanshin-mcp/src/**` | `app/macos/Runner/Resources/zanshin-mcp` (bundled via `cargo make build`) |
-| H — Build Output (WIP) | `Makefile.toml` build target — produces unsigned `.app` for local development. **Deferred to release phase:** codesigning, notarization, Sparkle appcast, GitHub Releases automation, reproducibility CI, Homebrew Cask. | `app/macos/Runner/Info.plist` |
+| `app/lib/src/app/` | The frame: start, menu bar, open windows, quitting | Features, Dart packages, macOS Runner |
+| `app/lib/src/features/` | One folder per area, such as `graph` | Dart packages, other features without a cycle |
+| `app/lib/src/features/window/` | What all windows share | As above, and the macOS Runner |
+| `app/macos/Runner/` | The start of the app, style, position, size and order of its windows, the menu states that Flutter cannot set, the context-menu key, the splash window. Its list of installed fonts is an older exception | Its `zanshin/…` channels to Dart |
+| `packages/zanshin_ui` | Controls, their texts, design tokens, icons | `zanshin_settings`, `zanshin_shell` |
+| `packages/zanshin_settings` | What Zanshin remembers for the user (AD-14) | No other part |
+| `packages/zanshin_shell*`, three packages | More of AppKit: appearance, window dragging, full screen, dropped folders, the folder panel, Reveal in Finder. A new service of macOS belongs here, not in the Runner | No other part |
+| `packages/zanshin_core` | The worker isolate, the typed API, the layout of the graph. Pure Dart | `zanshin-ffi` |
+| `crates/zanshin-ffi` | The C functions, the envelope, handles, the watcher, the log | `zanshin-jj` |
+| `crates/zanshin-jj` | jj's commands and reads as typed Rust | jj-lib, parts of jj-cli |
+| `crates/zanshin-mcp` | An empty program that goes away (AD-6) | No other part |
+| `crates/zanshin-parity`, `test-helpers`, `xtask` | The parity oracle, fixtures, tools. They never ship | Every crate, also jj's |
 
-### File Organization Patterns (recap)
+The frame and the features share the files directly in `app/lib/src/`, such as `links.dart`, and the folder `l10n/`
+beside them. `app/widgetbook/` is the catalogue, which shows the app's widgets with stand-ins.
 
-- **Configuration files** live at the repo root or in the package they configure. Tool configs (`rustfmt.toml`, `deny.toml`, `cbindgen.toml`) at workspace root. Per-crate `Cargo.toml` inherits from workspace via `[workspace.dependencies]`.
-- **Source organization** inside each Rust crate is by noun (`repo.rs`, `diff.rs`, etc.), not by layer.
-- **Tests** live alongside the code they test. Rust unit tests inline; integration tests in each crate's `tests/`. Dart tests in `app/test/`. E2E in `app/integration_test/`.
-- **Assets:** macOS-specific resources in `app/macos/Runner/Resources/`. `zanshin-mcp` binary is copied here by the build pipeline.
-- **Generated artefacts:** committed (`zanshin_ffi.h`, `bindings.dart`, fixture tarballs); `target/` and `app/build/` are gitignored.
+## Invariants and decisions
 
-### Development Workflow Integration
+Every change must keep them. Where older code differs, follow the decision, not the code. A new decision gets the next
+number here, and an ADR only when its reasons need room.
 
-**Daily development:**
-- `cargo make build` from repo root → produces `app/build/macos/Build/Products/Release/Zanshin.app` (unsigned, dev mode).
-- `cargo make test` → Rust tests + Dart tests + `cargo-deny advisories + bans`.
-- `cargo make codegen` → regenerates `zanshin_ffi.h` and `bindings.dart`; commit the diff in the same PR as the FFI change (drift-gate deferred — discipline rule applies).
-- For UI work (Ralph's domain): `cd app && flutter run -d macos` after a successful `cargo make build`.
+### AD-1 — One form per kind of value across the FFI
 
-**Release flow (deferred):**
-Codesigning, notarization (`notarytool`), Sparkle appcast generation, GitHub Releases automation, and Homebrew Cask are deferred to the release phase. While WIP, the build output is the unsigned `.app` only.
+- **Binds:** `crates/zanshin-ffi`, `packages/zanshin_core/lib/src/ffi/`
+- **Prevents:** Functions that report a failure in different ways, or a second wire format beside the first.
+- **Rule:**
+  - A fixed scalar must cross as a plain C value, a single string as a C string, everything composite as one FlatBuffers
+    buffer. No JSON on this wire.
+  - Beside the handle, a call may take one plain value or C string that is always present. Every other call must put all
+    its arguments into one request table. Only `zanshin_log` may take more: its level and two C strings.
+  - A function that can fail must return the `Envelope` of `schemas/envelope.fbs`, also when its result is a scalar or a
+    string. One that cannot fail may return its plain value. Only the log drops a failure, because nobody could be told.
+  - No panic may cross. A function that returns the envelope turns it into the error `internal.panic`. The others return
+    nothing, 0 or false.
+- **Why:** The buffer is smaller and faster than JSON, and the generated code finds most wrong shapes when it compiles.
+  ([ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md))
 
-**CI gating (WIP-minimal):**
-- `ci.yml` blocks merge on: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --workspace`, `dart analyze --fatal-infos --fatal-warnings`, `dart format --set-exit-if-changed`, `flutter test`, `cargo deny check advisories bans`.
-- Deferred until release phase: `cargo make verify-codegen` (drift check), `cargo deny check licenses`, `pana`, `mcp-tester` smoke, performance budget tests, reproducibility two-build diff.
+### AD-2 — jj's repository on disk is the only state
 
-## Architecture Validation Results
+- **Binds:** all
+- **Prevents:** A view that shows an old state of the repository, and a verb that acts on one.
+- **Rule:**
+  - jj's operation log on disk is the only truth about a repository. A handle is an opened workspace with its watcher,
+    and it must not keep an operation, a view or a commit.
+  - It keeps jj-lib's `Workspace`, its Git folder and Git config, and the settings read from jj's config. At its
+    start, a call must check those of them that it uses, and load them again when their files changed. What
+    `Workspace` knows of the working copy has no such check. It is fresh only after the call has locked the working
+    copy, as a snapshot does.
+  - A call must load the newest operation first, through `load_head` or `reload_head` in `snapshot.rs`, never through
+    a `load_at_head` of jj-lib's. A test finds the one of `Workspace`, but not the one of `RepoLoader`.
+  - A call must take a snapshot first exactly when the CLI's command does. It must take jj's `git_import_export.lock`
+    exactly where the CLI takes it, and wait for it. A call without a jj command must say in its comment whether it
+    takes a snapshot.
+  - One exception: a call that adds to a graph already shown must answer at the operation of that graph, without a
+    snapshot. Its caller names the operation. Today these calls are `commit_contents`, `revset_counts` and
+    `find_changes`.
+  - The other exceptions are calls that need no operation, and those where the CLI starts from another one, such as
+    `workspace_update_stale`.
+  - One call returns the whole graph, never a slice of it, because a commit's lane depends on rows above and below it.
+    What its cards show comes page by page.
+  - Rust may keep a value of the repository across calls only when its key is commit or tree ids alone and computing it
+    reads neither the operation nor any config, as in `copy_cache.rs` (Ralph, 2026-11-28).
+  - Dart may keep what it read at an operation, under the id of that operation. What it read from jj's config it must
+    read again when `configWrites` reports a write of Zanshin's own (AD-13), and when its window becomes active, because
+    the config may have changed outside Zanshin, such as with `jj config set` (Ralph, 2026-12-18).
+  - Rust owns each handle as a `Box`, and `zanshin_repo_close` ends it. Only one isolate at a time may use its pointer
+    (Ralph, 2026-12-04): the worker, or the helper isolate that the worker gave it to. So there must be no lock around a
+    handle. The rest of Dart works with a number. Several handles may be open at once, as while the user switches
+    projects. The safety net for a handle or a buffer that nobody gave back is in `project-context.md`, "FFI",
+    "Finalizers".
+  - The CLI may work on the same repository at the same time. Zanshin must not talk to it or lock it out. jj's own locks
+    protect a write, and the watcher (AD-5) brings the news.
+- **Why:** Loading is cheap, and state kept in memory is where other tools show old data.
+  ([ADR-0002](../../../docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md))
 
-### Coherence Validation ✅
+### AD-3 — One schema defines the wire
 
-**Decision Compatibility:** All seven AD decisions and nine P rules cross-reference without conflict.
-- AD-1 (FlatBuffers `Envelope`) + AD-3 (`.fbs` wire contract): no in-wire `schema_version` in WIP (ADR-0001).
-- AD-2 (single-thread handle ownership) + AD-4 (worker isolate): handles only dereferenced inside the worker; no Arc/Mutex overhead.
-- AD-5 (50ms debounce) + NFR-P-4 (<100ms): 50ms headroom.
-- AD-6 (single-repo MCP) + FR-MCP-9 (same-repo concurrency): consistent — concurrency lives in the filesystem, not in process state.
+- **Binds:** `schemas/`, `crates/zanshin-ffi`, `packages/zanshin_core`
+- **Prevents:** Two sides that read the same bytes differently.
+- **Rule:**
+  - `schemas/envelope.fbs` is the only definition of what a buffer holds. Both sides must build and read buffers through
+    the code that `flatc` makes from it, and Rust must verify a buffer that comes from Dart.
+  - One exception: `graph_topology_view.dart` reads the long lists of `GraphTopology`, and `data` in `Envelope`, by
+    field number. A change that moves a field of one of these tables must change the numbers there too.
+- **Why:** The file answers every question about a field, for people and for agents.
+  ([ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md))
 
-**Pattern Consistency:**
-- P-1 (`zanshin_<noun>_<verb>`) + P-3 (per-noun module): cbindgen output groups alphabetically.
-- P-2 (snake_case JSON) + Rust-idiomatic side: single conversion point in Dart deserialization.
-- P-4 (error code taxonomy) + AD-1 (envelope): codes emitted from a single `envelope.rs` location.
+### AD-4 — One worker isolate makes the calls into Rust
 
-**Structure Alignment:** Stability boundaries (FFI ABI, MCP tools, JSON schemas) are each owned by an explicit file. Every epic has a primary-location mapping (see "Requirements → Structure Mapping" table in Project Structure section).
+- **Binds:** `packages/zanshin_core`, and everything in the app that reads or changes a repository
+- **Prevents:** A call that freezes the UI, and two calls on one handle at once.
+- **Rule:**
+  - The app starts one worker isolate when it boots and keeps it until it quits. Every call into Rust must run there or
+    on a helper isolate that the worker starts. Only a function that takes no handle and reads no file may be called
+    from anywhere, such as the log, the version and the diagnostics.
+  - The UI must send a `WorkerCommand`, the sealed type of all commands. A buffer that Rust wrote goes back as it is.
+    The graph's topology and layout are large, so they cross as `TransferableTypedData`. Events and progress share one
+    port, apart from the answers.
+  - A call that uses the network must run in a helper isolate of its own. So must `fix`, whose tools can take any time.
+    Each returns a `NetworkOperation`, which can be cancelled. Those of fetch and clone also report progress.
+  - While a fetch, push or `fix` runs, later commands for its handle must wait, in their order. The check for remote
+    changes opens the repository a second time. So only a fetch, a `fix`, the next check, the close and what was sent
+    after one of these wait for it.
+- **Why:** The UI stays free, and the calls on a repository keep their order without a lock.
+  ([ADR-0001](../../../docs/adr/0001-ffi-data-transport-flatbuffers.md),
+  [ADR-0002](../../../docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md))
 
-### Requirements Coverage Validation ✅
+### AD-5 — The watcher only says that something changed
 
-**Functional (64 FRs across 8 categories):** every FR maps to a concrete module + epic. See "Requirements → Structure Mapping" table.
+- **Binds:** `watcher.rs` and `events.rs` in `crates/zanshin-ffi`, and every view of the open project
+- **Prevents:** A view that misses a change the CLI made, and a view that takes its data from an event.
+- **Rule:**
+  - Each handle has one watcher, on the folder of jj's operation heads and on its workspace's
+    `.jj/working_copy/checkout`. It must look up that folder through `.jj/repo`, which in a secondary workspace is a
+    file with a path in it. It must run before the open returns, else the open fails.
+  - A newer event of a kind replaces the one that still waits. The watcher's thread must never wait and never panic.
+  - An event names its handle and says what kind of thing changed. A listener must not use the paths in it as data.
+  - After a new operation, a view must read again (AD-2). It must learn of the operation from `GraphViewModel`, so that
+    it shows the same state as the graph. It reads again when the graph lands at another operation, and when the graph
+    loads again after a failure. Beside `GraphViewModel`, only `ProjectSession` and the Undo Timeline listen to the
+    events.
+  - Zanshin's own reads change `checkout` too. So its event must lead to a read only while the working copy is stale, or
+    once after the watcher had failed.
+  - The watcher goes on by itself when its folder is moved away and comes back. Add no reset beside it.
+- **Why:** Only the last state matters for a view, and only a fresh read shows it.
+  ([ADR-0002](../../../docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md))
 
-**Non-Functional:** all eight NFR sections (5.1–5.8) have explicit architectural support. Two NFRs have minor refinements pending (see Gap Analysis).
+### AD-6 — One MCP process serves one repository (given up)
 
-### Implementation Readiness Validation ✅
+- **Binds:** nothing. The number stays, because ADR-0001 and ADR-0002 cite it.
+- **Prevents:** Work on a server that nobody plans.
+- **Rule:** Zanshin has no MCP server (Ralph, 2026-12-18). No change may prepare one.
 
-- **Decisions:** all binding, non-ambiguous. AD-1 through AD-7 leave no implementation-level interpretation gaps.
-- **Structure:** complete tree with per-file purpose. Epic-mapping ties every FR to a location.
-- **Patterns:** 9 positive rules (P-1..P-9) + 10 anti-patterns cover the conflict-prone areas (naming, structure, format, communication, process).
+### AD-7 — One version, and no promise before 1.0
 
-### Gap Analysis Results
+- **Binds:** all crates, the C functions, the schema
+- **Prevents:** Crates of different versions, and old forms kept for callers that do not exist.
+- **Rule:** All crates share the version in `[workspace.package]` of the root `Cargo.toml`. Until 1.0, the C functions
+  and the schema are no promise to anybody outside, so they change in place. No crate may be published on crates.io.
+- **Why:** In one repository with one team, separate versions only cost work.
 
-**Critical:** none. Epic A scaffolding can begin.
+### AD-8 — `zanshin-jj` offers jj's commands, not jj-lib's building blocks
 
-**Important (resolve during Epic A/C):**
-1. **MCP-binary tracing sink discipline:** P-5 says "no console output in release builds". For `zanshin-mcp` this must be **stricter** — file sink only in **all** build modes, never stderr/stdout, because the binary is spawned via stdio by MCP hosts and stray output corrupts the protocol. Tighten P-5 wording or specify in Epic G.
+- **Binds:** `crates/zanshin-jj`, `crates/zanshin-ffi`, `packages/zanshin_core`
+- **Prevents:** Half a command that runs in Dart, and a verb that acts differently from the CLI.
+- **Rule:**
+  - A verb is a call that changes something, as one jj command does. It must be one typed call with the parameters of
+    that command, and do all that the command does: snapshot, checks, transaction, rewriting of descendants, operation.
+    No step of it may run in Dart. An option that no view offers may be missing. The verb then acts like the command
+    without that option.
+  - Where the user decides in the middle of a command, it is two calls, such as a read and a write for `jj config edit`.
+    A verb that takes picked files or parts must take them as a finished tree, which `Repo::select_tree` makes. When
+    they no longer fit the commit, the call must refuse with `jj.stale_selection`.
+  - What jj's commands share in `cli_util` must be in `zanshin-jj` once, not in each verb.
+  - A read that crosses the FFI must be a typed call too. `Repo::eval_revset` and `Repo::walk_graph`, which show a
+    visitor one commit after the other, are for tests, the parity oracle and benchmarks.
+  - How close a verb must stay to the CLI is in `project-context.md`, "zanshin-jj".
+- **Why:** A command runs from its snapshot to its new operation without a break. The objects of jj-lib that it needs
+  borrow from each other, hold a lock or belong to an open transaction, so they cannot cross the FFI.
+  ([ADR-0003](../../../docs/adr/0003-jj-operation-api-surface.md))
 
-**Minor (refinements during natural epic touchpoints):**
-2. Watcher initialization ordering: explicit "watcher starts before `zanshin_repo_open` returns".
-3. MCP-binary minimal smoke: a `zanshin-mcp` "boots + lists tools" smoke test, so the MCP code path doesn't silently rot. Full `mcp-tester` LLM-quality gate is deferred (release phase).
+### AD-9 — Dependencies point one way
 
-**Deferred to release phase (out of WIP):**
-- NFR-P-1 sub-budget allocation (numeric breakdown of the <2s repo-open target).
-- Schema-file inventory expansion (`bookmarks`, `remotes`, `revset`, `settings`, `diagnostics`, `watchman_state`).
-- `docs/release-process.md` (Sparkle EdDSA key handling, codesign/notarize flow).
+- **Binds:** all
+- **Prevents:** Cycles between parts, and views that only a real repository can test.
+- **Rule:**
+  - Of Zanshin's own parts, each may use only those that its row in the table above names.
+  - A feature must not import the frame, and features must not import each other in a cycle.
+    `app/test/architecture/layers_test.dart` checks both.
+  - A feature may use the types of `zanshin_core` directly. It must call the core only through an interface of its own,
+    such as `GraphSource` or `RemoteSync`, or through a function that it is given. Tests and the catalogue put a
+    stand-in there.
+  - Only these may call `RepoHandle` or `ZanshinWorker`: the adapters behind the interfaces, the inject.dart modules
+    that wire them, `project_scope.dart`, and the frame when it starts and quits.
 
-### Architecture Completeness Checklist
+### AD-10 — Controllers hold state and logic, widgets draw
 
-**Requirements Analysis**
-- [x] Project context thoroughly analyzed
-- [x] Scale and complexity assessed
-- [x] Technical constraints identified
-- [x] Cross-cutting concerns mapped
+- **Binds:** `app/lib/src/`, `packages/zanshin_ui`
+- **Prevents:** Callbacks from an older build, lookups through a dead element, and repositories that share an object.
+- **Rule:** (the first four points: Ralph, 2026-11-21)
+  - A controller or view model must hold state and logic only. It must never hold its widget, the widget's `State` or a
+    `BuildContext`. An interface of Flutter's, such as `TickerProvider`, is fine.
+  - What changes must reach a controller or view model as an argument of a call, or as a `Listenable` that its parent
+    owns.
+  - A controller must never store a callback of its widget. The widget wires it in `build`.
+  - Turning data into what the view shows, such as menu entries or rows, must stay in the view, in a private widget or a
+    top-level function.
+  - Three more ways are fine. One model may give another a function that reads the current value, but a widget may not
+    give one to a model. A widget may wire its callback once, with a closure that reads `widget` each time it runs. A
+    model may work out which rows a list has, as plain data.
+  - inject.dart makes what outlives one view. Only what the start needs earlier exists before it: `ZanshinWindowHost`,
+    and `AppWindows`, the settings store, the icons and the worker, which `BootModule` hands in. `MainComponent`
+    (`app/lib/main.dart`) holds what lives as long as the app. `ProjectComponent` (`project_scope.dart`) makes a new set
+    for each open project, and `ProjectScope` disposes it. The `State` of a view or window must make and dispose what
+    lives only as long as it, directly or through a `ViewModelFactory`. A model may make and dispose a model that
+    belongs to it, as `SyncModel` does with `PushSheetModel`.
+  - State must be a `ChangeNotifier` or `ValueNotifier` of Flutter's, never a package for state.
+- **Why:** A controller that holds its widget needs a `State` that copies each new widget into it. A stored callback
+  goes stale when the parent rebuilds.
 
-**Architectural Decisions**
-- [x] Critical decisions documented with versions
-- [x] Technology stack fully specified
-- [x] Integration patterns defined
-- [x] Performance considerations addressed (framework in place; numeric sub-budget allocation = Important Gap #1)
+### AD-11 — Every window goes through `AppWindows`
 
-**Implementation Patterns**
-- [x] Naming conventions established
-- [x] Structure patterns defined
-- [x] Communication patterns specified
-- [x] Process patterns documented
+- **Binds:** `app/lib/src/features/window/`, the frame, and every feature that shows a window or a dialog
+- **Prevents:** The same window twice, text lost on closing, and an app that ends too early or never.
+- **Rule:**
+  - `AppWindows` must hold every window of the app under a key and never open a key twice. Only the splash window has no
+    key. There is one project window, whichever project it shows.
+  - Only the frame may open a window that is not a dialog. A feature asks for it through `AppWindowActions`.
+  - A feature may open a dialog itself, but only through `ZsSheet`, which gives it a window of its own over the window
+    it belongs to. When it may open is a design rule: the card `ConfirmDialog.prompt.md`, "When a dialog may open"
+    (Ralph, 2026-12-15).
+  - A text that takes work to write, such as a description or jj's config file, must have a close guard in `AppWindows`.
+    Closing the project, switching it and everything else that ends the app must ask the guards. In every window but the
+    project window, the red button and ⌘W run only the window's close handler (`setCloseHandler`), so that handler must
+    ask the same question. A short field, such as a name or an address, needs neither.
+  - Running work that the user started, such as a push or a clone, must be a `LeaveOperation` of `LeaveSheetModel`, the
+    app's one leave guard. Add no second one.
+  - The app ends when neither the project window nor the Projects window is open. No other window keeps it alive.
+  - The content of a window must be under a `ZanshinWindowRoot`, which gives it theme, texts, zoom and icons. Only the
+    splash window and the page after a failed start go without.
 
-**Project Structure**
-- [x] Complete directory structure defined
-- [x] Component boundaries established
-- [x] Integration points mapped
-- [x] Requirements to structure mapping complete
+### AD-12 — Texts come from ARB files
 
-### Architecture Readiness Assessment
+- **Binds:** `app/lib/`, `packages/zanshin_ui/lib/`
+- **Prevents:** Texts that a change of wording misses, and an app that cannot be translated later.
+- **Rule:**
+  - Zanshin speaks only English. Still, every text that its Dart code shows or speaks must be in an ARB file, also
+    tooltips, VoiceOver labels and window titles. A pure symbol such as `·` is no text. Texts of the app belong in
+    `app/lib/l10n/app_en.arb`, texts of the controls in `packages/zanshin_ui/lib/l10n/zs_en.arb`.
+  - Texts from elsewhere are shown as they are: the words of jj and Git, the errors of our crates, of Dart and of macOS,
+    and the menu entries that macOS provides (`MainMenu.xib`). Dates get their form from `intl`.
 
-**Overall Status:** ✅ **READY FOR IMPLEMENTATION**
+### AD-13 — Each kind of change has one runner
 
-**Confidence Level:** **high** — the load-bearing FFI, watcher, and build decisions were validated by two upstream workflows (Research + PRD). This architecture layer translates them into code-form consistency. No critical gaps block scaffolding.
+- **Binds:** every feature that changes something
+- **Prevents:** A verb that a view runs on its own, without its toast, its Undo or the reload after it.
+- **Rule:** A view must not run a verb by itself. It must hand it to the runner of its kind. The runner or a listener of
+  it, such as `GraphToasts`, sees to the toast, the Undo and the reload. A kind of change without a row here needs a
+  decision first.
 
-**Key Strengths:**
-- Pre-validated decisions from Research/PRD/Memory cleanly translated to AD/P rules — no decision fatigue for AI implementation agents.
-- Code-quality production-grade from day one: Clippy pedantic, structured errors, `NativeFinalizer` on every handle, schema-validated JSON in tests, no shelling to `jj` CLI. The WIP framing applies to scope/release-readiness, not to per-line code quality.
-- Filesystem-as-IPC: eliminates a whole family of potential race conditions between GUI / MCP / CLI consumers.
+  | What changes | Runner |
+  |---|---|
+  | Changes, bookmarks, tags, ignore rules, Undo, Redo, restoring an earlier operation | `GraphViewModel`, as a `GraphAction`, one at a time |
+  | A stale working copy | `GraphViewModel`, with `updateStale` |
+  | Fetch, push, the check for remote changes | `SyncModel`. Only the push of the Push window runs in its `PushSheetModel` |
+  | The open project, new repositories | `ProjectSession` |
+  | jj's config | `ProjectsEnvironment`, which tells the listeners of `configWrites` |
+  | The remotes of a repository | `SettingsViewModel`, through `SettingsRepoReads` |
 
-**Areas for Future Enhancement (release phase or post-0.1):**
-- Sub-budget allocation for NFR-P-1.
-- Schema-versioning machinery (`schema_version` field, `_v2`-suffix discipline) once the wire format stabilises.
-- Codesigning, notarization, Sparkle auto-update, GitHub Releases automation, reproducibility CI (Section 4.7 of PRD — deferred).
-- Schema coverage expansion (bookmarks, remotes, revset, settings, diagnostics, watchman_state).
-- `zanshin-jj` as a crates.io-publishable library (AD-7 opt-in, post-1.0).
-- AST-level diff in `zanshin-diff` (deferred per OD).
-- MCP Resources Surface (FR-MCP-6, deferred to 0.2 per OD-10).
+  Only two others change bookmarks and tags: `PushSheetModel` in the Push window, and `HomePageViewModel` for the toast
+  after a project opened.
 
-### Implementation Handoff
+  An action that needs several jj commands must hand them to the runner one after the other, as `ref_delete_flow.dart`
+  does. Each writes its own operation, as in the terminal, and one that fails stops the rest.
 
-**AI Agent Guidelines:**
-- Follow all AD/P decisions exactly as documented. Where alternatives existed, the first-listed form is canonical.
-- Use implementation patterns consistently across all components.
-- Respect project structure and boundaries — especially the FFI ABI boundary (the only `extern "C"` surface lives in `zanshin-ffi`).
-- Refer to this document for all architectural questions. New decisions emerging during implementation are recorded as ADRs in `docs/adr/`.
+### AD-14 — jj's settings stay in jj's config
 
-**First Implementation Priority:**
-Epic A — Workspace & Build Foundation. First story: workspace scaffolding via the Initialization Sequence in the "Starter Template Evaluation" section, plus `Makefile.toml` with `build`, `test`, `codegen` targets and CI workflow `ci.yml` running the WIP-minimal gate (clippy + fmt + cargo test + dart analyze + dart format + flutter test + cargo deny advisories/bans). Once green, Epic A is done.
+- **Binds:** `app/lib/src/features/settings/`, `packages/zanshin_settings`, every feature that remembers something
+- **Prevents:** Two values for one setting, and a CLI that acts differently from Zanshin.
+- **Rule:**
+  - A setting that jj has must be read and written in jj's config, as `jj config` does, and must be stored nowhere else.
+  - What jj does not know belongs in `settings.json`, also what Zanshin remembers for each project. Only a list that
+    grows with the project's changes, such as the Viewed marks or the expanded stacks, must go into the project's own
+    file in `projects/` beside it.
+  - Each project has its last known status and bookmark in `settings.json`, because the Projects window must not open
+    every repository.
+  - The macOS Runner remembers the position and size of the windows, in the user defaults of macOS.
+
+## Consistency conventions
+
+They are in `project-context.md`, as AR-P-1 to AR-P-9. The [glossary](../glossary.md) names the things, and the
+[design system](../../implementation-artifacts/design_system/readme.md) says how they look and speak.
+
+## Stack
+
+The file named here says which versions Zanshin accepts, and `Cargo.lock` or `pubspec.lock` which one it uses. Some
+differ: Rust is exactly the version in its file, cbindgen and `flatc` are the installed ones, and Flutter and Dart are
+the installed `main`, of which the file gives only the oldest version that works.
+
+| Name | For | Version |
+|---|---|---|
+| jj-lib, parts of jj-cli | Reading and changing repositories | Root `Cargo.toml` |
+| `gix` | Git's own repository and config, where jj-lib has no call for it | Root `Cargo.toml` |
+| Rust | The crates | `rust-toolchain.toml` |
+| Flutter and Dart from `main` | The app and the packages | `app/pubspec.yaml` |
+| FlatBuffers | The wire (AD-3) | Root `Cargo.toml`, `packages/zanshin_core/pubspec.yaml` |
+| cbindgen | The C header | None fixed (`docs/development-setup.md`) |
+| ffigen | The Dart bindings of the C header | `packages/zanshin_core/pubspec.yaml` |
+| `notify-debouncer-full` | The watcher (AD-5) | Root `Cargo.toml` |
+| `tracing` | The log | Root `Cargo.toml` |
+| inject.dart | The objects of the app (AD-10) | `app/pubspec.yaml` |
+| Freezed | The model of the settings (AD-14) | `packages/zanshin_settings/pubspec.yaml` |
+| `material_ui` | The app widget, the theme, text fields and selected text | `app/pubspec.yaml` |
+| Widgetbook | The catalogue | `app/pubspec.yaml` |
+
+## Structural seed and operations
+
+How a verb runs:
+
+```mermaid
+sequenceDiagram
+  participant V as View
+  participant G as GraphViewModel
+  participant W as Worker isolate
+  participant R as zanshin-ffi, zanshin-jj
+  participant D as Repository on disk
+  V->>G: run(GraphAction)
+  G->>W: WorkerCommand
+  W->>R: C function with the handle
+  R->>D: snapshot, transaction, operation
+  R-->>W: Envelope
+  W-->>G: result, with jj's warnings
+  G->>W: read the graph again at once
+  D-->>R: the watcher sees the new operation
+  R-->>W: event
+  W-->>G: OpHeadsChangedEvent
+  G->>W: read it again, as after every new operation
+```
+
+How to add a verb, step by step, is in `project-context.md`, "Adding a verb".
+
+`cargo make build` makes the app with an ad hoc signature only, without a Developer ID. What waits for the release is in
+`project-context.md`, "Scope".
+
+## Contract index
+
+| Contract | Owner | Where |
+|---|---|---|
+| C functions | `zanshin-ffi` | `crates/zanshin-ffi/include/zanshin_ffi.h`, explained in `docs/ffi-abi.md` |
+| What a buffer holds | `zanshin-ffi` | `schemas/envelope.fbs` |
+| Error codes and warnings | `zanshin-ffi` | `docs/rust-error-codes.md` |
+| Rust API | `zanshin-jj` | `crates/zanshin-jj/src/lib.rs` |
+| Dart API | `zanshin_core` | `packages/zanshin_core/lib/zanshin_core.dart` |
+| Layout of the graph | `zanshin_core` | `docs/graph-layout.md` |
+| Settings file | `zanshin_settings` | `packages/zanshin_settings/lib/src/model/app_settings.dart` |
+| Services of macOS | `zanshin_shell` | `packages/zanshin_shell_platform_interface/` |
+
+## Capability map
+
+AD-2, AD-9, AD-10 and AD-12 apply to every area, and AD-4 to every area that reads or changes a repository. What applies
+beside them:
+
+| Area | Where in `app/lib/src/` | Decisions |
+|---|---|---|
+| Graph, search, inspector, diff, jj log Configurations | `features/graph/` | AD-5, AD-11, AD-13, AD-14 |
+| Bookmarks and tags | `features/bookmarks/` | AD-5, AD-11, AD-13 |
+| Fetch, push, remote changes, Push window | `features/sync/` | AD-5, AD-11, AD-13 |
+| Undo Timeline | `features/undo_timeline/` | AD-5, AD-13, AD-14 |
+| Projects window, clone, create, convert | `features/projects/` | AD-5, AD-11, AD-13, AD-14 |
+| The project window: the objects of the open project and its page | `features/home/` | AD-11, AD-13 |
+| Toolbar, rail, panels, toasts | `features/shell/` | AD-14 |
+| Notifications | `features/notifications/` | |
+| Settings window | `features/settings/` | AD-5, AD-11, AD-13, AD-14 |
+| Windows, dialogs, menu bar | `features/window/`, `app/` | AD-11, AD-13, AD-14 |
+
+## Explicitly deferred decisions
+
+| Decision | Who decides | When |
+|---|---|---|
+| What 1.0 promises to others: C functions, schema, `zanshin-jj` as a crate | Ralph | Before the first release |
+| Whether the minimap and the graph's edges may keep `Isolate.run` | The numbers of a benchmark (Ralph, 2026-11-30) | Story 14.14 |

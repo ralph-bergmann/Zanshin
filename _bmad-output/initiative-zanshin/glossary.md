@@ -1,7 +1,7 @@
 # Glossary
 
-One name for each thing in Zanshin (Ralph, 2026-12-18). The names hold for UI texts, VoiceOver, the design system,
-tickets, documents and new code.
+One name for each thing in Zanshin (Ralph, 2026-12-18). Use it in UI texts, VoiceOver, the design system, tickets,
+documents and new code.
 
 1. **jj's word wins.** What jj has a word for is called as in jj's own glossary, `docs/glossary.md` in `../jj` at the
    pinned tag. This file lists a term of jj only where jj has two words for it, or where a Git user expects another one.
@@ -93,7 +93,7 @@ How to read the tables:
 
 | Term | Meaning | In the code | Not |
 |---|---|---|---|
-| dialog | A window that asks or says one thing and closes with a button. It belongs to another window and stands over it. | `ZsConfirmDialog`, `ZsSheet`, `ConfirmDialog` (design) | sheet, confirmation, alert |
+| dialog | A window that asks or says one thing and closes with a button. It belongs to another window and stays in front of it. | `ZsConfirmDialog`, `ZsSheet`, `ConfirmDialog` (design) | sheet, confirmation, alert |
 | Push window | The window that sends bookmarks and tags to remotes. | `PushWindow`, `PushSheet`, `PushDialog` (design) | Push sheet, Push dialog |
 | jj log Configurations | The window with the configurations. | `RevsetConfigsWindow`, `RevsetDialog` (design) | revset dialog |
 | Projects window | The window with the list of projects. Not the project window. | `ProjectsWindow` | project list |
@@ -114,6 +114,7 @@ How to read the tables:
 |---|---|---|---|
 | action | What the user starts in Zanshin with a click, a key, a menu item or a drop. | `GraphAction`, `DropAction` | operation, verb |
 | command | The `jj` command line that an action runs. | | |
+| verb | A call of `zanshin-jj` that changes something, as one jj command does. Only in code and documents. | `SelectTreeVerb` | action, command |
 | operation | An entry in jj's operation log. | `Operation` | a running push, fetch or clone |
 | Create | To make a new bookmark or tag: `jj bookmark create`, `jj tag set`. | | add, set |
 | Move | To put a change, bookmark or tag elsewhere: `jj rebase`, `jj bookmark move`, `jj tag set --allow-move`. | | rebase, set |

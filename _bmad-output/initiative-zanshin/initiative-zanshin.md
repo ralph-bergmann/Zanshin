@@ -56,8 +56,8 @@ complete enough that the UI never has to work around missing Rust functionality.
 - R29 (FR-DF-5): Bundled tree-sitter grammars (initial Kern-Set, ~9): **Rust, Dart, TypeScript/JavaScript, Python, Markdown, TOML, YAML, JSON, HTML** [P0]
 - R30 (FR-GR-1): Compute lane assignment for the full DAG using jj-lib's `default_index` / `dag_walk` [P0]
 - R31 (FR-GR-2): Output: structured data — rows with `lane`, `edges_below`, `color_idx` [P0]
-- R32 (FR-GR-3): Full lane-cache computed on repo-open and on every `op_heads` change [P0]
-- R33 (FR-GR-4): Render-slice API: given a row range, return the slice of rows in O(slice-size) [P0]
+- R32 (FR-GR-3): Full lane-cache computed on repo-open and on every `op_heads` change [Replaced: ADR-0002, decision 4]
+- R33 (FR-GR-4): Render-slice API: given a row range, return the slice of rows in O(slice-size) [Replaced: ADR-0002, decision 4]
 - R34 (FR-GR-5): Performance: a 10k-commit repo produces a full lane-cache in < 1s (sub-budget of NFR-P-1's < 2s repo-open) [P0]
 - R35 (FR-GR-6): Checkpoint-caching for very large repos (kicks in beyond the 10k-commit baseline NFR-P-1 covers) [P2]
 - R36 (FR-FFI-1): Single cdylib crate that re-exports `extern "C"` API of all internal crates [P0]
@@ -70,15 +70,15 @@ complete enough that the UI never has to work around missing Rust functionality.
 - R43 (FR-FFI-8): Progress callback contract: long-running ops accept a `NativeCallable.listener` and emit `{operation, progress, message}` events [P0]
 - R44 (FR-FFI-9): Error model: every `extern "C"` function returns either success-with-handle or a structured error code + message [P0]
 - R45 (FR-FFI-10): `zanshin_ffi_version()` returns the build's exact version + git SHA [P0]
-- R46 (FR-MCP-1): Standalone Rust binary using `rmcp` [P0]
-- R47 (FR-MCP-2): Stdio transport [P0]
-- R48 (FR-MCP-3): Read tools: `status`, `log`, `show <rev>`, `diff <rev>`, `op_log`, `bookmarks`, `remotes` [P0]
-- R49 (FR-MCP-4): Write tools: `describe`, `new` in WIP [P0]
-- R50 (FR-MCP-5): Tool descriptions and parameter docs exist for every tool (basic discoverability) [P0]
-- R51 (FR-MCP-6): Structured-data resources: revset → JSON [P1]
-- R52 (FR-MCP-7): Bundled inside `Zanshin.app` [P1]
-- R53 (FR-MCP-8): Standalone usability: `zanshin-mcp` runs as a CLI binary independent of any GUI [P0]
-- R54 (FR-MCP-9): Same-repo concurrency: when GUI and MCP server operate on the same repo simultaneously, mutations from one are reflected in the other via the filesystem-watcher path [P0]
+- R46 (FR-MCP-1): Standalone Rust binary using `rmcp` [Declined]
+- R47 (FR-MCP-2): Stdio transport [Declined]
+- R48 (FR-MCP-3): Read tools: `status`, `log`, `show <rev>`, `diff <rev>`, `op_log`, `bookmarks`, `remotes` [Declined]
+- R49 (FR-MCP-4): Write tools: `describe`, `new` in WIP [Declined]
+- R50 (FR-MCP-5): Tool descriptions and parameter docs exist for every tool (basic discoverability) [Declined]
+- R51 (FR-MCP-6): Structured-data resources: revset → JSON [Declined]
+- R52 (FR-MCP-7): Bundled inside `Zanshin.app` [Declined]
+- R53 (FR-MCP-8): Standalone usability: `zanshin-mcp` runs as a CLI binary independent of any GUI [Declined]
+- R54 (FR-MCP-9): Same-repo concurrency: when GUI and MCP server operate on the same repo simultaneously, mutations from one are reflected in the other via the filesystem-watcher path [Declined]
 - R55 (FR-BO-1): `cargo make build` produces an unsigned, unnotarized `.app` bundle suitable for local development [P0]
 - R56 (FR-BO-2): `cargo make test` runs Rust workspace tests + Dart-bootstrap tests + `cargo deny check advisories bans` [P0]
 - R57 (FR-BO-3): `cargo make sign` / `cargo make notarize` targets [P1]
@@ -87,15 +87,15 @@ complete enough that the UI never has to work around missing Rust functionality.
 - R60 (FR-BO-6): Generated code (`ffigen` output, `cbindgen` headers) is committed to the repo [P0]
 - R61 (FR-BO-7): Toolchain pinned: `rust-toolchain.toml` for Rust, Flutter/Dart versions documented at repo root [P0]
 - R62 (FR-BO-8): Reproducibility (two-build SHA diff in CI) [P1]
-- R63 (FR-DR-1): Apple Developer ID codesigning (`.app`, embedded `zanshin-mcp`, Rust dylib) [Deferred]
+- R63 (FR-DR-1): Apple Developer ID codesigning (`.app`, Rust dylib) [Deferred]
 - R64 (FR-DR-2): Notarization via `notarytool`, stapled receipt [Deferred]
 - R65 (FR-DR-3): Sparkle-based auto-update with signed appcast on GitHub Pages [Deferred]
 - R66 (FR-DR-4): Update-check privacy (User-Agent only, no analytics) [Deferred]
 - R67 (FR-DR-5): GitHub Releases automation on tag (`.app.zip` + checksums + appcast) [Deferred]
 - R68 (FR-DR-6): Homebrew Cask [Deferred]
 - R69 (FR-RX-1): `.jj/repo/op_heads/heads/` change → Dart callback fires [P0]
-- R70 (FR-RX-2): External file edit → Watchman → jj auto-snapshot → new op → op_heads change → callback [P0]
-- R71 (FR-RX-3): MCP-server mutation → same filesystem-mutation path → same callback [P0]
+- R70 (FR-RX-2): External file edit → Watchman → jj auto-snapshot → new op → op_heads change → callback [Replaced: ADR-0002, addendum of 2026-09-23]
+- R71 (FR-RX-3): MCP-server mutation → same filesystem-mutation path → same callback [Declined]
 - R72 (FR-RX-4): Watcher recovers cleanly from temporary FS disturbances (network drives unmounting, Time Machine snapshots, etc.) without process restart [P0]
 
 ## Constraints
@@ -118,7 +118,7 @@ complete enough that the UI never has to work around missing Rust functionality.
 
 - Non-goals (PRD §3.2): Windows and Linux builds, Git-only repositories, PR and review tooling, telemetry.
 - Deferred to the release phase (PRD §3.3, §4.7): codesigning, notarization, Sparkle auto-update, GitHub Releases automation, Homebrew Cask, reproducibility CI.
-- `zanshin-mcp` was declined (v6 Epic 7).
+- `zanshin-mcp` was declined (v6 Epic 7, confirmed by Ralph on 2026-12-18). Story 14.16 removes the empty crate.
 
 ## References
 

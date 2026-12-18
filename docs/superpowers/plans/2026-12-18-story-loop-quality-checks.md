@@ -114,10 +114,10 @@ Short names below: `DS` = `_bmad-output/implementation-artifacts/design_system`,
 - [x] **Step 3: Check the facts.** A fresh subagent gets the new file and no explanation. For every statement about the
   code it returns `true`, `false` or `not found`, with file and line. Correct the file until every answer is `true`.
 
-- [ ] **Step 4: Check that no rule got lost.** Write `rule-changes.md`. Another fresh subagent compares
+- [x] **Step 4: Check that no rule got lost.** Write `rule-changes.md`. Another fresh subagent compares
   `rules-before.md`, the new file and the list. Expected: every old rule is in the new file or in the list.
 
-- [ ] **Step 5: Check size and names.** `wc -c _bmad-output/project-context.md` prints less than 50000.
+- [x] **Step 5: Check size and names.** `wc -c _bmad-output/project-context.md` prints less than 50000.
   `rg -o "AR-P-[1-9]" _bmad-output/project-context.md | sort -u` prints nine names. Every section that
   `rg -n "project-context" app packages crates docs CLAUDE.md README.md .claude` shows as cited is still there under
   that name.
@@ -131,20 +131,20 @@ No commit yet. Task 4 asks Ralph once for Tasks 2 to 4.
 **Interfaces:** Produces the decisions `AD-1` to `AD-8` and the app's decisions from `AD-9` on. Task 5 names the file in
 its questions and reviewers.
 
-- [ ] **Step 1: Write it with Winston.** Invoke `bmad-method:bmad-agent-architect` to update this document as an
+- [x] **Step 1: Write it with Winston.** Invoke `bmad-method:bmad-agent-architect` to update this document as an
   architecture spine, from the code as it is. The path stays; no second file. Answer Winston's questions from part 1 of
   the spec, the ADRs and the code. A question only Ralph can answer goes into the round of Task 4.
   - `AD-1` to `AD-7` as ADR-0001 and ADR-0002 have changed them, `AD-8` from ADR-0003, then layers, controllers, windows
     and strings of the app.
   - Each decision has the fields of BMad's template (`Binds`, `Prevents`, `Rule`, `Why`) and links its ADR, if any.
 
-- [ ] **Step 2: Check the facts** as in Task 2, step 3.
+- [x] **Step 2: Check the facts** as in Task 2, step 3.
 
-- [ ] **Step 3: Check the citations.** A fresh subagent takes every place that
+- [x] **Step 3: Check the citations.** A fresh subagent takes every place that
   `rg -n -o "AD-[0-9]+" app packages crates schemas docs` finds and compares it with the new text. Expected: each place
   means the decision the document gives under that number.
 
-- [ ] **Step 4: Add every removed or changed rule** to `rule-changes.md`.
+- [x] **Step 4: Add every removed or changed rule** to `rule-changes.md`.
 
 ### Task 4: Design rules, `CLAUDE.md`, Ralph's approval
 
@@ -154,27 +154,27 @@ its questions and reviewers.
 
 **Interfaces:** Produces the approved standing documents. Task 7 publishes the changed design system.
 
-- [ ] **Step 1: Correct the jj version** in `DS/readme.md` (lines 198, 367, 404) and the two cards: 0.46 becomes 0.48.
+- [x] **Step 1: Correct the jj version** in `DS/readme.md` (lines 198, 367, 404) and the two cards: 0.46 becomes 0.48.
   Before that, check each command and option these places name with `jj <command> --help` of jj 0.48.0, and correct
   what 0.48 no longer has. The entries in the Sync section stay as they are.
 
-- [ ] **Step 2: Add Ralph's two decisions** with name and date, in the words of part 1: the Mac rule (2026-12-10) under
+- [x] **Step 2: Add Ralph's two decisions** with name and date, in the words of part 1: the Mac rule (2026-12-10) under
   "Windows", the rule about texts (2026-12-17) under "Content fundamentals".
 
-- [ ] **Step 3: Correct `CLAUDE.md`** in the two places of Story 14.16 (items 2 and 4). Write the proposal for the rules
+- [x] **Step 3: Correct `CLAUDE.md`** in the two places of Story 14.16 (items 2 and 4). Write the proposal for the rules
   it repeats as a list: rule, the place in `project-context.md`, keep or drop.
 
-- [ ] **Step 4: Ask Ralph once.** Show `rule-changes.md`, then these questions, each with a proposal: Is the MCP server
+- [x] **Step 4: Ask Ralph once.** Show `rule-changes.md`, then these questions, each with a proposal: Is the MCP server
   off or still planned? Does `CLAUDE.md` drop the repeated rules? Are the app's architecture decisions right? Add what
   is open from Task 3. Work his answers in.
 
-- [ ] **Step 5: Note it on Story 14.16:** `T note 14.16 "Done ahead of this story on <date>: …"`, naming the items of
+- [x] **Step 5: Note it on Story 14.16:** `T note 14.16 "Done ahead of this story on <date>: …"`, naming the items of
   Task 2, step 2, and what is left.
 
-- [ ] **Step 6: Run the gate:** `cargo make test`, in the background. Expected: green. `gate-plan` picks the UI and app
+- [x] **Step 6: Run the gate:** `cargo make test`, in the background. Expected: green. `gate-plan` picks the UI and app
   steps because `design_system/` changed.
 
-- [ ] **Step 7: Commit** twice: `docs: the standing documents say what the code does` and
+- [x] **Step 7: Commit** twice: `docs: the standing documents say what the code does` and
   `docs(design-system): jj 0.48, and two of Ralph's decisions`.
 
 ### Task 5: BMad settings and their test

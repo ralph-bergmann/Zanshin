@@ -70,6 +70,11 @@ scopeBoundary: >
 
 # Product Requirements Document — Zanshin (Backend & Infrastructure)
 
+> **This is the plan of May 2026, and parts of it have changed.** The list of requirements in
+> [`initiative-zanshin.md`](../initiative-zanshin.md) marks what is replaced, declined or deferred. Zanshin has no MCP
+> server (Ralph, 2026-12-18). The rules of today are in [`project-context.md`](../../project-context.md), which also names
+> the other standing documents.
+
 **Author:** Ralph
 **Date:** 2026-05-15 (WIP-scope rework: 2026-05-17)
 **Status:** Draft (slim path, WIP)

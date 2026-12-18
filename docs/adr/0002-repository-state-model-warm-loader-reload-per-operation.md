@@ -112,6 +112,10 @@ The ~3.1 ms / ~27 µs figures in the Status line, §4, the FR-GR-3 bullet and th
 
 The handle keeps one kind of value across calls and across operations: the copy records between two commits (`crate::copy_cache::CopyRecordCache`, used by `Repo::show`, `Repo::diff` and `Repo::diff_lines`; the last 16 commit pairs, least recently used out). The reason is cost: jj's git backend searches renames and copies across every modified file of the pair and filters by path only afterwards (`GitBackend::get_copy_records`, jj-git-backend 0.47.0 `src/git_backend.rs:1475`; upstream jj-vcs/jj#10810), so each read of a commit with ~1.5k modified files paid about 3.4 s, even for one file, and the inspector reads a commit three times. This does not reopen §1–§3, because the records cannot go stale: the key is the pair of commit ids, which are content hashes, and the search reads no config, so the answer for a pair is the same at every operation — the argument of the Addendum 2026-09-30, applied to a kept value. What is current — `@`, heads, bookmarks, visibility, which commits a revset names — is still re-resolved on every call; the cache is only asked about commits a call has already resolved. **The line for any future kept value:** it may be kept across calls only when its key is commit or tree ids alone and its computation reads neither the operation nor any config; everything that depends on the operation stays re-resolved per call, and §4's "no materialized cache" for the graph stands.
 
+## Addendum 2026-12-18 — the head is loaded through `load_head`
+
+§2 tells every read to call jj-lib's `load_at_head()`. Zanshin's code must call `load_head` or `reload_head` (`crates/zanshin-jj/src/snapshot.rs`) instead. They load the newest operation as the CLI does at the start of every command, and they merge divergent operations in the name of the workspace. What §2 decides does not change: every call starts from the newest operation on disk. The current rules are in AD-2 of the architecture document.
+
 ## References
 
 - Research report: `_bmad-output/initiative-zanshin/research/technical-vcs-gui-repo-state-cache-vs-reload-research-2026-06-22.md`

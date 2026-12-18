@@ -27,7 +27,6 @@ replicates the jj CLI's observable behaviour at the pinned version, and
 | `crates/zanshin-jj`                                         | jj operations on `jj-lib` (open, log, rebase, squash, push, …)                                         |
 | `crates/zanshin-ffi`                                        | the C ABI the app loads (`cdylib`)                                                                     |
 | `crates/zanshin-parity`                                     | parity oracle: runs the stock jj CLI and compares                                                      |
-| `crates/zanshin-mcp`                                        | an MCP server over the same operations (experimental)                                                  |
 | `docs/`                                                     | ADRs, the FFI ABI, graph layout, coverage, setup                                                       |
 | `scripts/graph-layout/`                                     | regenerates the layout goldens and the catalogue's graph recordings (run by hand)                      |
 | `_bmad-output/`                                             | planning artifacts and the design system (see [How this project is built](#how-this-project-is-built)) |
@@ -163,9 +162,8 @@ automatically whenever Flutter touches the app
 **You don't need to run `cargo build` manually before `flutter run`.** The hook
 handles it. The Rust workspace gets compiled in the same mode Flutter is in (debug → debug, release → release).
 
-`cargo make build` exists for the release path because it _also_ builds the
-non-FFI Rust artefacts (e.g. the `zanshin-mcp` binary), which the Flutter hook
-does not touch.
+`cargo make build` is for the release path: it builds the Rust crates and the
+app in release mode.
 
 ### How do I run the app locally (Hot-Reload)?
 
@@ -262,9 +260,8 @@ one-size envelope:
 The wire schemas live in [`schemas/*.fbs`](schemas/README.md) and are the
 source of truth. `flatc` generates the typed Rust and Dart accessors from them;
 those accessors — like the C header and Dart bindings — are **committed** and
-the build never regenerates them. (The only JSON in the project is
-`zanshin-mcp`'s protocol-mandated JSON-RPC, a different boundary.) Full
-rationale: [ADR-0001](docs/adr/0001-ffi-data-transport-flatbuffers.md).
+the build never regenerates them. Full rationale:
+[ADR-0001](docs/adr/0001-ffi-data-transport-flatbuffers.md).
 
 ### How do I change an `extern "C"` function in `zanshin-ffi`?
 

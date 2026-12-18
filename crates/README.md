@@ -8,7 +8,7 @@ This directory contains all five Rust crates that make up the Zanshin backend.
 |---|---|---|
 | `zanshin-jj` | lib | Anti-corruption layer over `jj-lib` (Epic 2) |
 | `zanshin-ffi` | cdylib | FFI boundary exposed to Dart via `libzanshin_ffi.dylib` (Epic 3) |
-| `zanshin-mcp` | bin | MCP server binary (Epic 7) |
+| `zanshin-mcp` | bin | An empty program. Story 14.16 removes it |
 | `xtask` | bin | Build helper tasks invoked via `cargo xtask` (Story 1.4+) |
 | `zanshin-parity` | bin (test-only) | The stock `jj` at the `jj-lib` pin + the parity oracle tests (Story 9.47) |
 
@@ -29,7 +29,7 @@ block — it defeats the single-source guarantee and causes drift.
 
 ### Version-pinning rules
 
-- **Load-bearing pre-1.0 deps** (`jj-lib`, `rmcp`): use exact pins `=x.y.z`.
+- **Load-bearing pre-1.0 deps** (`jj-lib`): use exact pins `=x.y.z`.
   These crates make breaking changes between minor versions; absorbing upgrades is
   an explicit, reviewed decision — not a silent `cargo update`.
 - **Stable deps** (1.0+): caret pins (`^x.y.z` or bare `x.y.z`), matching standard
