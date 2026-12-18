@@ -69,29 +69,29 @@ Short names below: `DS` = `_bmad-output/implementation-artifacts/design_system`,
 
 **Interfaces:** Produces the table `| Term | Meaning | In the code | Not |`. Tasks 2, 3, 5, 8 and 9 read it.
 
-- [ ] **Step 1: Commit the design and this plan** — `docs(plan): quality checks in the story loop, design and plan`
+- [x] **Step 1: Commit the design and this plan** — `docs(plan): quality checks in the story loop, design and plan`
 
-- [ ] **Step 2: Collect the names in use** with three read-only subagents. Each returns `thing — every name used for it,
+- [x] **Step 2: Collect the names in use** with three read-only subagents. Each returns `thing — every name used for it,
   with count and one place each`.
   - App texts: `app/lib/l10n/app_en.arb`, `packages/zanshin_ui/lib/l10n/zs_en.arb`
   - Design: `DS/readme.md` from "Content fundamentals" to "Workspaces", and all `*.prompt.md` cards
   - Code and tickets: public types in `app/lib/src/features/`, `packages/zanshin_ui/lib/src/` and `crates/*/src`, and
     the ticket titles of Epics 10 to 15
 
-- [ ] **Step 3: Draft the glossary.** A term gets a row only when it has two names in use, when Zanshin made it up
+- [x] **Step 3: Draft the glossary.** A term gets a row only when it has two names in use, when Zanshin made it up
   (island, rail, peek, card, stack …), or when a Git user expects another word. jj's own terms otherwise stay in jj's
   glossary: `git -C ../jj show v0.48.0:docs/glossary.md`. The file starts with the three rules of part 1 (jj's word
   wins, one name per part of the UI, jj's text is shown as jj wrote it). `rg -w` must find every name in the column "In
   the code".
 
-- [ ] **Step 4: Ask Ralph once.** One table with every term that has more than one name: the names with their counts,
+- [x] **Step 4: Ask Ralph once.** One table with every term that has more than one name: the names with their counts,
   the proposal, the reason. He may accept all proposals with one answer. Write his decisions into the glossary.
 
-- [ ] **Step 5: List what still differs.** For each word in the column "Not", run
+- [x] **Step 5: List what still differs.** For each word in the column "Not", run
   `rg -n -w "<word>" app/lib/l10n/app_en.arb packages/zanshin_ui/lib/l10n/zs_en.arb`. Keep the hits for Task 9: Ralph
   decides there whether the wording story corrects them.
 
-- [ ] **Step 6: Commit** — `docs(glossary): one name for each thing in Zanshin`
+- [x] **Step 6: Commit** — `docs(glossary): one name for each thing in Zanshin`
 
 ### Task 2: `project-context.md`
 
@@ -103,15 +103,15 @@ Short names below: `DS` = `_bmad-output/implementation-artifacts/design_system`,
   `<scratchpad>/rule-changes.md` with one line per old rule: kept, moved to, changed or removed, with the reason.
   Tasks 3 and 4 add to that list.
 
-- [ ] **Step 1: List the rules of today.** A subagent writes `<scratchpad>/rules-before.md`: every rule of the file, one
+- [x] **Step 1: List the rules of today.** A subagent writes `<scratchpad>/rules-before.md`: every rule of the file, one
   line each, with its line number.
 
-- [ ] **Step 2: Rewrite the file** as part 1 says. The corrections stand in Story 14.16 (`T find 14.16`): items 1, 2 and
+- [x] **Step 2: Rewrite the file** as part 1 says. The corrections stand in Story 14.16 (`T find 14.16`): items 1, 2 and
   4, from item 6 the statement about what the oracle reads, and the note from Story 14.7. Leave the `Isolate.run` rule
   as it is. Take over the patterns `P-1` to `P-9` from the architecture document as `AR-P-1` to `AR-P-9`, the names the
   code cites.
 
-- [ ] **Step 3: Check the facts.** A fresh subagent gets the new file and no explanation. For every statement about the
+- [x] **Step 3: Check the facts.** A fresh subagent gets the new file and no explanation. For every statement about the
   code it returns `true`, `false` or `not found`, with file and line. Correct the file until every answer is `true`.
 
 - [ ] **Step 4: Check that no rule got lost.** Write `rule-changes.md`. Another fresh subagent compares
