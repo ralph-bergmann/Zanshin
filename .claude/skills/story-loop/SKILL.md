@@ -355,7 +355,7 @@ Then, for the whole loop:
 - per reviewer, how many findings were kept and how many rejected, over all plans of the loop:
 
   ```bash
-  rg -IN '^\s*- `\[' <plans> | rg -v '— `?carried' | rg -o '`\[(patch|defer|bad_plan|intent_gap|reject)\]` \(([a-z-]+)\)' -r '$2 $1' | sort | uniq -c
+  rg -IN '^\s*- `\[' <plans> | rg -v '— `?carried' | rg -o '`\[(?P<outcome>patch|defer|bad_plan|intent_gap|reject)\]` \((?P<reviewer>[a-z-]+)\)' -r '$reviewer $outcome' | sort | uniq -c
   ```
 - an epic whose last open ticket is done now: propose BMad's retrospective (`bmad-method:bmad-retrospective`).
 
