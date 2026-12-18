@@ -393,13 +393,13 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
 
 **Interfaces:** Produces three refined stories for Task 10.
 
-- [ ] **Step 1: The wording story.** Invoke `bmad-method:bmad-agent-po` to create a story in Epic 14 from part 5. Ralph
+- [x] **Step 1: The wording story.** Invoke `bmad-method:bmad-agent-po` to create a story in Epic 14 from part 5. Ralph
   decides: curly apostrophes in all app texts (proposal: yes), and whether the story also corrects the texts found in
   Task 1, step 5.
 
-- [ ] **Step 2: Refine 14.130 and 14.131** the same way.
+- [x] **Step 2: Refine 14.130 and 14.131** the same way.
 
-- [ ] **Step 3: Check Sofia.** For each ticket: the check ran before Ralph saw the ticket, all seven questions have an
+- [x] **Step 3: Check Sofia.** For each ticket: the check ran before Ralph saw the ticket, all seven questions have an
   answer, and open decisions came as questions with a proposal. If one is missing, correct `refine_before` or the
   question, run `check_settings.py`, and refine that ticket again.
 
