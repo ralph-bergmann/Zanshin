@@ -50,6 +50,9 @@ deferred:
     location: >-
       app/lib/l10n/app_en.arb:1893 and 1898
     severity: low
+    resolved: >-
+      2026-12-18 — fixed (plan-14-132-closing-run, commit 7d9cb2c9): both texts take the number of remotes and choose
+      the verb with it.
 ---
 
 <intent-contract>
