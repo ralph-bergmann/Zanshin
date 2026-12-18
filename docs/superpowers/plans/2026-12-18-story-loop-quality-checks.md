@@ -337,21 +337,21 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
 
 **Interfaces:** Consumes the design-system commit of Task 4.
 
-- [ ] **Step 1: Say when.** A starts with: after every commit that changes `design_system/`, in a session with Ralph and
+- [x] **Step 1: Say when.** A starts with: after every commit that changes `design_system/`, in a session with Ralph and
   at the end of a loop (Ralph, 2026-12-18). Both artifacts must still be private (`get_artifact` says `read: owner`);
   otherwise ask Ralph.
 
-- [ ] **Step 2: Say how,** so that a loop can do it alone. A and B name today's tools: `list_files`, `read_file`,
+- [x] **Step 2: Say how,** so that a loop can do it alone. A and B name today's tools: `list_files`, `read_file`,
   `publish_files` (mode `patch`), `copy_file`, `edit_version`. Publish only files whose checksum differs from
   `list_files`, plus the index; `tokens.json` differs by its build date alone. Read the index right before publishing.
   After a refusal, read it again and try once more; a second refusal goes into the report.
 
-- [ ] **Step 3: Publish the change of Task 4** by following only the skill's text. Expected: `lastChange` in
+- [x] **Step 3: Publish the change of Task 4** by following only the skill's text. Expected: `lastChange` in
   `project/design-system.json` has today's date, all checksums match, and the canvas names the new version.
 
-- [ ] **Step 4: Compare again.** Expected: nothing differs, nothing is published.
+- [x] **Step 4: Compare again.** Expected: nothing differs, nothing is published.
 
-- [ ] **Step 5: Commit** — `feat(design-system): publish after every change`. Then shorten the memory file to the date
+- [x] **Step 5: Commit** — `feat(design-system): publish after every change`. Then shorten the memory file to the date
   of the last publish and a pointer to the skill.
 
 ### Task 8: Try the reviewers on old changes

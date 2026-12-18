@@ -1,6 +1,6 @@
 ---
 name: design-artifacts
-description: Use when the Zanshin design system or the app design changes, or Ralph asks to update, publish or back up them — e.g. "DS aktualisieren", "Design-System veröffentlichen", "übernimm das aus dem Design ins DS", "Design sichern". Covers the repo-kept design system, its Design System artifact on claude.ai and the Design canvases that use it.
+description: Use when the Zanshin design system or the app design changes, after every commit that changes `design_system/`, or when Ralph asks to update, publish or back them up — e.g. "DS aktualisieren", "Design-System veröffentlichen", "übernimm das aus dem Design ins DS", "Design sichern". Covers the repo-kept design system, its Design System artifact on claude.ai and the Design canvases that use it.
 ---
 
 # Design system and designs after Claude Design
@@ -17,18 +17,32 @@ Flutter reads `design_system/` directly (`packages/zanshin_ui/test/design/css_to
 
 Canvases with the DS installed (keep this list current): `6sAzL5mDcVpWXevbTcempu` (Zanshin app design).
 
-## A. Publish the DS after a change in `design_system/`
+## A. Publish the DS
 
-1. `read` `project/design-system.json` from the DS artifact (it saves a copy; note the path).
-2. `python3 -I .claude/skills/design-artifacts/build_ds.py _bmad-output/implementation-artifacts/design_system <scratchpad>/ds <saved design-system.json>` — writes `<scratchpad>/ds/project/…`, prints the files that still need an upload and the publish map.
-3. New or changed logos/icons the script lists: upload them first (`publish`, `url` = the DS, `asset: true`, `file_paths`) and add each `{name, blob, size, type}` record to the index's `assetGroups.<Logos|Icons>.files` and `order`.
-4. Copy the index to `<scratchpad>/ds/project/design-system.json`; keep every key (`"editing": "code"` stays), set `lastChange` (`by` Ralph Bergmann, `at` now, `via` "Claude Code · Zanshin repo", a one-line `note`).
-5. ONE publish: `url` = the DS, `root` = `<scratchpad>/ds`, `file_path` = the index, `files` = the printed map (send all of it, or only the changed paths). `.jsx` and `.d.ts` go as `text/plain` (the map already says so). A refused publish: re-read the index, redo step 4, publish again.
+Publish after every commit that changes `design_system/`, in a session with Ralph and at the end of a story loop (Ralph, 2026-12-18). Ralph need not be asked while the DS and the canvases are private: `get_artifact` must say `"read": "owner"` for each of them. If one is shared, ask him first; a loop then publishes nothing and says so in its report.
+
+The tools below belong to the `claude-artifacts` server. They take the slug: `8a53df6d-e0a9-43e9-9af7-9f985a103d48` is the DS, `2f7f0992-5843-4188-961a-4c430f7f0e42` the canvas in the list above.
+
+1. The bundle must match its sources: the check in section E ends with `differing 0, stale hashes 0`.
+2. `read_file` with `paths: ["project/design-system.json"]` saves the DS's index and names the `version` it belongs to.
+3. Find out what to send:
+
+   ```bash
+   python3 -I .claude/skills/design-artifacts/prepare_publish.py <saved index> <new folder in the scratchpad> "<what changed, one line>"
+   ```
+
+   The script builds the commit that was published last, which the index names, and HEAD, and prints only what differs. `nothing to publish` → done; check only that the canvas names the DS's version (B). If it stops, do what it says.
+4. It stops for a new logo or icon: `upload_asset` the file, add the record `{name, blob, size, type}` to `assetGroups.<Logos|Icons>.files` in the saved index (`blob` is the id in the returned url, after `/_blob/`) and the name to `order`, then run it again.
+5. One `publish_files` with the printed `FILES`, the printed `REMOVE` as `remove`, and the version of step 2 as `base_version`. A refusal means that someone else has published since: go back to step 2, once. A second refusal goes to Ralph, or into the loop's report.
 6. Then B for every canvas in the list above.
 
 ## B. Update the DS on a canvas
 
-One publish to the canvas: `files` copies from the DS server-side — `project/ds/zanshin/tokens.json`, `…/components/bundle.js`, `…/components/bundle.css`, `…/fonts/*.woff2`, each `{"artifact": "https://claude.ai/artifact/J5iSiy8cS6Q1EXa44g945d", "path": "project/<same path>"}` — plus `project/canvas.json` with its `designSystems` record's `version` and `copiedAt` updated (read the canvas's `canvas.json` right before; change nothing else). Artboards load `ds/zanshin/components/bundle.css` and `ds/zanshin/components/bundle.js` (bundle.css carries every token; no tokens.css is published).
+A canvas holds copies of the DS's `tokens.json`, `components/bundle.js`, `components/bundle.css` and `fonts/` under `project/ds/zanshin/`. Its artboards load the two bundles (bundle.css carries every token; no tokens.css is published).
+
+1. `read_file` the canvas's `project/canvas.json`. Its `designSystems` record names the DS version the copies come from.
+2. `copy_file` what the script printed under `CANVAS`, from the DS to the canvas; nothing printed, nothing to copy. If the record names an older version than the one you replaced in A, an earlier update failed: copy all nine files.
+3. `edit_version` on `project/canvas.json`: `version` becomes the version that `get_artifact` names for the DS now, `copiedAt` the time now. Change nothing else. Do not take the version from the answer of `publish_files`: seconds later the server makes a newer one itself, to update the artifact's type (seen on 2026-12-18).
 
 ## C. Something new in the design belongs in the DS
 
@@ -36,7 +50,7 @@ Make the change in `design_system/` (CSS tokens, the component's `.jsx` + `.d.ts
 
 ## D. Back up a canvas into the repo (replaces the ZIP download)
 
-`list` the canvas's files (`scope: "files"`), `read` every `project/…` path (`paths`, up to 256 per call) and write them to `_bmad-output/implementation-artifacts/design-canvas/<canvas name>/` (keep the paths below `project/`; skip `project/ds/`, it is a copy of the DS). Uploaded images (`/_blob/<id>`): `read` the id as `path`. Commit only when Ralph asks.
+`list_files` of the canvas, `read_file` every `project/…` path (`paths`, up to 32 per call) and copy the saved files to `_bmad-output/implementation-artifacts/design-canvas/<canvas name>/` (keep the paths below `project/`; skip `project/ds/`, it is a copy of the DS). Uploaded images (`/_blob/<id>`): `read_asset` with the id. Commit only when Ralph asks.
 
 ## E. Changing a component's code
 
