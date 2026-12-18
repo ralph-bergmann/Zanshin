@@ -986,7 +986,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump();
-      expect(announced, <String>['Copied', 'Copied', "Couldn't copy. Select the id to copy it."]);
+      expect(announced, <String>['Copied', 'Copied', 'Couldn’t copy. Select the id to copy it.']);
       expect(id.hasFocus, isFalse, reason: 'the popover holds focus');
       await esc(tester);
       expect(id.hasPrimaryFocus, isTrue, reason: 'Esc gives focus back to the id');
@@ -4253,7 +4253,7 @@ void main() {
         await settle(tester);
         expect(inspector.contextFromRepo, isTrue);
         expect(optionsRow(tester, 'diff-options-context-7').checked, isTrue);
-        const note = "Set in this repository's config, which wins";
+        const note = 'Set in this repository’s config, which wins';
         final Finder menu = optionsMenu();
         final ZsMenuButton menuFromRepo = tester.widget<ZsMenuButton>(menu);
         expect(
@@ -9552,7 +9552,7 @@ void main() {
       expect(item(tester, 'files-open').cmd, 'idea');
       expect(item(tester, 'files-copy-path').shortcut, '⌘C');
       expect(
-        find.text("Opens the file on disk — @'s version; a later change may have moved its lines."),
+        find.text('Opens the file on disk — @’s version; a later change may have moved its lines.'),
         findsOneWidget,
       );
       await choose(tester, 'Copy relative path');
@@ -9586,7 +9586,7 @@ void main() {
       await rightClick(tester, _fileRow('src/a.dart'));
       final ZsMenuItem open = item(tester, 'files-open');
       expect((open.label, open.cmd, open.enabled), ('Choose editor…', 'Settings › General › Editor', false));
-      expect(find.textContaining("@'s version"), findsNothing);
+      expect(find.textContaining('@’s version'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
       await unmount(tester);
@@ -9851,7 +9851,7 @@ void main() {
       await choose(tester, 'Open in IntelliJ IDEA at line 12');
       expect(started.last, <String>['$bin/idea', '--line', '12', '$root/src/a.dart']);
       await rightClick(tester, find.textContaining('gone', findRichText: true));
-      expect(find.textContaining("@'s version"), findsOneWidget, reason: 'not @');
+      expect(find.textContaining('@’s version'), findsOneWidget, reason: 'not @');
       await choose(tester, 'Copy path:line');
       expect(copied.last, '$root/src/a.dart:13');
       expect(diffNewLineAt(details.fileDiffs[_mutable]!.single.hunks.single, 2), 13);
@@ -10033,7 +10033,7 @@ void main() {
       final Finder folder = find.byKey(const ValueKey<String>('inspector-folder src'));
       await rightClick(tester, folder);
       expect(find.text('Open in IntelliJ IDEA'), findsNothing);
-      expect(find.textContaining("@'s version"), findsNothing, reason: 'the note is a file\'s');
+      expect(find.textContaining('@’s version'), findsNothing, reason: 'the note is a file\'s');
       await choose(tester, 'Reveal in Finder');
       expect(started.last, <String>['/usr/bin/open', '-R', '$root/src']);
       expect(tester.widget<InspectorFolderRow>(folder).current, isTrue, reason: 'the right-click made it current');

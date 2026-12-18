@@ -1142,7 +1142,7 @@ void main() {
       );
       expect(
         entries.whereType<ZsMenuNote>().map((note) => note.label),
-        contains("Set in this repository's config, which wins"),
+        contains('Set in this repository’s config, which wins'),
       );
       items.singleWhere((i) => i.identifier == 'diff-options-context-5').onSelected!();
       await tester.pump();

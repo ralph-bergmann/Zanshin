@@ -227,7 +227,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining("older history isn't in the revset · ${counts.ends}×", findRichText: true),
+        find.textContaining('older history isn’t in the revset · ${counts.ends}×', findRichText: true),
         findsOneWidget,
       );
       await mouse.moveTo(const Offset(5, 895));

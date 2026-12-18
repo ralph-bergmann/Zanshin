@@ -1080,7 +1080,7 @@ void main() {
       await tester.pump();
       await _type(tester, 'b:v1');
       const hint =
-          "A tag is named v1 too. jj reads the name as the tag, so New change here starts on the tag's commit, pxnqtknr.";
+          'A tag is named v1 too. jj reads the name as the tag, so New change here starts on the tag’s commit, pxnqtknr.';
       expect(tester.widget<ZanshinIcon>(glyph).color, ZsColors.of(tester.element(glyph)).warn);
       expect(tester.widget<ZsTooltip>(find.ancestor(of: glyph, matching: find.byType(ZsTooltip)).first).message, hint);
       expect(tester.getSemantics(id('graph-search-row-0')).label, contains(hint));

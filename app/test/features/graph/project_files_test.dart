@@ -242,7 +242,7 @@ void main() {
       expect(await toastText(), 'Could not start /usr/bin/open: denied');
       await tester.runAsync(() => settings.update((s) => s.copyWith.general(editor: 'zed')));
       await project.openInEditor('src/a.dart');
-      expect(await toastText(), "Could not start zed: not found on the login shell's PATH");
+      expect(await toastText(), 'Could not start zed: not found on the login shell’s PATH');
     });
   });
 }

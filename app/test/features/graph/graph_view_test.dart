@@ -1369,7 +1369,7 @@ void main() {
 
       for (final (Exception? refusal, String heard) in <(Exception?, String)>[
         (null, 'Copied'),
-        (PlatformException(code: 'clipboard'), "Couldn't copy. Select the id to copy it."),
+        (PlatformException(code: 'clipboard'), 'Couldn’t copy. Select the id to copy it.'),
       ]) {
         testWidgets('the clipboard ${refusal == null ? 'takes' : 'refuses'} an id after the peek has closed: '
             '"$heard" is announced', (tester) async {

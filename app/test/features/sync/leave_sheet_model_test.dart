@@ -115,7 +115,7 @@ const _broken = ZanshinFfiException('jj.config_error', 'Failed to parse template
 
 /// Why a push sent nothing: another program changed the remotes it would go to.
 const _remotesChanged =
-    "jj's default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.";
+    'jj’s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.';
 
 const _request = PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['feat']);
 

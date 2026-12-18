@@ -150,12 +150,12 @@ void main() {
       expect(_row(entries, 'Edit').enabled, isFalse);
       expect(_row(entries, 'Edit').tooltip, 'Already the working copy');
       expect(_row(entries, 'Revert').enabled, isFalse);
-      expect(_row(entries, 'Revert').tooltip, "The revert lands below @ — @ itself can't be reverted");
+      expect(_row(entries, 'Revert').tooltip, 'The revert lands below @ — @ itself can’t be reverted');
       expect(_row(entries, 'Abandon').enabled, isTrue);
     });
 
     test("Revert: off outside @'s history and on an empty change", () {
-      expect(_row(_menu(_side), 'Revert').tooltip, "The revert lands below @ — only changes in @'s history");
+      expect(_row(_menu(_side), 'Revert').tooltip, 'The revert lands below @ — only changes in @’s history');
       expect(_row(_menu(_empty), 'Revert').tooltip, 'Nothing to revert — the change is empty');
     });
 
@@ -340,7 +340,7 @@ void main() {
       expect(deleted, <String>['b-mark']);
       expect(ran, isEmpty, reason: 'the flow runs it');
       final ZsMenuItem failed = delete(readFailed: true);
-      expect((failed.enabled, failed.tooltip), (false, "Couldn't read the bookmarks"));
+      expect((failed.enabled, failed.tooltip), (false, 'Couldn’t read the bookmarks'));
       final ZsMenuItem stale = delete(readFailed: false, blocked: 'stale');
       expect((stale.enabled, stale.tooltip), (false, 'stale'));
     });
@@ -376,7 +376,7 @@ void main() {
         'b-mark@origin',
       );
       expect(remote.enabled, isFalse);
-      expect(remote.tooltip, "Couldn't read the bookmarks");
+      expect(remote.tooltip, 'Couldn’t read the bookmarks');
     });
 
     test('busy: every row disabled', () {
@@ -444,9 +444,9 @@ void main() {
       expect(_row(pending, 'v1@origin').enabled, isFalse);
       expect(_row(_row(pending, 'v1').submenu!, 'Delete…').enabled, isTrue, reason: 'the flow reads first');
       final List<ZsMenuEntry> failed = tags(readFailed: true, delete: (_) {});
-      expect(_row(failed, 'v2').shortcut, "Couldn't read the tags");
+      expect(_row(failed, 'v2').shortcut, 'Couldn’t read the tags');
       final ZsMenuItem delete = _row(_row(failed, 'v1').submenu!, 'Delete…');
-      expect((delete.enabled, delete.tooltip), (false, "Couldn't read the tags"));
+      expect((delete.enabled, delete.tooltip), (false, 'Couldn’t read the tags'));
     });
 
     test('Delete… goes to the delete flow, or runs jj tag delete without one', () {

@@ -273,7 +273,7 @@ const components = async () => {
       return h(Z.PushDialog, { width: 560, remotes: two, defaultRemotes: two, bookmarks, ...s, onRemote: up("remote"), onSelect: up("selected"), onCreated: up("created"), onBulk: up("bulk"), onAllow: up("allow"), ...p });
     });
     await step("Push, the small checkbox of a second remote", async () => {
-      const off = "beta isn't on upstream yet, and jj doesn't create it there by itself. Tick the box to create it.", made = "Push creates beta on upstream. From then on jj git push keeps it up to date there too.";
+      const off = "beta isn’t on upstream yet, and jj doesn’t create it there by itself. Tick the box to create it.", made = "Push creates beta on upstream. From then on jj git push keeps it up to date there too.";
       open([beta, docs, main]);
       is("Push: one line has it, off, and says so", [$$(".zs-push-dests .zs-check").length, on(small("beta")), pills("beta"), small("beta").getAttribute("aria-label")], [1, false, ["will not be pushed"], "beta on upstream, will not be pushed"]);
       is("Push: it stands before the remote's name, 13 wide, and the line is dimmed", [small("beta").offsetWidth, !!small("beta").closest(".zs-push-remote"), getComputedStyle($$(".zs-push-move", rowOf("beta"))[1]).color === getComputedStyle($(".zs-push-remote")).color], [13, true, true]);
@@ -359,7 +359,7 @@ const components = async () => {
       is("Push: Tracked leaves out a remote where the ref is not tracked", [pills("main"), cmd()], [["not sent"], ["jj git push --tracked"]]);
     });
     await step("Push, a ref that is conflicted on the remote", async () => {
-      let ran; const split = { from: null, to: B, kind: "forward", refused: "conflicted" }, said = (n) => "upstream's " + n + " moved two ways since your last fetch. Fetching brings it up to date.";
+      let ran; const split = { from: null, to: B, kind: "forward", refused: "conflicted" }, said = (n) => "upstream’s " + n + " moved two ways since your last fetch. Fetching brings it up to date.";
       const says = () => $$(".zs-push-what").map((w) => $$(".zs-push-sub, .zs-push-help, .zs-chip", w).map((x) => x.textContent));
       open([ref("fix", same, split), ref("v3", same, split, { type: "tag" })], { onFix: (c) => { ran = c; } });
       is("Push: untracked, one sentence and Fetch", says(), [[said("fix"), "Fetch"], [said("v3"), "Fetch"]]);
@@ -627,7 +627,7 @@ const kit = async () => {
   });
   await step("a twin of a tag", async () => {
     const b = $$(".zk-rail .zs-ib")[0]; b.click(); await wait(100);
-    is("the warning names the tag's change", $(".zk-panel .zk-rt-warn").title.endsWith("on the tag's commit, vruxwmqv."), true);
+    is("the warning names the tag's change", $(".zk-panel .zk-rt-warn").title.endsWith("on the tag’s commit, vruxwmqv."), true);
     b.click(); await wait(100);
   });
   await step("toast", async () => {

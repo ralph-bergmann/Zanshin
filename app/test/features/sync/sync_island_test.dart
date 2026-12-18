@@ -435,7 +435,7 @@ void main() {
       rig.sync.changes['origin'] = _changes(bookmarks: 4);
       await rig.click('graph.reload');
       expect(rig.said, <(ZsToastTone, String)>[
-        (ZsToastTone.warn, "Reload could not read the project's state · 4 bookmarks changed on origin"),
+        (ZsToastTone.warn, 'Reload could not read the project’s state · 4 bookmarks changed on origin'),
       ]);
     });
 

@@ -298,16 +298,16 @@
   "@graphLoadFailed": {"description": "Title of the error card when the commit graph failed to load; also why actions are disabled meanwhile."},
   "graphSettingBroken": "A setting in your jj config is broken",
   "@graphSettingBroken": {"description": "Title of the error card when jj cannot read a template in its config; jj and config are jj's terms."},
-  "graphTemplateFault": "jj can't read {setting}, so it refuses every command in this repository. Your changes are safe.",
+  "graphTemplateFault": "jj can’t read {setting}, so it refuses every command in this repository. Your changes are safe.",
   "@graphTemplateFault": {
     "description": "Error card: what a broken template means; setting is the name of the jj setting.",
     "placeholders": {"setting": {"type": "String", "example": "templates.op_summary"}}
   },
   "graphFileBroken": "A jj config file is broken",
   "@graphFileBroken": {"description": "Title of the error card when jj cannot read one of its config files; jj and config are jj's terms."},
-  "graphFileFault": "jj can't read this file, so it refuses every command in this repository. Your changes are safe.",
+  "graphFileFault": "jj can’t read this file, so it refuses every command in this repository. Your changes are safe.",
   "@graphFileFault": {"description": "Error card: what a broken config file means; the file's path stands below jj's message."},
-  "graphSettingFault": "jj can't use the setting {setting}.",
+  "graphSettingFault": "jj can’t use the setting {setting}.",
   "@graphSettingFault": {
     "description": "Error card: the setting that made the graph's load fail; setting is the name of the jj setting.",
     "placeholders": {"setting": {"type": "String", "example": "revsets.log"}}
@@ -493,7 +493,7 @@
   "@gapOlderHistory": {"description": "Gap callout, the middle line of the chain on an end stub."},
   "gapParentNotInRevset": "parent, not in revset",
   "@gapParentNotInRevset": {"description": "Gap callout: beside the id of a parent the revset does not include."},
-  "gapDescIndirect": "The dashed edge skips commits the revset doesn't include and links to the nearest visible ancestor.",
+  "gapDescIndirect": "The dashed edge skips commits the revset doesn’t include and links to the nearest visible ancestor.",
   "@gapDescIndirect": {"description": "Gap callout description on a dashed edge."},
   "gapDescHiddenMerge": "The only parent is hidden and is itself a merge, so the gap leads to two visible ancestors.",
   "@gapDescHiddenMerge": {"description": "Gap callout description on a hidden merge."},
@@ -517,7 +517,7 @@
   "@gapLegendDashedText": {"description": "Gap legend: what a dashed edge means."},
   "gapLegendEnd": "End",
   "@gapLegendEnd": {"description": "Gap legend row name: an end stub."},
-  "gapLegendEndText": "older history isn't in the revset",
+  "gapLegendEndText": "older history isn’t in the revset",
   "@gapLegendEndText": {"description": "Gap legend: what an end stub means."},
   "gapLegendTimes": "{n}×",
   "@gapLegendTimes": {"description": "Gap legend: how many times a kind occurs.", "placeholders": {"n": {"type": "int"}}},
@@ -642,7 +642,7 @@
   "@inspectorIdCopied": {"description": "Shown briefly under a change id or commit id in the inspector's header and in a change's peek after it was copied to the clipboard; announced to assistive tech too."},
   "inspectorCopyIdHint": "Copies the full id",
   "@inspectorCopyIdHint": {"description": "Accessibility hint of a change id or commit id in the inspector's header and in a parent's peek: activating it copies the full id."},
-  "inspectorIdCopyFailed": "Couldn't copy. Select the id to copy it.",
+  "inspectorIdCopyFailed": "Couldn’t copy. Select the id to copy it.",
   "@inspectorIdCopyFailed": {"description": "Announced to assistive tech when the clipboard write failed and a popover shows the id as selectable text."},
   "inspectorFlagWorkingCopy": "@ Working copy",
   "@inspectorFlagWorkingCopy": {"description": "Inspector header flag: the change is the working copy (@ is jj's symbol)."},
@@ -1020,7 +1020,7 @@
   "@filesIgnore": {"description": "Context menu row of a file or folder in the working copy's file list; opens the dialog that adds a rule to an ignore file."},
   "filesCopyPathLine": "Copy path:line",
   "@filesCopyPathLine": {"description": "Story 10.39: a diff line's context menu row; copies the absolute path, a colon and the line number."},
-  "filesOnDiskNote": "Opens the file on disk — @'s version; a later change may have moved its lines.",
+  "filesOnDiskNote": "Opens the file on disk — @’s version; a later change may have moved its lines.",
   "@filesOnDiskNote": {"description": "Story 10.39: note ending a file's or line's menu on a change other than the working copy (@ is jj's symbol)."},
   "filesNotOnDisk": "{path} is not in the working copy.",
   "@filesNotOnDisk": {
@@ -1030,9 +1030,9 @@
   "filesStartFailed": "Could not start {program}: {reason}",
   "@filesStartFailed": {
     "description": "Story 10.39: error toast when an editor or Finder could not be started.",
-    "placeholders": {"program": {"type": "String", "example": "idea"}, "reason": {"type": "String", "example": "not found on the login shell's PATH"}}
+    "placeholders": {"program": {"type": "String", "example": "idea"}, "reason": {"type": "String", "example": "not found on the login shell’s PATH"}}
   },
-  "filesStartNotFound": "not found on the login shell's PATH",
+  "filesStartNotFound": "not found on the login shell’s PATH",
   "@filesStartNotFound": {"description": "Story 10.39: the reason in 'Could not start …' when the program is not on PATH."},
   "inspectorDiffLayout": "Diff layout",
   "@inspectorDiffLayout": {"description": "Accessible name of the diff's layout toggle."},
@@ -1103,11 +1103,11 @@
   "@diffSideBySideHead": {"description": "Heading of the diff options menu's side-by-side choices; shown only in that layout."},
   "diffScrollTogether": "Scroll sides together",
   "@diffScrollTogether": {"description": "Diff options menu item, checked while one horizontal scroll moves both sides of a side-by-side diff."},
-  "diffContextDefault": "jj's default",
+  "diffContextDefault": "jj’s default",
   "@diffContextDefault": {"description": "Hint beside the context-line choice 3 in the diff options menu."},
-  "diffContextFromRepo": "Set in this repository's config, which wins",
+  "diffContextFromRepo": "Set in this repository’s config, which wins",
   "@diffContextFromRepo": {"description": "Story 10.40: note under the context-line choices of the diff options menu when the repo or workspace config sets diff.color-words.context, so a pick (written to the user config) may not change the diff."},
-  "diffOptionsNote": "Every diff follows these. A Context lines pick writes jj's diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn't see.",
+  "diffOptionsNote": "Every diff follows these. A Context lines pick writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see.",
   "@diffOptionsNote": {"description": "The note at the end of the diff options menu."},
   "inspectorGapClosed": "{count, plural, =1{1 more line with only whitespace changes} other{{count} more lines with only whitespace changes}}",
   "@inspectorGapClosed": {
@@ -1751,7 +1751,7 @@
     "description": "A bookmark row's tooltip and VoiceOver label: the bookmark and its state's long form.",
     "placeholders": {"name": {"type": "String", "example": "main@origin"}, "state": {"type": "String", "example": "in sync with main"}}
   },
-  "bookmarksTagTwin": "A tag is named {name} too. jj reads the name as the tag, so New change here starts on the tag's commit, {id}.",
+  "bookmarksTagTwin": "A tag is named {name} too. jj reads the name as the tag, so New change here starts on the tag’s commit, {id}.",
   "@bookmarksTagTwin": {
     "description": "Tooltip of the warning tag glyph at the end of a bookmark row whose name (or name@remote) a tag also has, and part of the row's VoiceOver label: jj resolves the name to the tag, so New change here starts on the tag's commit.",
     "placeholders": {"name": {"type": "String", "example": "v1"}, "id": {"type": "String", "example": "qpvuntsm"}}
@@ -1890,12 +1890,12 @@
     "description": "Delete sheet choice: delete it and push the deletion at once.",
     "placeholders": {"remotes": {"type": "String", "example": "origin"}}
   },
-  "refDeleteNowNoteBookmark": "Can't be undone: {remotes} loses the bookmark.",
+  "refDeleteNowNoteBookmark": "Can’t be undone: {remotes} loses the bookmark.",
   "@refDeleteNowNoteBookmark": {
     "description": "Note under the delete sheet's Now choice for a bookmark.",
     "placeholders": {"remotes": {"type": "String", "example": "origin"}}
   },
-  "refDeleteNowNoteTag": "Can't be undone: {remotes} loses the tag.",
+  "refDeleteNowNoteTag": "Can’t be undone: {remotes} loses the tag.",
   "@refDeleteNowNoteTag": {
     "description": "Note under the delete sheet's Now choice for a tag.",
     "placeholders": {"remotes": {"type": "String", "example": "origin"}}
@@ -1940,7 +1940,7 @@
     "description": "Ignore dialog choice: the files with this extension in the clicked file's folder, not in folders below it; folder ends with a slash.",
     "placeholders": {"pattern": {"type": "String", "example": "*.log"}, "folder": {"type": "String", "example": "build/"}}
   },
-  "ignoreKindInRoot": "All {pattern} files directly in the project's folder",
+  "ignoreKindInRoot": "All {pattern} files directly in the project’s folder",
   "@ignoreKindInRoot": {
     "description": "Ignore dialog choice: ignoreKindHere for a file in the project's own folder.",
     "placeholders": {"pattern": {"type": "String", "example": "*.log"}}
@@ -2053,9 +2053,9 @@
   "@cardMenuCopyDescription": {"description": "Card menu Copy submenu row: copies the full description."},
   "cardMenuRevert": "Revert",
   "@cardMenuRevert": {"description": "Card menu row: jj revert -r <id> -B @."},
-  "cardMenuRevertAt": "The revert lands below @ — @ itself can't be reverted",
+  "cardMenuRevertAt": "The revert lands below @ — @ itself can’t be reverted",
   "@cardMenuRevertAt": {"description": "Why the card menu's Revert is disabled on the working copy."},
-  "cardMenuRevertNotAncestor": "The revert lands below @ — only changes in @'s history",
+  "cardMenuRevertNotAncestor": "The revert lands below @ — only changes in @’s history",
   "@cardMenuRevertNotAncestor": {"description": "Why the card menu's Revert is disabled on a change that is not an ancestor of the working copy."},
   "cardMenuRevertEmpty": "Nothing to revert — the change is empty",
   "@cardMenuRevertEmpty": {"description": "Why the card menu's Revert is disabled on an empty change."},
@@ -2087,7 +2087,7 @@
   "@tagMenuLocalOnly": {"description": "Tag popover row state: no remote holds the tag."},
   "tagMenuReading": "Reading tags…",
   "@tagMenuReading": {"description": "Tag popover row state and disabled reason until the tag list is read."},
-  "tagMenuReadFailed": "Couldn't read the tags",
+  "tagMenuReadFailed": "Couldn’t read the tags",
   "@tagMenuReadFailed": {"description": "Tag popover row state and disabled reason after the tag list could not be read."},
   "tagMenuMoveHere": "Move existing here…",
   "@tagMenuMoveHere": {"description": "Tag popover row: moves an existing tag to this change."},
@@ -2107,7 +2107,7 @@
   "@bookmarkMenuDelete": {"description": "Bookmark popover row: deletes the local bookmark."},
   "bookmarkMenuReading": "Reading bookmarks…",
   "@bookmarkMenuReading": {"description": "Why Track / Untrack is disabled until the bookmark list is read."},
-  "bookmarkMenuReadFailed": "Couldn't read the bookmarks",
+  "bookmarkMenuReadFailed": "Couldn’t read the bookmarks",
   "@bookmarkMenuReadFailed": {"description": "Why Track / Untrack is disabled after the bookmark list could not be read."},
   "bookmarkMenuCreate": "Create bookmark here…",
   "@bookmarkMenuCreate": {"description": "Bookmark popover row: creates a bookmark on this change."},
@@ -2528,7 +2528,7 @@
   },
   "settingsProjectSetsOwn": "The open project sets its own value.",
   "@settingsProjectSetsOwn": {"description": "Appended to a General jj row's hint when the open project's repo or workspace config sets the key."},
-  "settingsJjCantRead": "jj can't read {value}.",
+  "settingsJjCantRead": "jj can’t read {value}.",
   "@settingsJjCantRead": {
     "description": "A jj row's error line when the config holds a value jj cannot read; value is the raw TOML value.",
     "placeholders": {"value": {"type": "String", "example": "\"many\""}}
@@ -2894,11 +2894,11 @@
   "@syncReloadRemotesChanged": {"description": "Toast after Reload, or its first part, when the list of remotes (names or default fetch/push remotes) changed and the graph's operation did not."},
   "syncReloadBoth": "The graph is at a new operation and the remotes changed",
   "@syncReloadBoth": {"description": "Toast after Reload, or its first part, when both the graph's operation and the list of remotes changed."},
-  "syncReloadReadFailedProject": "Reload could not read the project's state",
+  "syncReloadReadFailedProject": "Reload could not read the project’s state",
   "@syncReloadReadFailedProject": {"description": "Warning toast after Reload when reading the project's state (its status line, bookmark) failed; the last state stays."},
   "syncReloadReadFailedRemotes": "Reload could not read the remotes",
   "@syncReloadReadFailedRemotes": {"description": "Warning toast after Reload when reading the remotes (names or default fetch/push remotes) failed."},
-  "syncReloadReadFailedBoth": "Reload could not read the project's state or the remotes",
+  "syncReloadReadFailedBoth": "Reload could not read the project’s state or the remotes",
   "@syncReloadReadFailedBoth": {"description": "Warning toast after Reload when both the project read and the remote reads failed."},
   "toastFetched": "{count, plural, =0{Fetched from {remotes}} =1{Fetched from {remotes} · 1 bookmark changed} other{Fetched from {remotes} · {count} bookmarks changed}}",
   "@toastFetched": {
@@ -3151,7 +3151,7 @@
   },
   "pushStoppedLaterNothing": "Push stopped. Nothing more was sent.",
   "@pushStoppedLaterNothing": {"description": "pushStoppedNothing when an earlier jj git push of the same click went through."},
-  "pushRemotesChanged": "jj's default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.",
+  "pushRemotesChanged": "jj’s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.",
   "@pushRemotesChanged": {"description": "Why the Push window's push sent nothing: another program changed the remotes jj pushes to by default. Two lines in the leave sheet once a push it waited for failed; shown inside toastPushFailed too."},
   "leaveTitle": "{kind, select, close{Close} switchProject{Switch} open{Open} other{Quit}} while {count, plural, =1{{operation, select, push{the push runs} fetch{the fetch runs} clone{the clone runs} other{the project is created}}} other{{count} operations run}}?",
   "@leaveTitle": {
@@ -3279,14 +3279,14 @@
     "description": "Story 11.22: plain explanation under jj's refusal of a conflicted local bookmark or tag.",
     "placeholders": {"name": {"type": "String", "example": "main"}}
   },
-  "pushHelpRemoteConflicted": "{remote}'s {name} moved two ways since your last fetch. Fetching brings it up to date.",
+  "pushHelpRemoteConflicted": "{remote}’s {name} moved two ways since your last fetch. Fetching brings it up to date.",
   "@pushHelpRemoteConflicted": {
     "description": "Plain explanation of a conflicted remote bookmark or tag in the Push sheet: under jj's refusal when it is tracked, alone when it is not, as jj's hint to track it would make the local one conflicted too.",
     "placeholders": {"name": {"type": "String", "example": "main"}, "remote": {"type": "String", "example": "origin"}}
   },
-  "pushHelpNoDescription": "jj won't push a commit without a message. Describe it first, or allow it.",
+  "pushHelpNoDescription": "jj won’t push a commit without a message. Describe it first, or allow it.",
   "@pushHelpNoDescription": {"description": "Story 11.22: plain explanation under jj's 'has no description' commit check."},
-  "pushHelpNoDescriptionWorkingCopy": "jj won't push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.",
+  "pushHelpNoDescriptionWorkingCopy": "jj won’t push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.",
   "@pushHelpNoDescriptionWorkingCopy": {"description": "Story 11.22: plain explanation under jj's 'has no description' commit check when the commit is @."},
   "pushHelpNoAuthor": "Git would take your name from user.name and user.email; jj needs them set too (Settings › General).",
   "@pushHelpNoAuthor": {"description": "Story 11.22: plain explanation under jj's 'has no author and/or committer set' commit check."},
@@ -3298,12 +3298,12 @@
   "@pushHelpPrivate": {"description": "Story 11.22: plain explanation under jj's 'is private' commit check."},
   "pushFixFetch": "Fetch",
   "@pushFixFetch": {"description": "Story 11.22: fix-it chip that runs jj git fetch."},
-  "toastOpenedUntrackedOne": "{name} isn't tracked",
+  "toastOpenedUntrackedOne": "{name} isn’t tracked",
   "@toastOpenedUntrackedOne": {
     "description": "Story 11.22: clause of the Opened toast after a conversion left one remote bookmark untracked.",
     "placeholders": {"name": {"type": "String", "example": "main@origin"}}
   },
-  "toastOpenedUntrackedMany": "{count, plural, one{{count} remote bookmark isn't tracked} other{{count} remote bookmarks aren't tracked}}",
+  "toastOpenedUntrackedMany": "{count, plural, one{{count} remote bookmark isn’t tracked} other{{count} remote bookmarks aren’t tracked}}",
   "@toastOpenedUntrackedMany": {
     "description": "Story 11.22: clause of the Opened toast after a conversion left several remote bookmarks untracked.",
     "placeholders": {"count": {"type": "int", "example": "3"}}
@@ -3372,7 +3372,7 @@
   "@tipDeleteBookmark": {"description": "Tooltip of Delete… on a local bookmark, above jj bookmark delete."},
   "tipDeleteTag": "Deletes the tag; its commit stays.",
   "@tipDeleteTag": {"description": "Tooltip of Delete… on a local tag, above jj tag delete."},
-  "tipPushNotCreated": "{name} isn't on {remote} yet, and jj doesn't create it there by itself. Tick the box to create it.",
+  "tipPushNotCreated": "{name} isn’t on {remote} yet, and jj doesn’t create it there by itself. Tick the box to create it.",
   "@tipPushNotCreated": {
     "description": "Tooltip of the small checkbox of a Push row's line, and of its text, while it is off.",
     "placeholders": {"name": {"type": "String", "example": "beta"}, "remote": {"type": "String", "example": "upstream"}}

@@ -276,7 +276,7 @@ void main() {
       expect(text(tester, 'move-sheet-empty'), 'Reading bookmarks…');
       read.completeError(const ZanshinFfiException('jj.io_error', 'disk'));
       await tester.pump();
-      expect(text(tester, 'move-sheet-empty'), "Couldn't read the bookmarks");
+      expect(text(tester, 'move-sheet-empty'), 'Couldn’t read the bookmarks');
       await pump(tester, tag: true, read: () async => <Bookmark>[localRow('v1', _z)]);
       expect(text(tester, 'move-sheet-empty'), 'No tag to move');
     });

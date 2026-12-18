@@ -231,7 +231,7 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
   // as the ref tree's bookmark row: jj new <name> starts on the tag's commit
   const tagTwin = (r) => {
     if (!r.tag) return null;
-    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + ChangeId.text({ ...r.tag, length: 8 }) + ".";
+    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag’s commit, " + ChangeId.text({ ...r.tag, length: 8 }) + ".";
     return <span className="zk-rt-warn" role="img" title={w} aria-label={w}><Icon name="tag" size="sm"/></span>;
   };
   const row = (r, i) => {

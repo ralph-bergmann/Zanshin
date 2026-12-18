@@ -69,8 +69,8 @@ export function zsDiffOptionItems({ whitespace = "show", context = 3 }) {
     { header: "Whitespace" },
     ...ZS_WS.map(([id, label, cmd]) => ({ id: "ws:" + id, label, cmd, checked: whitespace === id, radio: true })),
     "sep", { header: "Context lines" },
-    ...ns.map((n) => ({ id: "ctx:" + n, label: String(n), shortcut: n === 3 ? "jj's default" : undefined, checked: context === n, radio: true })),
-    "sep", { note: "Every diff follows these. Context lines is jj's diff.color-words.context in your user config, as in Settings › General › Diffs. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn't see." },
+    ...ns.map((n) => ({ id: "ctx:" + n, label: String(n), shortcut: n === 3 ? "jj’s default" : undefined, checked: context === n, radio: true })),
+    "sep", { note: "Every diff follows these. Context lines is jj’s diff.color-words.context in your user config, as in Settings › General › Diffs. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see." },
   ];
 }
 

@@ -152,7 +152,7 @@ void main() {
       final r = _Repo(tester);
       await r.open(committed: <String>['a.log', 'b.log'], newFiles: <String>['c.log']);
       await r.ignore('c.log');
-      expect(_labels(), contains("All *.log files directly in the project's folder"));
+      expect(_labels(), contains('All *.log files directly in the project’s folder'));
       await _tap(tester, _id('ignore-what-extension'));
       await r.settle(() => r.flow.dialog!.ready);
       expect(_checks(tester), <String, bool?>{

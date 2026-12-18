@@ -131,7 +131,7 @@ void main() {
     final parts = <Finder>[
       _text('A setting in your jj config is broken'),
       _text(
-        "jj can't read templates.op_summary, so it refuses every command in this repository. Your changes are safe.",
+        'jj can’t read templates.op_summary, so it refuses every command in this repository. Your changes are safe.',
       ),
       _text('description.frst_line()'),
       _text("Method `frst_line` doesn't exist for type `String`"),
@@ -204,7 +204,7 @@ void main() {
 
       final parts = <Finder>[
         _text('A jj config file is broken'),
-        _text("jj can't read this file, so it refuses every command in this repository. Your changes are safe."),
+        _text('jj can’t read this file, so it refuses every command in this repository. Your changes are safe.'),
         _text('Configuration cannot be parsed as TOML document\nCaused by: TOML parse error at line 1, column 6'),
         _text('  |\n1 | [user\n  |      ^'),
         // Without the line break at its end, which would show as an empty line.
@@ -241,7 +241,7 @@ void main() {
     await rig.pump();
 
     expect(_text('A setting in your jj config is broken'), findsOneWidget);
-    expect(_text("jj can't read template-aliases.f(x), so it refuses every command"), findsOneWidget);
+    expect(_text('jj can’t read template-aliases.f(x), so it refuses every command'), findsOneWidget);
     await rig.finish();
   });
 
@@ -448,7 +448,7 @@ void main() {
     await rig.pump();
 
     expect(find.text('The graph could not be loaded'), findsOneWidget);
-    expect(_text("jj can't use the setting revsets.log."), findsOneWidget);
+    expect(_text('jj can’t use the setting revsets.log.'), findsOneWidget);
     expect(_text(_userPath), findsOneWidget);
     expect(_open, findsOneWidget);
     await rig.finish();
@@ -638,7 +638,7 @@ void main() {
         'The graph could not be loaded. Failed to parse revset: Syntax error. Expected <argument>.',
         // The scroll area's name.
         'The graph could not be loaded',
-        "jj can't use the setting revsets.log.",
+        'jj can’t use the setting revsets.log.',
         'See the docs.',
         _userPath,
         'Retry',
@@ -649,7 +649,7 @@ void main() {
       expect(_spoken(tester), <String>[
         "A setting in your jj config is broken. Method `frst_line` doesn't exist for type `String`",
         'A setting in your jj config is broken',
-        "jj can't read templates.op_summary, so it refuses every command in this repository. Your changes are safe.",
+        'jj can’t read templates.op_summary, so it refuses every command in this repository. Your changes are safe.',
         'Did you mean `first_line`?',
         _userPath,
         'Retry',
@@ -716,7 +716,7 @@ void main() {
     expect(_spoken(tester), <String>[
       'The graph could not be loaded. Unknown function.',
       'The graph could not be loaded',
-      "jj can't use the setting revsets.log.",
+      'jj can’t use the setting revsets.log.',
       'Diagram',
       'See the docs.',
       _userPath,

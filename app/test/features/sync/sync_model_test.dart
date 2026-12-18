@@ -552,7 +552,7 @@ void main() {
 
       await rig.model.reload();
       expect(rig.toasts.current?.tone, ZsToastTone.warn);
-      expect(await _toastText(tester, rig.toasts), "Reload could not read the project's state");
+      expect(await _toastText(tester, rig.toasts), 'Reload could not read the project’s state');
       rig.toasts.hide(rig.toasts.current!);
       expect(rig.toasts.badge, 1, reason: 'it counts until it is seen');
       expect(rig.toasts.badgeTone, ZsBadgeTone.warn);
@@ -568,7 +568,7 @@ void main() {
 
       projectOk = false;
       await rig.model.reload();
-      expect(await _toastText(tester, rig.toasts), "Reload could not read the project's state or the remotes");
+      expect(await _toastText(tester, rig.toasts), 'Reload could not read the project’s state or the remotes');
 
       projectOk = true;
       rig.sync.namesError = null;

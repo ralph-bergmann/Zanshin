@@ -180,7 +180,7 @@ function ZKRefTree({ kind, items, visible, onPick }) {
   // jj reads name@origin as a remote tag on origin first; the kit has no remote tags, so only local rows warn
   const twin = (r) => {
     if (r.remote || !r.tag) return null;
-    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag's commit, " + ChangeId.text({ ...r.tag, length: 8 }) + ".";
+    const w = "A tag is named " + r.name + " too. jj reads the name as the tag, so New change here starts on the tag’s commit, " + ChangeId.text({ ...r.tag, length: 8 }) + ".";
     return <span className="zk-rt-warn" role="img" title={w} aria-label={w}><Icon name="tag" size="sm"/></span>;
   };
   return (

@@ -53,7 +53,7 @@ void main() {
           opened: false,
           broken: "templates.op_summary = 'description.frst_line()'\n",
           repaired: "templates.op_summary = 'description.first_line()'\n",
-          shown: <String>["jj can't read templates.op_summary", 'description.frst_line()'],
+          shown: <String>['jj can’t read templates.op_summary', 'description.frst_line()'],
           spoken: "Method `frst_line` doesn't exist for type `String`",
         ),
         (
@@ -63,7 +63,7 @@ void main() {
           repaired: '# my name\n[user]\nname = "Me"\n',
           shown: <String>[
             'A jj config file is broken',
-            "jj can't read this file, so it refuses every command in this repository. Your changes are safe.",
+            'jj can’t read this file, so it refuses every command in this repository. Your changes are safe.',
             'TOML parse error at line 2, column 6',
             '  |\n2 | [user\n  |      ^',
           ],
@@ -269,7 +269,7 @@ void main() {
       if (sound) {
         expect(card, findsNothing);
       } else {
-        expect(_text(card, "jj can't use the setting revset-aliases.immutable_heads()"), findsOneWidget);
+        expect(_text(card, 'jj can’t use the setting revset-aliases.immutable_heads()'), findsOneWidget);
         expect(_text(card, await rig.configFile(ConfigScope.repo)), findsOneWidget);
         expect(_text(card, 'Open config file'), findsOneWidget);
       }
@@ -279,7 +279,7 @@ void main() {
       // Over a graph the field alone says it; without one the card does too.
       expect(card, sound ? findsNothing : findsOneWidget);
       expect(_text(card, 'This search fails'), sound ? findsNothing : findsOneWidget);
-      expect(_text(card, "jj can't use the setting"), findsNothing);
+      expect(_text(card, 'jj can’t use the setting'), findsNothing);
       await tester.tap(pill);
       await tester.pump();
       expect(_text(fieldError, message), findsOneWidget);
@@ -362,7 +362,7 @@ void main() {
       expect(tester.getSemantics(card).label, 'The graph could not be loaded. $spoken');
       expect(_text(card, 'Retry'), findsOneWidget);
       expect(model.error?.code, code);
-      expect(_text(card, "jj can't use the setting $setting."), findsOneWidget);
+      expect(_text(card, 'jj can’t use the setting $setting.'), findsOneWidget);
       expect(_text(card, await rig.configFile(ConfigScope.repo)), findsOneWidget);
       await tester.tap(_text(card, 'Open config file'));
       expect(rig.windows.settings, <SettingsTarget?>[SettingsTarget.projectConfigFile]);
@@ -392,7 +392,7 @@ void main() {
     final rig = _SearchRig(tester);
     await rig.open(<String, String>{'revsets.log': 'gone'}, scope: ConfigScope.workspace);
 
-    expect(_text(rig.card, "jj can't use the setting revsets.log."), findsOneWidget);
+    expect(_text(rig.card, 'jj can’t use the setting revsets.log.'), findsOneWidget);
     expect(_text(rig.card, await rig.configFile(ConfigScope.workspace)), findsOneWidget);
     expect(_text(rig.card, 'Retry'), findsOneWidget);
     expect(_text(rig.card, 'Open config file'), findsNothing);
@@ -471,7 +471,7 @@ void main() {
       expect(_text(card, reason), findsWidgets);
       expect(_text(card, 'Retry'), findsNothing);
       expect(_text(card, 'Open config file'), findsNothing);
-      expect(_text(card, "jj can't use the setting"), findsNothing);
+      expect(_text(card, 'jj can’t use the setting'), findsNothing);
       expect((model.error?.code, model.actionsEnabled), (code, false));
 
       await tester.tap(find.bySemanticsIdentifier('graph.edit-search'));
@@ -522,7 +522,7 @@ void main() {
       final rig = _SearchRig(tester);
       await rig.open(config, query: 'root()', view: own);
 
-      expect(_text(rig.card, "jj can't use the setting $setting."), findsOneWidget);
+      expect(_text(rig.card, 'jj can’t use the setting $setting.'), findsOneWidget);
       expect(_text(rig.card, reason), findsOneWidget);
       expect(_text(rig.card, 'Retry'), findsOneWidget);
       expect(_text(rig.card, 'Open config file'), findsOneWidget);

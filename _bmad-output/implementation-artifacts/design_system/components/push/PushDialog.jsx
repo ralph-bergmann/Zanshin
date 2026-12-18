@@ -24,8 +24,8 @@ const ZS_ALLOW = {
 const ZS_HARD = {
   "no-author": { text: () => "has no author and/or committer set", help: () => "Git would take your name from user.name and user.email; jj needs them set too (Settings › General)." },
   conflicted: { text: (n, r) => (r ? n + "@" + r : n) + " is conflicted", hint: () => "jj git fetch",
-    help: (n, r) => r ? r + "'s " + n + " moved two ways since your last fetch. Fetching brings it up to date." : "Your " + n + " points at more than one commit — like a branch that moved two ways. Point it at one commit first.",
-    fix: (n, r) => r ? ["Fetch", "jj git fetch", "Brings the remote's bookmarks up to date."] : null },
+    help: (n, r) => r ? r + "’s " + n + " moved two ways since your last fetch. Fetching brings it up to date." : "Your " + n + " points at more than one commit — like a branch that moved two ways. Point it at one commit first.",
+    fix: (n, r) => r ? ["Fetch", "jj git fetch", "Brings the remote’s bookmarks up to date."] : null },
 };
 // sync #35: the remote has a ref of this name you don't track (jj refuses that even with --bookmark). Equal, or yours ahead: the row
 // ticks, and the push tracks it first — `jj bookmark track <n>@<r>` above the push line. The remote's ahead (tracking would move yours
@@ -244,7 +244,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const second = (b, r) => {
     const n = b.name, on = goes(b, r), creates = "will create a new " + (b.type === "tag" ? "tag" : "bookmark"), text = on ? creates : "will not be pushed", blocked = ref(b).blocked;
     const tip = (x, at) => (blocked ? x : <Tooltip className={at} cmd={on && tracking.includes(zsTrack(b, r)) ? zsTrack(b, r) : undefined}
-      label={on ? "Push creates " + n + " on " + r + ". From then on jj git push keeps it up to date there too." : n + " isn't on " + r + " yet, and jj doesn't create it there by itself. Tick the box to create it."}>{x}</Tooltip>);
+      label={on ? "Push creates " + n + " on " + r + ". From then on jj git push keeps it up to date there too." : n + " isn’t on " + r + " yet, and jj doesn’t create it there by itself. Tick the box to create it."}>{x}</Tooltip>);
     return { on, box: tip(<Checkbox size="sm" checked={on} disabled={blocked || busy} title={undefined} label={n + " on " + r + ", " + text} onChange={() => toggleMade(b, r)}/>),
       text: tip(<span className={"zs-push-kind is-" + (on ? "new" : "none")} data-room={creates}>{text}</span>, "zs-push-end") };
   };

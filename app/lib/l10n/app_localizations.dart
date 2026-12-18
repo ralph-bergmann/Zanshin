@@ -733,7 +733,7 @@ abstract class AppLocalizations {
   /// Error card: what a broken template means; setting is the name of the jj setting.
   ///
   /// In en, this message translates to:
-  /// **'jj can\'t read {setting}, so it refuses every command in this repository. Your changes are safe.'**
+  /// **'jj can’t read {setting}, so it refuses every command in this repository. Your changes are safe.'**
   String graphTemplateFault(String setting);
 
   /// Title of the error card when jj cannot read one of its config files; jj and config are jj's terms.
@@ -745,13 +745,13 @@ abstract class AppLocalizations {
   /// Error card: what a broken config file means; the file's path stands below jj's message.
   ///
   /// In en, this message translates to:
-  /// **'jj can\'t read this file, so it refuses every command in this repository. Your changes are safe.'**
+  /// **'jj can’t read this file, so it refuses every command in this repository. Your changes are safe.'**
   String get graphFileFault;
 
   /// Error card: the setting that made the graph's load fail; setting is the name of the jj setting.
   ///
   /// In en, this message translates to:
-  /// **'jj can\'t use the setting {setting}.'**
+  /// **'jj can’t use the setting {setting}.'**
   String graphSettingFault(String setting);
 
   /// Title of the error card when the graph's search fails and no graph shows yet; the search's text and jj's reason stand below.
@@ -1195,7 +1195,7 @@ abstract class AppLocalizations {
   /// Gap callout description on a dashed edge.
   ///
   /// In en, this message translates to:
-  /// **'The dashed edge skips commits the revset doesn\'t include and links to the nearest visible ancestor.'**
+  /// **'The dashed edge skips commits the revset doesn’t include and links to the nearest visible ancestor.'**
   String get gapDescIndirect;
 
   /// Gap callout description on a hidden merge.
@@ -1267,7 +1267,7 @@ abstract class AppLocalizations {
   /// Gap legend: what an end stub means.
   ///
   /// In en, this message translates to:
-  /// **'older history isn\'t in the revset'**
+  /// **'older history isn’t in the revset'**
   String get gapLegendEndText;
 
   /// Gap legend: how many times a kind occurs.
@@ -1639,7 +1639,7 @@ abstract class AppLocalizations {
   /// Announced to assistive tech when the clipboard write failed and a popover shows the id as selectable text.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t copy. Select the id to copy it.'**
+  /// **'Couldn’t copy. Select the id to copy it.'**
   String get inspectorIdCopyFailed;
 
   /// Inspector header flag: the change is the working copy (@ is jj's symbol).
@@ -2413,7 +2413,7 @@ abstract class AppLocalizations {
   /// Story 10.39: note ending a file's or line's menu on a change other than the working copy (@ is jj's symbol).
   ///
   /// In en, this message translates to:
-  /// **'Opens the file on disk — @\'s version; a later change may have moved its lines.'**
+  /// **'Opens the file on disk — @’s version; a later change may have moved its lines.'**
   String get filesOnDiskNote;
 
   /// Story 10.39: why Open and Reveal are disabled: the path does not exist on disk.
@@ -2431,7 +2431,7 @@ abstract class AppLocalizations {
   /// Story 10.39: the reason in 'Could not start …' when the program is not on PATH.
   ///
   /// In en, this message translates to:
-  /// **'not found on the login shell\'s PATH'**
+  /// **'not found on the login shell’s PATH'**
   String get filesStartNotFound;
 
   /// Accessible name of the diff's layout toggle.
@@ -2575,19 +2575,19 @@ abstract class AppLocalizations {
   /// Hint beside the context-line choice 3 in the diff options menu.
   ///
   /// In en, this message translates to:
-  /// **'jj\'s default'**
+  /// **'jj’s default'**
   String get diffContextDefault;
 
   /// Story 10.40: note under the context-line choices of the diff options menu when the repo or workspace config sets diff.color-words.context, so a pick (written to the user config) may not change the diff.
   ///
   /// In en, this message translates to:
-  /// **'Set in this repository\'s config, which wins'**
+  /// **'Set in this repository’s config, which wins'**
   String get diffContextFromRepo;
 
   /// The note at the end of the diff options menu.
   ///
   /// In en, this message translates to:
-  /// **'Every diff follows these. A Context lines pick writes jj\'s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn\'t see.'**
+  /// **'Every diff follows these. A Context lines pick writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see.'**
   String get diffOptionsNote;
 
   /// Story 10.41: the row that stands for lines jj diff -w / -b skips because they changed only in whitespace, while they are hidden; its Show button reveals them below it.
@@ -3667,7 +3667,7 @@ abstract class AppLocalizations {
   /// Tooltip of the warning tag glyph at the end of a bookmark row whose name (or name@remote) a tag also has, and part of the row's VoiceOver label: jj resolves the name to the tag, so New change here starts on the tag's commit.
   ///
   /// In en, this message translates to:
-  /// **'A tag is named {name} too. jj reads the name as the tag, so New change here starts on the tag\'s commit, {id}.'**
+  /// **'A tag is named {name} too. jj reads the name as the tag, so New change here starts on the tag’s commit, {id}.'**
   String bookmarksTagTwin(String name, String id);
 
   /// Bookmark row state, short: jj's (deleted) — a local bookmark deleted while it still tracks a remote.
@@ -3913,13 +3913,13 @@ abstract class AppLocalizations {
   /// Note under the delete sheet's Now choice for a bookmark.
   ///
   /// In en, this message translates to:
-  /// **'Can\'t be undone: {remotes} loses the bookmark.'**
+  /// **'Can’t be undone: {remotes} loses the bookmark.'**
   String refDeleteNowNoteBookmark(String remotes);
 
   /// Note under the delete sheet's Now choice for a tag.
   ///
   /// In en, this message translates to:
-  /// **'Can\'t be undone: {remotes} loses the tag.'**
+  /// **'Can’t be undone: {remotes} loses the tag.'**
   String refDeleteNowNoteTag(String remotes);
 
   /// Mark beside the delete sheet's default choice.
@@ -3991,7 +3991,7 @@ abstract class AppLocalizations {
   /// Ignore dialog choice: ignoreKindHere for a file in the project's own folder.
   ///
   /// In en, this message translates to:
-  /// **'All {pattern} files directly in the project\'s folder'**
+  /// **'All {pattern} files directly in the project’s folder'**
   String ignoreKindInRoot(String pattern);
 
   /// Ignore dialog choice: the folder with everything in it; folder ends with a slash.
@@ -4231,13 +4231,13 @@ abstract class AppLocalizations {
   /// Why the card menu's Revert is disabled on the working copy.
   ///
   /// In en, this message translates to:
-  /// **'The revert lands below @ — @ itself can\'t be reverted'**
+  /// **'The revert lands below @ — @ itself can’t be reverted'**
   String get cardMenuRevertAt;
 
   /// Why the card menu's Revert is disabled on a change that is not an ancestor of the working copy.
   ///
   /// In en, this message translates to:
-  /// **'The revert lands below @ — only changes in @\'s history'**
+  /// **'The revert lands below @ — only changes in @’s history'**
   String get cardMenuRevertNotAncestor;
 
   /// Why the card menu's Revert is disabled on an empty change.
@@ -4315,7 +4315,7 @@ abstract class AppLocalizations {
   /// Tag popover row state and disabled reason after the tag list could not be read.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t read the tags'**
+  /// **'Couldn’t read the tags'**
   String get tagMenuReadFailed;
 
   /// Tag popover row: moves an existing tag to this change.
@@ -4375,7 +4375,7 @@ abstract class AppLocalizations {
   /// Why Track / Untrack is disabled after the bookmark list could not be read.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t read the bookmarks'**
+  /// **'Couldn’t read the bookmarks'**
   String get bookmarkMenuReadFailed;
 
   /// Bookmark popover row: creates a bookmark on this change.
@@ -5299,7 +5299,7 @@ abstract class AppLocalizations {
   /// A jj row's error line when the config holds a value jj cannot read; value is the raw TOML value.
   ///
   /// In en, this message translates to:
-  /// **'jj can\'t read {value}.'**
+  /// **'jj can’t read {value}.'**
   String settingsJjCantRead(String value);
 
   /// Settings group heading (General and Project).
@@ -6133,7 +6133,7 @@ abstract class AppLocalizations {
   /// Warning toast after Reload when reading the project's state (its status line, bookmark) failed; the last state stays.
   ///
   /// In en, this message translates to:
-  /// **'Reload could not read the project\'s state'**
+  /// **'Reload could not read the project’s state'**
   String get syncReloadReadFailedProject;
 
   /// Warning toast after Reload when reading the remotes (names or default fetch/push remotes) failed.
@@ -6145,7 +6145,7 @@ abstract class AppLocalizations {
   /// Warning toast after Reload when both the project read and the remote reads failed.
   ///
   /// In en, this message translates to:
-  /// **'Reload could not read the project\'s state or the remotes'**
+  /// **'Reload could not read the project’s state or the remotes'**
   String get syncReloadReadFailedBoth;
 
   /// Toast after a fetch; count is the number of remote bookmarks it changed.
@@ -6571,7 +6571,7 @@ abstract class AppLocalizations {
   /// Why the Push window's push sent nothing: another program changed the remotes jj pushes to by default. Two lines in the leave sheet once a push it waited for failed; shown inside toastPushFailed too.
   ///
   /// In en, this message translates to:
-  /// **'jj\'s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.'**
+  /// **'jj’s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.'**
   String get pushRemotesChanged;
 
   /// Title of the sheet that asks, before the project window or the Projects window closes, the app switches to another project, the Projects window opens a project or the app quits, whether to wait for the running push, fetch, clone or creation or stop it. kind is close, switchProject, open or quit; operation is push, fetch, clone or creation while count is 1; count is how many run.
@@ -6781,19 +6781,19 @@ abstract class AppLocalizations {
   /// Plain explanation of a conflicted remote bookmark or tag in the Push sheet: under jj's refusal when it is tracked, alone when it is not, as jj's hint to track it would make the local one conflicted too.
   ///
   /// In en, this message translates to:
-  /// **'{remote}\'s {name} moved two ways since your last fetch. Fetching brings it up to date.'**
+  /// **'{remote}’s {name} moved two ways since your last fetch. Fetching brings it up to date.'**
   String pushHelpRemoteConflicted(String name, String remote);
 
   /// Story 11.22: plain explanation under jj's 'has no description' commit check.
   ///
   /// In en, this message translates to:
-  /// **'jj won\'t push a commit without a message. Describe it first, or allow it.'**
+  /// **'jj won’t push a commit without a message. Describe it first, or allow it.'**
   String get pushHelpNoDescription;
 
   /// Story 11.22: plain explanation under jj's 'has no description' commit check when the commit is @.
   ///
   /// In en, this message translates to:
-  /// **'jj won\'t push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.'**
+  /// **'jj won’t push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.'**
   String get pushHelpNoDescriptionWorkingCopy;
 
   /// Story 11.22: plain explanation under jj's 'has no author and/or committer set' commit check.
@@ -6829,13 +6829,13 @@ abstract class AppLocalizations {
   /// Story 11.22: clause of the Opened toast after a conversion left one remote bookmark untracked.
   ///
   /// In en, this message translates to:
-  /// **'{name} isn\'t tracked'**
+  /// **'{name} isn’t tracked'**
   String toastOpenedUntrackedOne(String name);
 
   /// Story 11.22: clause of the Opened toast after a conversion left several remote bookmarks untracked.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{{count} remote bookmark isn\'t tracked} other{{count} remote bookmarks aren\'t tracked}}'**
+  /// **'{count, plural, one{{count} remote bookmark isn’t tracked} other{{count} remote bookmarks aren’t tracked}}'**
   String toastOpenedUntrackedMany(int count);
 
   /// Story 11.22: the explanation in the tooltip of the Opened toast with untracked remote bookmarks.
@@ -7021,7 +7021,7 @@ abstract class AppLocalizations {
   /// Tooltip of the small checkbox of a Push row's line, and of its text, while it is off.
   ///
   /// In en, this message translates to:
-  /// **'{name} isn\'t on {remote} yet, and jj doesn\'t create it there by itself. Tick the box to create it.'**
+  /// **'{name} isn’t on {remote} yet, and jj doesn’t create it there by itself. Tick the box to create it.'**
   String tipPushNotCreated(String name, String remote);
 
   /// Tooltip of the small checkbox of a Push row's line, and of its text, while it is on; above jj bookmark track while the push runs that first.

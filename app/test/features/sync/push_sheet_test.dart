@@ -2049,7 +2049,7 @@ void main() {
       const sentence = 'push-row-bookmark-fix/#123-refused';
       expect(
         text(tester, sentence),
-        "origin's fix/#123 moved two ways since your last fetch. Fetching brings it up to date.",
+        'origin’s fix/#123 moved two ways since your last fetch. Fetching brings it up to date.',
       );
       final Rect sentenceRect = tester.getRect(_id(sentence));
       final Rect chipRect = tester.getRect(_id('push-fix-bookmark-fix/#123'));
@@ -2096,7 +2096,7 @@ void main() {
       final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = ralphUnclassified(sync));
       expect(rig.model.pushSheet!.mode, PushMode.bare);
       final String refused = text(tester, 'push-row-bookmark-main-refused');
-      expect(refused, startsWith("origin's main moved two ways since your last fetch."));
+      expect(refused, startsWith('origin’s main moved two ways since your last fetch.'));
       expect(_id('push-row-bookmark-fresh-refused'), findsNothing, reason: 'a new bookmark is no refusal');
       expect(_id('push-fix-bookmark-fresh'), findsNothing, reason: 'no fix-it for a new remote bookmark');
 
@@ -2715,7 +2715,7 @@ void main() {
           refusal: remoteConflicted,
           explicitRefusal: remoteConflicted,
         ),
-        "origin's main moved two ways since your last fetch.",
+        'origin’s main moved two ways since your last fetch.',
       ),
       (
         // No class: its target on the remote is a conflict.
@@ -2727,7 +2727,7 @@ void main() {
           refusal: untracked,
           explicitRefusal: untracked,
         ),
-        "origin's main moved two ways since your last fetch. Fetching brings it up to date.",
+        'origin’s main moved two ways since your last fetch. Fetching brings it up to date.',
       ),
       (
         'no description',

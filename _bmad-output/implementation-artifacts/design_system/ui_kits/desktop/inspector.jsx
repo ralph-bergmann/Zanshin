@@ -169,7 +169,7 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
   const rows = view === "tree" ? zkTreeRows(files, closed) : files.map((f) => ({ dir: false, path: f.path, file: f, depth: 0 }));
   const toggleDir = (p) => setClosed((s) => { const n = new Set(s); n.has(p) ? n.delete(p) : n.add(p); return n; });
   const copyText = (t) => { if (navigator.clipboard) navigator.clipboard.writeText(t); };
-  const onDisk = isWC ? [] : ["sep", { note: "Opens the file on disk — @'s version; a later change may have moved its lines." }];
+  const onDisk = isWC ? [] : ["sep", { note: "Opens the file on disk — @’s version; a later change may have moved its lines." }];
   React.useEffect(() => {
     if (!menu) return;
     const away = (e) => { if (!e.target.closest(".zk-menu")) setMenu(null); };

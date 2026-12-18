@@ -164,7 +164,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Here and on origin, upstream now', findRichText: true), findsOneWidget);
-    expect(find.text('Can\'t be undone: origin, upstream loses the tag.'), findsOneWidget);
+    expect(find.text('Can’t be undone: origin, upstream loses the tag.'), findsOneWidget);
     expect(
       find.text('jj tag delete v1.5.0-rc1\njj git push --remote origin --remote upstream --tag v1.5.0-rc1'),
       findsOneWidget,

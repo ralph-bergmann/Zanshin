@@ -631,7 +631,7 @@ void main() {
       tags: <Bookmark>[localRow('v1', 'k0'), remoteRow('v1', 'origin', 'k1')],
       (rig) async {
         const hint =
-            'A tag is named v1 too. jj reads the name as the tag, so New change here starts on the tag\'s commit, k0.';
+            'A tag is named v1 too. jj reads the name as the tag, so New change here starts on the tag’s commit, k0.';
         final Finder glyph = find.byKey(const ValueKey<String>('bookmark-row-tag-1'));
         expect(tester.widget<ZanshinIcon>(glyph).color, ZsColors.night.warn);
         expect(_tooltipOf(tester, glyph).message, hint);
@@ -639,7 +639,7 @@ void main() {
         // The remote row's hint names the remote tag's commit.
         expect(
           _tooltipOf(tester, find.byKey(const ValueKey<String>('bookmark-row-tag-2'))).message,
-          'A tag is named v1@origin too. jj reads the name as the tag, so New change here starts on the tag\'s commit, '
+          'A tag is named v1@origin too. jj reads the name as the tag, so New change here starts on the tag’s commit, '
           'k1.',
         );
         expect(find.byKey(const ValueKey<String>('bookmark-row-tag-0')), findsNothing, reason: 'no tag is named main');

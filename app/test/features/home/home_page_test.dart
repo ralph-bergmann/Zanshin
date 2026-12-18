@@ -768,7 +768,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final ZsToast toast = tester.widget(find.byType(ZsToast));
-    expect(toast.message.toPlainText(), "Opened git · ${warning.message} · main@origin isn't tracked");
+    expect(toast.message.toPlainText(), 'Opened git · ${warning.message} · main@origin isn’t tracked');
     expect(toast.tooltip, startsWith(warning.message));
     expectToastLinesPainted(tester);
   });
@@ -829,7 +829,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     final Finder toastFinder = find.byType(ZsToast);
     final ZsToast gitToast = tester.widget(toastFinder);
-    expect(gitToast.message.toPlainText(), "Opened git · main@origin isn't tracked");
+    expect(gitToast.message.toPlainText(), 'Opened git · main@origin isn’t tracked');
     expect(gitToast.tone, ZsToastTone.warn);
     final ZsToastAction track = gitToast.actions.single;
     expect(track.label, 'Track');
@@ -849,7 +849,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     final ZsToast twoToast = tester.widget(toastFinder);
-    expect(twoToast.message.toPlainText(), "Opened two · 2 remote bookmarks aren't tracked");
+    expect(twoToast.message.toPlainText(), 'Opened two · 2 remote bookmarks aren’t tracked');
     final ZsToastAction trackAll = twoToast.actions.single;
     expect(trackAll.label, 'Track all');
     expect(
@@ -875,7 +875,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       final ZsToast toast = tester.widget(find.byType(ZsToast));
-      expect(toast.message.toPlainText(), "Opened git · $name@origin isn't tracked");
+      expect(toast.message.toPlainText(), 'Opened git · $name@origin isn’t tracked');
       expect(toast.actions.single.cmd, command);
       expect(toast.tooltip, allOf(contains('\n  $name@origin\n'), contains('\n  $command\n')));
       await tester.pump(const Duration(seconds: 7));
@@ -996,8 +996,8 @@ void main() {
   });
 
   for (final (List<String> left, String message, String label) in const <(List<String>, String, String)>[
-    (<String>['main@origin'], "Opened two · main@origin isn't tracked", 'Track'),
-    (<String>['main@origin', 'dev@origin'], "Opened two · 2 remote bookmarks aren't tracked", 'Track all'),
+    (<String>['main@origin'], 'Opened two · main@origin isn’t tracked', 'Track'),
+    (<String>['main@origin', 'dev@origin'], 'Opened two · 2 remote bookmarks aren’t tracked', 'Track all'),
   ]) {
     testWidgets('a conversion that was only listed offers $label on its first opening, and nothing on the second', (
       tester,

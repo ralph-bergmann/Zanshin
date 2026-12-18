@@ -2538,7 +2538,7 @@ void main() {
         ],
       );
       expect(items.firstWhere((item) => item.label == '7').checked, isTrue);
-      expect(items.firstWhere((item) => item.label == '3').shortcut, "jj's default");
+      expect(items.firstWhere((item) => item.label == '3').shortcut, 'jj’s default');
       expect(atSeven.last, isA<ZsMenuNote>());
       expect(atSeven.whereType<ZsMenuHeader>().map((h) => h.label), <String>['Whitespace', 'Context lines']);
       final List<ZsMenuItem> unreadable = entries(null).whereType<ZsMenuItem>().skip(3).toList();
@@ -3238,7 +3238,7 @@ void main() {
         onContextLinesChanged: (_) {},
         contextFromRepo: fromRepo,
       );
-      const note = "Set in this repository's config, which wins";
+      const note = 'Set in this repository’s config, which wins';
       final List<ZsMenuEntry> repo = entries(fromRepo: true);
       final int at = repo.indexWhere((entry) => entry is ZsMenuNote && entry.label == note);
       expect(repo[at - 1], isA<ZsMenuItem>().having((item) => item.label, 'label', '20'), reason: 'under the rows');

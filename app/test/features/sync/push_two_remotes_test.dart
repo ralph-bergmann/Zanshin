@@ -46,7 +46,7 @@ void main() {
     final ZsColors colors = ZsColors.of(tester.element(_id('push-row-bookmark-beta')));
     expect(_lineColor(tester, 'push-row-bookmark-beta', 'new, at'), colors.textDim);
     expect(_tip(tester, find.text(_off)), (
-      "beta isn't on upstream yet, and jj doesn't create it there by itself. Tick the box to create it.",
+      'beta isn’t on upstream yet, and jj doesn’t create it there by itself. Tick the box to create it.',
       null,
     ));
     expect(_command(tester), 'jj git push');
@@ -604,7 +604,7 @@ void main() {
         expect(_box(tester, onOrigin), (value: false, enabled: true));
         expect(_box(tester, '$row-check').value, isTrue);
         expect(_tip(tester, _checkbox(onOrigin)), (
-          "fix isn't on origin yet, and jj doesn't create it there by itself. Tick the box to create it.",
+          'fix isn’t on origin yet, and jj doesn’t create it there by itself. Tick the box to create it.',
           null,
         ));
         expect(_command(tester), 'jj git push --bookmark main\njj git push --remote github --bookmark fix');
@@ -1249,7 +1249,7 @@ void main() {
       expect(
         find.descendant(
           of: _id(row),
-          matching: find.text("upstream's fix moved two ways since your last fetch. Fetching brings it up to date."),
+          matching: find.text('upstream’s fix moved two ways since your last fetch. Fetching brings it up to date.'),
         ),
         findsOneWidget,
       );
@@ -1262,7 +1262,7 @@ void main() {
       expect(_box(tester, '$row-check'), (value: false, enabled: false));
       expect(
         tester.widget<ZsCheckbox>(_checkbox('$row-check')).disabledReason,
-        "upstream's fix moved two ways since your last fetch. Fetching brings it up to date.",
+        'upstream’s fix moved two ways since your last fetch. Fetching brings it up to date.',
       );
       expect(_rows(tester), before);
 

@@ -536,7 +536,7 @@ void main() {
     expect(rig.answer, isNull);
     expect(find.text('The push failed. Close anyway?'), findsOneWidget);
     expect(
-      find.text("jj's default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones."),
+      find.text('jj’s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.'),
       findsOneWidget,
     );
     expect(find.text('jj recorded nothing.'), findsOneWidget);

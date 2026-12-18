@@ -402,7 +402,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String graphTemplateFault(String setting) {
-    return 'jj can\'t read $setting, so it refuses every command in this repository. Your changes are safe.';
+    return 'jj can’t read $setting, so it refuses every command in this repository. Your changes are safe.';
   }
 
   @override
@@ -410,11 +410,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get graphFileFault =>
-      'jj can\'t read this file, so it refuses every command in this repository. Your changes are safe.';
+      'jj can’t read this file, so it refuses every command in this repository. Your changes are safe.';
 
   @override
   String graphSettingFault(String setting) {
-    return 'jj can\'t use the setting $setting.';
+    return 'jj can’t use the setting $setting.';
   }
 
   @override
@@ -766,7 +766,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gapDescIndirect =>
-      'The dashed edge skips commits the revset doesn\'t include and links to the nearest visible ancestor.';
+      'The dashed edge skips commits the revset doesn’t include and links to the nearest visible ancestor.';
 
   @override
   String get gapDescHiddenMerge =>
@@ -813,7 +813,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gapLegendEnd => 'End';
 
   @override
-  String get gapLegendEndText => 'older history isn\'t in the revset';
+  String get gapLegendEndText => 'older history isn’t in the revset';
 
   @override
   String gapLegendTimes(int n) {
@@ -1125,7 +1125,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorCopyIdHint => 'Copies the full id';
 
   @override
-  String get inspectorIdCopyFailed => 'Couldn\'t copy. Select the id to copy it.';
+  String get inspectorIdCopyFailed => 'Couldn’t copy. Select the id to copy it.';
 
   @override
   String get inspectorFlagWorkingCopy => '@ Working copy';
@@ -1702,7 +1702,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesCopyPathLine => 'Copy path:line';
 
   @override
-  String get filesOnDiskNote => 'Opens the file on disk — @\'s version; a later change may have moved its lines.';
+  String get filesOnDiskNote => 'Opens the file on disk — @’s version; a later change may have moved its lines.';
 
   @override
   String filesNotOnDisk(String path) {
@@ -1715,7 +1715,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get filesStartNotFound => 'not found on the login shell\'s PATH';
+  String get filesStartNotFound => 'not found on the login shell’s PATH';
 
   @override
   String get inspectorDiffLayout => 'Diff layout';
@@ -1813,14 +1813,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diffScrollTogether => 'Scroll sides together';
 
   @override
-  String get diffContextDefault => 'jj\'s default';
+  String get diffContextDefault => 'jj’s default';
 
   @override
-  String get diffContextFromRepo => 'Set in this repository\'s config, which wins';
+  String get diffContextFromRepo => 'Set in this repository’s config, which wins';
 
   @override
   String get diffOptionsNote =>
-      'Every diff follows these. A Context lines pick writes jj\'s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn\'t see.';
+      'Every diff follows these. A Context lines pick writes jj’s diff.color-words.context to your user config, as Settings › General › Diffs does. A picked part shows its hidden whitespace lines, so a commit holds nothing you didn’t see.';
 
   @override
   String inspectorGapClosed(int count) {
@@ -2633,7 +2633,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String bookmarksTagTwin(String name, String id) {
-    return 'A tag is named $name too. jj reads the name as the tag, so New change here starts on the tag\'s commit, $id.';
+    return 'A tag is named $name too. jj reads the name as the tag, so New change here starts on the tag’s commit, $id.';
   }
 
   @override
@@ -2795,12 +2795,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String refDeleteNowNoteBookmark(String remotes) {
-    return 'Can\'t be undone: $remotes loses the bookmark.';
+    return 'Can’t be undone: $remotes loses the bookmark.';
   }
 
   @override
   String refDeleteNowNoteTag(String remotes) {
-    return 'Can\'t be undone: $remotes loses the tag.';
+    return 'Can’t be undone: $remotes loses the tag.';
   }
 
   @override
@@ -2850,7 +2850,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String ignoreKindInRoot(String pattern) {
-    return 'All $pattern files directly in the project\'s folder';
+    return 'All $pattern files directly in the project’s folder';
   }
 
   @override
@@ -2991,10 +2991,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cardMenuRevert => 'Revert';
 
   @override
-  String get cardMenuRevertAt => 'The revert lands below @ — @ itself can\'t be reverted';
+  String get cardMenuRevertAt => 'The revert lands below @ — @ itself can’t be reverted';
 
   @override
-  String get cardMenuRevertNotAncestor => 'The revert lands below @ — only changes in @\'s history';
+  String get cardMenuRevertNotAncestor => 'The revert lands below @ — only changes in @’s history';
 
   @override
   String get cardMenuRevertEmpty => 'Nothing to revert — the change is empty';
@@ -3037,7 +3037,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tagMenuReading => 'Reading tags…';
 
   @override
-  String get tagMenuReadFailed => 'Couldn\'t read the tags';
+  String get tagMenuReadFailed => 'Couldn’t read the tags';
 
   @override
   String get tagMenuMoveHere => 'Move existing here…';
@@ -3067,7 +3067,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bookmarkMenuReading => 'Reading bookmarks…';
 
   @override
-  String get bookmarkMenuReadFailed => 'Couldn\'t read the bookmarks';
+  String get bookmarkMenuReadFailed => 'Couldn’t read the bookmarks';
 
   @override
   String get bookmarkMenuCreate => 'Create bookmark here…';
@@ -3676,7 +3676,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsJjCantRead(String value) {
-    return 'jj can\'t read $value.';
+    return 'jj can’t read $value.';
   }
 
   @override
@@ -4185,13 +4185,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncReloadBoth => 'The graph is at a new operation and the remotes changed';
 
   @override
-  String get syncReloadReadFailedProject => 'Reload could not read the project\'s state';
+  String get syncReloadReadFailedProject => 'Reload could not read the project’s state';
 
   @override
   String get syncReloadReadFailedRemotes => 'Reload could not read the remotes';
 
   @override
-  String get syncReloadReadFailedBoth => 'Reload could not read the project\'s state or the remotes';
+  String get syncReloadReadFailedBoth => 'Reload could not read the project’s state or the remotes';
 
   @override
   String toastFetched(int count, String remotes) {
@@ -4598,7 +4598,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushRemotesChanged =>
-      'jj\'s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.';
+      'jj’s default push remotes changed, so nothing was pushed.\nThe Push window shows the new ones.';
 
   @override
   String leaveTitle(String kind, String operation, int count) {
@@ -4860,15 +4860,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pushHelpRemoteConflicted(String name, String remote) {
-    return '$remote\'s $name moved two ways since your last fetch. Fetching brings it up to date.';
+    return '$remote’s $name moved two ways since your last fetch. Fetching brings it up to date.';
   }
 
   @override
-  String get pushHelpNoDescription => 'jj won\'t push a commit without a message. Describe it first, or allow it.';
+  String get pushHelpNoDescription => 'jj won’t push a commit without a message. Describe it first, or allow it.';
 
   @override
   String get pushHelpNoDescriptionWorkingCopy =>
-      'jj won\'t push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.';
+      'jj won’t push a commit without a message. @ is your working copy: after a commit jj starts a new, empty change on top, so your work is in its parent.';
 
   @override
   String get pushHelpNoAuthor =>
@@ -4890,7 +4890,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String toastOpenedUntrackedOne(String name) {
-    return '$name isn\'t tracked';
+    return '$name isn’t tracked';
   }
 
   @override
@@ -4898,8 +4898,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count remote bookmarks aren\'t tracked',
-      one: '$count remote bookmark isn\'t tracked',
+      other: '$count remote bookmarks aren’t tracked',
+      one: '$count remote bookmark isn’t tracked',
     );
     return '$_temp0';
   }
@@ -5011,7 +5011,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String tipPushNotCreated(String name, String remote) {
-    return '$name isn\'t on $remote yet, and jj doesn\'t create it there by itself. Tick the box to create it.';
+    return '$name isn’t on $remote yet, and jj doesn’t create it there by itself. Tick the box to create it.';
   }
 
   @override

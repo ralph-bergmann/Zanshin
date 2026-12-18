@@ -718,13 +718,13 @@ void main() {
       final rig = _Rig(tester)..listWrites();
       rig.env.configEntries[context] = <ConfigEntry>[_entry(context, '"many"', ConfigValueSource.user)];
       await rig.pump(project: false);
-      expect(find.text('jj can\'t read "many".'), findsOneWidget);
+      expect(find.text('jj can’t read "many".'), findsOneWidget);
       final Finder three = find.text('3');
       expect(three, findsNothing);
 
       await pick(tester, rig, 'settings-diff-context', '3');
       expect(rig.calls, <String>['set user $context 3']);
-      expect(find.textContaining("jj can't read"), findsNothing);
+      expect(find.textContaining('jj can’t read'), findsNothing);
       expect(three, findsOneWidget);
     });
 
