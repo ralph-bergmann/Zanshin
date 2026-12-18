@@ -69,6 +69,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_view.dart:787
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-133-closing-run, commit d4013e03): the second sentence shows only when a change left
+      behind is also on a remote bookmark that this one tracks.
   - summary: >-
       The composer keeps a text that nothing can show: "nothing yet" (`inspectorComposerNothingYet`).
     evidence: |-
@@ -78,6 +81,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart:7302
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-133-closing-run, commit d4013e03): the branch and the key are gone.
   - summary: >-
       Two refusals of our own crate still say "hunk" and "selected", and the app shows them word for word.
     evidence: |-
@@ -91,6 +96,8 @@ deferred:
     location: >-
       crates/zanshin-jj/src/select_tree.rs:559-579
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-133-closing-run, commit d4013e03): both refusals say "part" and "picked".
   - summary: >-
       For Ralph: the glossary names a ••• button on the card, which the card does not have.
     evidence: |-
