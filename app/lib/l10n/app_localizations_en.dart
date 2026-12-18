@@ -1371,9 +1371,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorComposerEmpty => 'empty';
 
   @override
-  String get inspectorComposerNothingYet => 'nothing yet';
-
-  @override
   String get inspectorComposerNoDescription => 'no description yet';
 
   @override
@@ -2127,7 +2124,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get dragBackwardsWarning =>
+  String get dragBackwardsWarning => 'The bookmark leaves commits behind.';
+
+  @override
+  String get dragBackwardsWarningRemote =>
       'The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.';
 
   @override

@@ -3,6 +3,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/projects/project_status_style.dart';
+import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show ProjectStatus;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -130,18 +131,22 @@ class _Ghosts extends StatelessWidget {
             dot: ProjectStatus.conflict.colorIn(colors),
             hint: 'Drop between rows or on a group',
           ),
-          // Story 10.10: a bookmark over a forward target, then over a backwards one.
+          // A bookmark over a forward target, then over a backwards one: first only here, then on a remote too.
           const ZsDragGhost(
             kind: ZsDragGhostKind.bookmark,
             label: 'feature/WMMA-607_Add_new_ids_for_test_automation',
             command: 'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to yrooyzzy',
           ),
-          const ZsDragGhost(
-            kind: ZsDragGhostKind.bookmark,
-            label: 'feature/WMMA-607_Add_new_ids_for_test_automation',
-            command: 'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to nmomqylo',
-            warning: 'The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.',
-          ),
+          for (final String warning in <String>[
+            context.l10n.dragBackwardsWarning,
+            context.l10n.dragBackwardsWarningRemote,
+          ])
+            ZsDragGhost(
+              kind: ZsDragGhostKind.bookmark,
+              label: 'feature/WMMA-607_Add_new_ids_for_test_automation',
+              command: 'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to nmomqylo',
+              warning: warning,
+            ),
           ..._diffGhosts,
         ],
       ),

@@ -784,7 +784,7 @@ class _GraphDragGhostChip extends StatelessWidget {
         kind: ZsDragGhostKind.bookmark,
         label: name,
         command: command,
-        warning: command != null && (row?.backwards ?? false) ? strings.dragBackwardsWarning : null,
+        warning: command == null ? null : row?.warning(strings),
         hint: hint,
         hideWords: drag.menuOpen || drag.running,
         muted: drag.overMenu,

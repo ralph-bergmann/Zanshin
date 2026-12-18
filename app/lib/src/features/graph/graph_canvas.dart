@@ -228,7 +228,7 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
       tooltips: ZsAppearance.of(context).tooltips,
       tokens: ZsMetrics.of(context),
       view: View.of(context),
-      backwardsWarning: context.l10n.dragBackwardsWarning,
+      strings: context.l10n,
       textDirection: Directionality.of(context),
     );
   }
@@ -479,7 +479,7 @@ class _CanvasController extends ChangeNotifier {
   var _tooltips = const ZsTooltipTiming();
   ZsMetrics? _tokens;
   late FlutterView _view;
-  late String _backwardsWarning;
+  late AppLocalizations _strings;
   late TextDirection _textDirection;
 
   Object? _dragSeen;
@@ -523,11 +523,11 @@ class _CanvasController extends ChangeNotifier {
     required ZsTooltipTiming tooltips,
     required ZsMetrics tokens,
     required FlutterView view,
-    required String backwardsWarning,
+    required AppLocalizations strings,
     required TextDirection textDirection,
   }) {
     _view = view;
-    _backwardsWarning = backwardsWarning;
+    _strings = strings;
     _textDirection = textDirection;
     _motion = motion;
     _tooltips = tooltips;
@@ -789,7 +789,11 @@ class _CanvasController extends ChangeNotifier {
   }
 
   /// The ghost is excluded from semantics, so its backwards warning reaches VoiceOver only as an announcement.
-  void _announceBackwards() => unawaited(SemanticsService.sendAnnouncement(_view, _backwardsWarning, _textDirection));
+  void _announceBackwards() {
+    if (_inputs.drag?.highlightedRow?.warning(_strings) case final String warning) {
+      unawaited(SemanticsService.sendAnnouncement(_view, warning, _textDirection));
+    }
+  }
 
   Rect? _toViewport(Rect global) {
     // Both corners through the transform: a zoomed window scales global sizes.

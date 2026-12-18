@@ -658,6 +658,26 @@ void main() {
       });
     });
 
+    test('a backwards bookmark does not drop while it is unknown what a push takes along', () {
+      fakeAsync((async) {
+        var warned = 0;
+        drops
+          ..answer = ((_, _) => _bookmarkRows(_backwards))
+          ..pushError = const ZanshinFfiException('jj.io_error');
+        drag
+          ..onBackwards = (() => warned++)
+          ..start(const GraphBookmarkDrag('b-mark'), Offset.zero)
+          ..hover('t');
+        async.elapse(graphDropDebounce);
+        expect(drops.pushes, <(String, String)>[('b-mark', 't')]);
+        expect(drag.highlightedTarget, isNull);
+        unawaited(drag.drop());
+        async.flushMicrotasks();
+        expect(ran.ran, isEmpty);
+        expect(warned, 0);
+      });
+    });
+
     testWidgets('⌥ switches the default live; ↑/↓ move the highlight; Esc cancels', (tester) async {
       drag
         ..start(_source, Offset.zero)
@@ -1811,9 +1831,13 @@ void main() {
       model.dispose();
     });
 
-    for (final backwards in <bool>[true, false]) {
-      testWidgets('a ${backwards ? 'backwards' : 'forward'} bookmark drag ${backwards ? 'warns' : 'does not warn'} in '
-          'the ghost (announced once per target), never opens the menu and runs on release', (
+    for (final (String kind, ActionOutcome outcome, bool onRemote, String? warns)
+        in <(String, ActionOutcome, bool, String?)>[
+          ('backwards bookmark drag warns', _backwards, false, _en.dragBackwardsWarning),
+          ('backwards bookmark drag on a remote warns of the push', _backwards, true, _en.dragBackwardsWarningRemote),
+          ('forward bookmark drag does not warn', _available, true, null),
+        ]) {
+      testWidgets('a $kind in the ghost (announced once per target), never opens the menu and runs on release', (
         tester,
       ) async {
         useShellWindow(tester);
@@ -1843,7 +1867,9 @@ void main() {
             const <GraphRef>[],
           ],
         );
-        final drops = _Drops()..answer = (_, _) => _bookmarkRows(backwards ? _backwards : _available);
+        final drops = _Drops()
+          ..answer = ((_, _) => _bookmarkRows(outcome))
+          ..onRemote = onRemote;
         final source = ScriptedGraphSource(respond: (_) => layout);
         final actions = _Actions();
         final model = GraphViewModel()..init(source, actions: actions, drops: drops);
@@ -1863,26 +1889,25 @@ void main() {
         expect(model.drag.menuOpen, isFalse, reason: 'a bookmark drag never opens the menu');
         expect(find.byType(GraphDropMenu), findsNothing);
         expect(find.text(command), findsOneWidget, reason: 'the ghost names the command');
-        final Finder warning = find.text(_en.dragBackwardsWarning);
-        if (backwards) {
-          expect(warning, findsOneWidget);
-          expect(tester.widget<Text>(warning).style?.color, ZsColors.of(tester.element(warning)).warn);
-        } else {
+        final Finder warning = find.textContaining(_en.dragBackwardsWarning);
+        if (warns == null) {
           expect(warning, findsNothing, reason: 'a fast-forward needs no warning');
+        } else {
+          expect(tester.widget<Text>(warning).data, warns);
+          expect(tester.widget<Text>(warning).style?.color, ZsColors.of(tester.element(warning)).warn);
         }
         await tester.pump(const Duration(milliseconds: 500));
-        expect(announced, <String>[if (backwards) _en.dragBackwardsWarning], reason: 'staying adds none');
+        expect(announced, <String>[?warns], reason: 'staying adds none');
         await mouse.moveTo(_centre(tester, 'b'));
         await tester.pump(graphDropDebounce);
         await tester.pump();
-        expect(announced, <String>[
-          if (backwards) ...<String>[_en.dragBackwardsWarning, _en.dragBackwardsWarning],
-        ]);
+        expect(announced, <String>[?warns, ?warns]);
         await mouse.moveTo(to);
         await tester.pump(graphDropDebounce);
-        expect(announced, <String>[
-          if (backwards) ...List<String>.filled(3, _en.dragBackwardsWarning),
-        ], reason: 'cached');
+        expect(announced, <String>[?warns, ?warns, ?warns], reason: 'cached');
+        expect(drops.pushes, <(String, String)>[
+          if (warns != null) ...<(String, String)>[('main', 'c'), ('main', 'b')],
+        ], reason: 'asked once per backwards target, never for a fast-forward');
         await mouse.up();
         await tester.pumpAndSettle();
         expect(actions.ran.map((a) => a.command), <String>[command], reason: 'the release runs the row');
@@ -1969,7 +1994,12 @@ typedef _DropAnswer = DropActions Function(DropSource source, String target);
 class _Drops implements GraphDrops {
   final calls = <(DropSource, List<DropLocation>)>[];
   final held = <Completer<DropActions>>[];
+
+  /// The moves [pushLeavesBehind] was asked about; it answers [onRemote] or throws [pushError].
+  final pushes = <(String, String)>[];
   var hold = false;
+  var onRemote = false;
+  Exception? pushError;
   _DropAnswer answer = (_, _) => _changeRows(_available);
 
   @override
@@ -1981,6 +2011,15 @@ class _Drops implements GraphDrops {
       return completer.future;
     }
     return Future<DropActions>.value(answer(source, locations.first.onto.single));
+  }
+
+  @override
+  Future<bool> pushLeavesBehind(String bookmark, {required String to}) async {
+    pushes.add((bookmark, to));
+    if (pushError case final Exception error) {
+      throw error;
+    }
+    return onRemote;
   }
 }
 

@@ -1959,6 +1959,9 @@ class _BackwardsDrops implements GraphDrops {
       ),
     ],
   );
+
+  @override
+  Future<bool> pushLeavesBehind(String bookmark, {required String to}) => fail('only a drag asks');
 }
 
 /// Runs every action as the worker does: each writes one operation `op<n>` (the head follows), except a command jj

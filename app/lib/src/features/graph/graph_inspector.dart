@@ -7299,9 +7299,7 @@ class _ComposerSelectedRow extends StatelessWidget {
             child: _ComposerChips(part: ComposerPart.selected, bookmarks: bookmarks),
           ),
       ],
-      meta: files.isEmpty
-          ? Text(strings.inspectorComposerNothingYet, style: styles.node)
-          : _PartCount(model: model, files: files, chosen: true, node: styles.node, stat: styles.stat),
+      meta: _PartCount(model: model, files: files, chosen: true, node: styles.node, stat: styles.stat),
       note: summary.isEmpty
           ? _PartNote(strings.inspectorComposerNoDescription, style: styles.note)
           : _PartNote(strings.inspectorComposerMessage(summary), style: styles.note, color: colors.text),

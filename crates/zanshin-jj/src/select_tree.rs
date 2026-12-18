@@ -557,7 +557,7 @@ fn stale(reason: String) -> MutateError {
 /// Keys on a changed path that has no sections — an added or deleted file, binary content, a
 /// symlink, a submodule or a non-file conflict.
 fn whole_only(path: &RepoPath) -> MutateError {
-    stale(format!("{} can only be selected whole", path.as_internal_file_string()))
+    stale(format!("{} can only be picked whole", path.as_internal_file_string()))
 }
 
 /// The mode toggle on a path whose two sides are not file-like with different modes.
@@ -568,7 +568,7 @@ fn no_mode_change(path: &RepoPath) -> MutateError {
 /// A key that is not one of `path`'s current sections.
 fn stale_key(path: &RepoPath, key: &HunkKey) -> MutateError {
     stale(format!(
-        "The selected hunk -{},{} +{},{} is not a current section of {}",
+        "The picked part -{},{} +{},{} is no longer in {}",
         key.old_start,
         key.old_count,
         key.new_start,

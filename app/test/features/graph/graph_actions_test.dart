@@ -1690,6 +1690,60 @@ void main() {
     });
   });
 
+  test('a push leaves commits behind only where a tracked remote bookmark has them (real repo)', () async {
+    // a ← b ← c, the bookmark at c and its one on origin at b. The name is no plain symbol and looks like a glob.
+    const name = 'fix/{ui}#1';
+    final String path = pathOf('push-leaves');
+    await Directory(path).create();
+    Future<String> git(List<String> args) async {
+      final ProcessResult result = await Process.run('git', <String>['-C', path, ...args]);
+      if (result.exitCode != 0) {
+        fail('git ${args.join(' ')} failed: ${result.stderr}');
+      }
+      return (result.stdout as String).trim();
+    }
+
+    await git(<String>['init', '-b', name]);
+    await git(<String>['config', 'user.email', 'test@test.invalid']);
+    await git(<String>['config', 'user.name', 'Test']);
+    for (final subject in <String>['a', 'b', 'c']) {
+      await git(<String>['commit', '--allow-empty', '-m', subject, '--no-gpg-sign']);
+    }
+    await git(<String>['update-ref', 'refs/remotes/origin/$name', 'HEAD~1']);
+    final ProjectRepo repo = (await (await repos()).convert(path)).repo;
+    addTearDown(repo.close);
+    Future<String> changeAt(String rev) async =>
+        (await repo.handle.show(revset: await git(<String>['rev-parse', rev]))).single.change.id;
+    final String a = await changeAt('HEAD~2');
+    final String b = await changeAt('HEAD~1');
+    final String c = await changeAt('HEAD');
+    final drops = RepoGraphDrops(repo);
+
+    expect(await drops.pushLeavesBehind(name, to: a), isFalse, reason: 'jj refuses to push to an untracked one');
+    await RepoGraphActions(repo).run(const GraphBookmarkTrack(name, 'origin'));
+    expect(await drops.pushLeavesBehind(name, to: a), isTrue, reason: 'origin has b');
+    expect(await drops.pushLeavesBehind(name, to: b), isFalse, reason: 'origin never had c');
+    final String beside = (await repo.handle.newChange(<String>[a])).newChangeIds.single;
+    expect(await drops.pushLeavesBehind(name, to: beside), isTrue, reason: 'sideways');
+
+    await repo.handle.describe(changeId: b, description: 'b, reworded');
+    expect(await drops.pushLeavesBehind(name, to: a), isTrue, reason: 'origin has b as it was before');
+    expect(await drops.pushLeavesBehind(name, to: b), isFalse, reason: 'only c stays behind');
+    await expectLater(
+      drops.pushLeavesBehind(name, to: 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzy'),
+      throwsA(isA<ZanshinFfiException>()),
+      reason: 'a question that fails is no "no"',
+    );
+
+    await repo.handle.bookmarkCreate(<String>['local'], revision: c);
+    expect(
+      (await repo.handle.bookmarks(names: <String>['local'], allRemotes: true)).map((row) => row.kind),
+      contains(isA<RemoteBookmark>().having((kind) => kind.remoteName, 'remoteName', 'git')),
+      reason: "jj's mirror of the local Git repository has it",
+    );
+    expect(await drops.pushLeavesBehind('local', to: a), isFalse, reason: 'git is no remote');
+  });
+
   test('Story 10.14 (real repo): the list reads an untracked remote row; Track and Untrack flip it', () async {
     // A Git repository with `main@origin` (an untracked remote bookmark), converted: fixtures have no remotes.
     final String path = pathOf('track');

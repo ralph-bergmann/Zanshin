@@ -1966,12 +1966,6 @@ abstract class AppLocalizations {
   /// **'empty'**
   String get inspectorComposerEmpty;
 
-  /// Composer result preview: no file is checked.
-  ///
-  /// In en, this message translates to:
-  /// **'nothing yet'**
-  String get inspectorComposerNothingYet;
-
   /// Composer result preview: the subject field is empty.
   ///
   /// In en, this message translates to:
@@ -2914,11 +2908,17 @@ abstract class AppLocalizations {
   /// **'Discarded {what} from {target}'**
   String toastDiscarded(String what, String target);
 
-  /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj moves it and warns).
+  /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj moves it and warns), when no change left behind is on a remote bookmark that this one tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'The bookmark leaves commits behind.'**
+  String get dragBackwardsWarning;
+
+  /// dragBackwardsWarning when a change left behind is also on a remote bookmark that this one tracks.
   ///
   /// In en, this message translates to:
   /// **'The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.'**
-  String get dragBackwardsWarning;
+  String get dragBackwardsWarningRemote;
 
   /// VoiceOver label of the drop menu that opens over a change while something is dragged onto it.
   ///

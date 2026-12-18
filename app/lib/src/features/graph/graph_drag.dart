@@ -25,16 +25,16 @@ typedef GraphDropRun = Future<GraphActionResult> Function(GraphAction action, Gr
 /// Maps a [global] rect into the graph viewport's coordinates.
 typedef GraphToViewport = Rect? Function(Rect global);
 
-/// One graph drag (Story 10.10): the [payload] under the pointer, the target card and its previewed rows, the drop
-/// menu, ⌥ and ↑/↓, Esc, and the drop's verb.
+/// One graph drag: the [payload] under the pointer, the target card and its previewed rows, the drop menu, ⌥ and ↑/↓,
+/// Esc, and the drop's verb.
 ///
 /// The preview is one `dropActions` query per target ([graphDropLocations]), debounced [graphDropDebounce] after the
-/// target changes, at most one in flight, cached per (source, target) for the layout's operation. For a change or diff
-/// drag the menu opens after [graphDropMenuDelay] on a target with rows; a bookmark drag never opens it (its one row
-/// runs, a backwards one too). A release on a [highlightedTarget] runs the highlighted row, whether the menu is open or
-/// not: the default (⌥ picks it until the menu opens), unless ↑/↓ or the menu's pointer moved it. Any other release
-/// cancels. [holding] stays true while the drag runs and until its verb finished: the view model holds reloads
-/// meanwhile.
+/// target changes, at most one in flight, cached per (source, target) for the layout's operation. A backwards bookmark
+/// move also asks [GraphDrops.pushLeavesBehind]; when that fails, the preview fails. For a change or diff drag the menu
+/// opens after [graphDropMenuDelay] on a target with rows; a bookmark drag never opens it (its one row runs, a backwards
+/// one too). A release on a [highlightedTarget] runs the highlighted row, whether the menu is open or not: the default
+/// (⌥ picks it until the menu opens), unless ↑/↓ or the menu's pointer moved it. Any other release cancels. [holding]
+/// stays true while the drag runs and until its verb finished: the view model holds reloads meanwhile.
 class GraphDrag extends ChangeNotifier {
   /// A drag controller; the view model wires it in `init`.
   GraphDrag();
@@ -330,8 +330,7 @@ class GraphDrag extends ChangeNotifier {
     final String? op = operationId();
     GraphDropPreview? preview;
     try {
-      final DropActions actions = await drops.dropActions(payload.source, graphDropLocations(key));
-      preview = graphDropRows(payload, targetKey: key, targetShort: shortOf(key), actions: actions);
+      preview = await _ask(drops, payload, key);
       if (op == operationId()) {
         if (op != _cacheOperation) {
           _cache.clear();
@@ -366,6 +365,21 @@ class GraphDrag extends ChangeNotifier {
       // flight: it is next.
       unawaited(_fetch());
     }
+  }
+
+  Future<GraphDropPreview> _ask(GraphDrops drops, GraphDragPayload payload, String key) async {
+    final DropActions actions = await drops.dropActions(payload.source, graphDropLocations(key));
+    return graphDropRows(
+      payload,
+      targetKey: key,
+      targetShort: shortOf(key),
+      actions: actions,
+      // Only a backwards move has a warning that needs the answer.
+      pushLeavesBehind:
+          payload is GraphBookmarkDrag &&
+          actions.actions.any((action) => action.outcome.movesBackwards) &&
+          await drops.pushLeavesBehind(payload.name, to: key),
+    );
   }
 
   Future<void> _runRow(GraphDropRow row) async {
@@ -746,6 +760,7 @@ class GraphDropRow {
     required this.action,
     this.name,
     this.backwards = false,
+    this.pushLeavesBehind = false,
     this.combine = false,
   });
 
@@ -761,8 +776,11 @@ class GraphDropRow {
   /// A bookmark row's bookmark.
   final String? name;
 
-  /// A bookmark row whose move is not a fast-forward (jj moves it and warns): the ghost's warning names its effect.
+  /// A bookmark row whose move is not a fast-forward (jj moves it and warns): the ghost shows its [warning].
   final bool backwards;
+
+  /// A [backwards] row's [GraphDrops.pushLeavesBehind].
+  final bool pushLeavesBehind;
 
   /// A whole diff's Move into whose squash jj would ask a combined description for (Story 10.27): the drop calls
   /// [GraphDrag.combine] instead of running it.
@@ -824,6 +842,13 @@ class GraphDropRow {
     GraphDropKind.newBefore => s.dropNewBefore,
     GraphDropKind.bookmark => s.dropMoveBookmark(name ?? ''),
   };
+
+  /// What a [backwards] row warns of; null for any other row.
+  String? warning(AppLocalizations s) => !backwards
+      ? null
+      : pushLeavesBehind
+      ? s.dragBackwardsWarningRemote
+      : s.dragBackwardsWarning;
 }
 
 /// The preview of one target: its Available rows in the fixed order, and the first refusal's words
@@ -843,12 +868,13 @@ List<DropLocation> graphDropLocations(String t) => <DropLocation>[
 ];
 
 /// [actions]' rows for [payload] dropped on [targetKey] (shown as [targetShort]): only the eight drop rows, only the
-/// Available ones, in the fixed order (Story 10.10).
+/// Available ones, in the order of [GraphDropKind]. [pushLeavesBehind] goes into a backwards row.
 GraphDropPreview graphDropRows(
   GraphDragPayload payload, {
   required String targetKey,
   required String targetShort,
   required DropActions actions,
+  bool pushLeavesBehind = false,
 }) {
   final outcomes = <GraphDropKind, ActionOutcome>{};
   for (final DropAction a in actions.actions) {
@@ -871,7 +897,16 @@ GraphDropPreview graphDropRows(
     if (outcome.status != ActionStatus.available) {
       continue;
     }
-    rows.add(_dropRow(payload, kind, outcome, targetKey: targetKey, targetShort: targetShort));
+    rows.add(
+      _dropRow(
+        payload,
+        kind,
+        outcome,
+        targetKey: targetKey,
+        targetShort: targetShort,
+        pushLeavesBehind: pushLeavesBehind,
+      ),
+    );
   }
   return (rows: rows, refusal: rows.isEmpty ? refusal : null);
 }
@@ -911,6 +946,7 @@ GraphDropRow _dropRow(
   ActionOutcome outcome, {
   required String targetKey,
   required String targetShort,
+  required bool pushLeavesBehind,
 }) {
   final ({GraphAction run, GraphAction shown}) action = switch (payload) {
     GraphChangeDrag(:final String key, :final ZsChangeId id) => _changeAction(
@@ -935,6 +971,7 @@ GraphDropRow _dropRow(
     action: action.run,
     name: payload is GraphBookmarkDrag ? payload.name : null,
     backwards: outcome.movesBackwards,
+    pushLeavesBehind: pushLeavesBehind,
     // A partial pick never empties its source, so jj never combines its descriptions.
     combine:
         kind == GraphDropKind.moveInto &&

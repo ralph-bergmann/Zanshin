@@ -2612,6 +2612,9 @@ class _MoveDrops implements GraphDrops {
       ),
     ],
   );
+
+  @override
+  Future<bool> pushLeavesBehind(String bookmark, {required String to}) async => false;
 }
 
 /// A partly picked file in the inspector (Story 10.26): the mode row picked, hunk 1 and 3 picked, hunk 2 not. Story

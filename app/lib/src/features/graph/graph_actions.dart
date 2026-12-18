@@ -1282,6 +1282,10 @@ extension ActionRefusalWords on ActionRefusal {
 abstract interface class GraphDrops {
   /// `RepoHandle.dropActions`: which verbs [source] can run at each of [locations]; writes no operation.
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations);
+
+  /// Whether `jj bookmark move [bookmark] --to [to]` leaves changes behind that a push then takes off the bookmark on a
+  /// remote too. A push moves only the remote bookmarks that [bookmark] tracks.
+  Future<bool> pushLeavesBehind(String bookmark, {required String to});
 }
 
 /// [GraphDrops] over an open [ProjectRepo]'s handle.
@@ -1294,4 +1298,22 @@ class RepoGraphDrops implements GraphDrops {
   @override
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) =>
       _repo.handle.dropActions(source, locations);
+
+  @override
+  Future<bool> pushLeavesBehind(String bookmark, {required String to}) async {
+    final RepoHandle handle = _repo.handle;
+    final String name = exactNamePattern(bookmark);
+    final String operation = (await handle.opLog(limit: 1)).first.id;
+    // Changes, not commits: a change rewritten since the last push has an older commit on the remote.
+    Future<Set<String>> outside(String tip) async {
+      // The limit only keeps the answer small: both lists start with the newest change.
+      final FoundChanges found = await handle.findChanges(operation, '$to..$tip', limit: 10000, shortPrefixes: '');
+      return <String>{for (final FoundChange change in found.entries) change.changeId};
+    }
+
+    final Set<String> left = await outside('bookmarks($name)'); // l10n-ignore: jj's revset
+    // `tracked_remote_bookmarks()` leaves out `git`, jj's mirror of the local Git repository.
+    final Set<String> pushed = await outside('tracked_remote_bookmarks($name)'); // l10n-ignore: jj's revset
+    return left.any(pushed.contains);
+  }
 }

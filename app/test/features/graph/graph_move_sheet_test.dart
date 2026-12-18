@@ -526,6 +526,9 @@ class _Drops implements GraphDrops {
       actions: <DropAction>[DropAction(verb: DropVerb.bookmarkMove, location: 0, outcome: outcome)],
     );
   }
+
+  @override
+  Future<bool> pushLeavesBehind(String bookmark, {required String to}) => fail('only a drag asks');
 }
 
 ActionOutcome _outcome({ActionStatus status = ActionStatus.available, bool backwards = false, ActionRefusal? r}) =>

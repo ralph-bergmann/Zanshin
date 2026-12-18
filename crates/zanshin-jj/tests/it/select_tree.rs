@@ -310,12 +310,12 @@ fn keys_on_a_whole_only_or_unchanged_path_are_stale() {
     let mut fx = base();
     let err = select(&mut fx, vec![hunks("mode.sh", &[S1])]).expect_err("mode.sh");
     assert!(is_stale(&err), "{err:?}");
-    assert!(err.to_string().contains("is not a current section of mode.sh"), "{err}");
+    assert!(err.to_string().contains("is no longer in mode.sh"), "{err}");
     for path in ["bin.dat", "new.txt", "gone.txt"] {
         let err = select(&mut fx, vec![hunks(path, &[S1])]).expect_err(path);
         assert!(is_stale(&err), "{path}: {err:?}");
         assert!(
-            err.to_string().contains(&format!("{path} can only be selected whole")),
+            err.to_string().contains(&format!("{path} can only be picked whole")),
             "{path}: {err}"
         );
     }
@@ -353,7 +353,11 @@ fn an_unknown_key_is_stale() {
     let mut fx = base();
     let err = select(&mut fx, vec![hunks("f.txt", &[S1, key(1, 1, 1, 1)])]).expect_err("unknown key");
     assert!(is_stale(&err), "{err:?}");
-    assert!(err.to_string().contains("-1,1 +1,1"), "{err}");
+    assert!(
+        err.to_string()
+            .contains("The picked part -1,1 +1,1 is no longer in f.txt"),
+        "{err}"
+    );
 }
 
 /// A `left` the revision's parents no longer have is stale — for `select_tree` and for every
@@ -550,7 +554,7 @@ fn a_binary_files_mode_is_taken_alone_and_its_content_only_whole() {
     );
     let err = select(&mut fx, vec![mode_and_hunks("bin.dat", &[S1])]).expect_err("keys");
     assert!(is_stale(&err), "{err:?}");
-    assert!(err.to_string().contains("bin.dat can only be selected whole"), "{err}");
+    assert!(err.to_string().contains("bin.dat can only be picked whole"), "{err}");
 }
 
 /// `select_tree` of `revision` (`None`: `@`) against its parent tree as `show` reports it.
@@ -819,7 +823,7 @@ fn a_non_file_conflict_has_no_sections_and_no_mode_toggle() {
 
     let err = select_in(&mut fx, Some(&x), vec![hunks("c.txt", &[key(0, 1, 0, 1)])]).expect_err("keys");
     assert!(is_stale(&err), "{err:?}");
-    assert!(err.to_string().contains("c.txt can only be selected whole"), "{err}");
+    assert!(err.to_string().contains("c.txt can only be picked whole"), "{err}");
     let err = select_in(&mut fx, Some(&x), vec![mode_and_hunks("c.txt", &[])]).expect_err("the toggle");
     assert!(is_stale(&err), "{err:?}");
     assert!(err.to_string().contains("c.txt has no mode change"), "{err}");
