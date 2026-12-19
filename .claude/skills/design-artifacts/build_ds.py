@@ -281,7 +281,7 @@ NOTE = f"""> **This system is kept in the Zanshin repository** (`_bmad-output/im
 """
 write('README.md', NOTE + read('readme.md'))
 write('assets/Logos/README.md', '# Logos\n\nNami (three gold waves on indigo) is the mark; the wordmark is strokes, never a font. Never redraw them, never recolour beyond the three wordmark variants (gold on night, ink on paper, white on black). The splash is always dark (560 × 320); the wave ornament sits at 5% in the ground. The ensō is retired.\n')
-write('assets/Icons/README.md', '# Icons\n\n59 glyphs on a 16-unit grid, one 1.5 stroke, round caps and joins, drawn in `currentColor`; solids only where meaning needs one. Size follows the control (`--icon-xs` 10 … `--icon-rail` 19), never decoration. In components use `Icon name="…"`. U-turn = operations (jj undo) · circular arrow = a change\'s inverse (jj revert).\n')
+write('assets/Icons/README.md', f'# Icons\n\n{len(os.listdir(src("assets/icons/ui")))} glyphs on a 16-unit grid, one 1.5 stroke, round caps and joins, drawn in `currentColor`; solids only where meaning needs one. Size follows the control (`--icon-xs` 10 … `--icon-rail` 19), never decoration. In components use `Icon name="…"`. U-turn = operations (jj undo) · circular arrow = a change\'s inverse (jj revert).\n')
 write('assets/Motion/README.md', '# Motion\n\nThe Nami loader as Lottie: one gaussian swell runs through the waves (1.3s + 0.55s pause). Three files as the repository ships them: `nami_loader.json`, `nami_loader_transparent.json`, `nami_loader_pulse.json`.\n')
 for fname in sorted(os.listdir(src('assets/motion'))):
     copy(src('assets/motion', fname), 'assets/Motion/' + fname)

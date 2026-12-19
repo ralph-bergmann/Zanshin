@@ -5,7 +5,7 @@ description: Use when the Zanshin design system or the app design changes, after
 
 # Design system and designs after Claude Design
 
-Standalone Claude Design (claude.ai/design) closes 2026-12-14. Since 2026-10-29 the work lives here:
+Standalone Claude Design (claude.ai/design) was to close on 2026-12-14. Since 2026-10-29 the work lives here:
 
 | What | Source of truth | Published as |
 |---|---|---|
