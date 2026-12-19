@@ -844,12 +844,14 @@ class GraphDropRow {
   };
 
   /// What a [backwards] row warns of; null for any other row.
-  String? warning(AppLocalizations s) => !backwards
-      ? null
-      : pushLeavesBehind
-      ? s.dragBackwardsWarningRemote
-      : s.dragBackwardsWarning;
+  String? warning(AppLocalizations s) =>
+      backwards ? graphBackwardsWarning(s, pushLeavesBehind: pushLeavesBehind) : null;
 }
+
+/// What a bookmark move that is not a fast-forward warns of, in the drag and in the ref popovers: with
+/// [pushLeavesBehind] ([GraphDrops.pushLeavesBehind]) also of the bookmark on the remote.
+String graphBackwardsWarning(AppLocalizations s, {required bool pushLeavesBehind}) =>
+    pushLeavesBehind ? s.dragBackwardsWarningRemote : s.dragBackwardsWarning;
 
 /// The preview of one target: its Available rows in the fixed order, and the first refusal's words
 /// ([ActionRefusalWords]) among the eight when none is Available.

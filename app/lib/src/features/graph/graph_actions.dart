@@ -1278,8 +1278,12 @@ extension ActionRefusalWords on ActionRefusal {
   String get words => JjMessage(context ?? code).spoken;
 }
 
-/// What a drag previews (Story 10.10). A failed call throws [ZanshinFfiException].
+/// What a drag and the bookmark moves of the ref popovers preview. A failed call throws [ZanshinFfiException].
 abstract interface class GraphDrops {
+  /// The commit ID of the one commit that [revision], as the user typed it, names. Null when it names none or more
+  /// than one, or when jj cannot read it. Takes jj's snapshot first.
+  Future<String?> commitOf(String revision);
+
   /// `RepoHandle.dropActions`: which verbs [source] can run at each of [locations]; writes no operation.
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations);
 
@@ -1294,6 +1298,29 @@ class RepoGraphDrops implements GraphDrops {
   RepoGraphDrops(this._repo);
 
   final ProjectRepo _repo;
+
+  @override
+  Future<String?> commitOf(String revision) async {
+    final RepoHandle handle = _repo.handle;
+    // Reading the log takes jj's snapshot first, so `@` is the commit that the move will find.
+    final String operation = (await handle.opLog(limit: 1)).first.id;
+    // The short change IDs on the cards are unique among these revisions only.
+    final String shortPrefixes = (await handle.logDefaults()).shortPrefixes;
+    try {
+      final List<FoundChange> found = (await handle.findChanges(
+        operation,
+        revision,
+        limit: 2,
+        shortPrefixes: shortPrefixes,
+      )).entries;
+      return found.length == 1 ? found.single.commitId : null;
+    } on ZanshinFfiException catch (error) {
+      if (error.revsetError == null) {
+        rethrow;
+      }
+      return null;
+    }
+  }
 
   @override
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) =>

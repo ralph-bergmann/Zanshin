@@ -1690,6 +1690,44 @@ void main() {
     });
   });
 
+  test('a typed revision is the one commit that jj reads in it; a failure is no "none" (real repo)', () async {
+    final ProjectRepo repo = await openRepo('commit-of');
+    final ZanshinWorker started = await worker();
+    Future<void> shortPrefixes(String revset) => started.configSet(
+      const ConfigScopeTarget(ConfigScope.repo),
+      'revsets.short-prefixes',
+      revset,
+      workspaceRoot: pathOf('commit-of'),
+    );
+    await shortPrefixes('@');
+    // New changes until @ shares its first letter with an older one: that letter is then unique within `@` alone.
+    String at = (await repo.handle.status()).workingCopyChangeId!;
+    final firstLetters = <String>{};
+    while (firstLetters.add(at[0])) {
+      at = (await repo.handle.newChange(<String>[at])).newChangeIds.single;
+    }
+    Future<String> commitAt(String rev) async => (await repo.handle.show(revset: rev)).single.change.commitId;
+    final drops = RepoGraphDrops(repo);
+
+    expect(await drops.commitOf('@-'), await commitAt('@-'));
+    expect(await drops.commitOf(at[0]), await commitAt('@'), reason: 'the short change ID, as the cards mark it');
+    for (final text in <String>['@ | @-', 'none()', 'gone', '@(']) {
+      expect(await drops.commitOf(text), isNull, reason: text);
+    }
+
+    // Broken for `jj log` alone, so the call before the search still answers.
+    await started.configSet(
+      const ConfigScopeTarget(ConfigScope.repo),
+      '--scope',
+      '[{ --when = { commands = ["log"] }, revset-aliases = 1 }]',
+      workspaceRoot: pathOf('commit-of'),
+    );
+    await expectLater(
+      drops.commitOf('@'),
+      throwsA(isA<ZanshinFfiException>().having((error) => error.code, 'code', 'jj.config_error')),
+    );
+  });
+
   test('a push leaves commits behind only where a tracked remote bookmark has them (real repo)', () async {
     // a ← b ← c, the bookmark at c and its one on origin at b. The name is no plain symbol and looks like a glob.
     const name = 'fix/{ui}#1';

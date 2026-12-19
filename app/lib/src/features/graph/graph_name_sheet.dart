@@ -5,18 +5,19 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import 'graph_backwards_line.dart';
 import 'graph_card_menu.dart';
+import 'graph_popover_warning.dart';
 import 'graph_ref_name.dart';
 import 'graph_ref_popover.dart';
-import 'graph_unsigned_notice.dart';
 
-/// The name popover (Story 10.15; Story 11.31: a [GraphRefPopover] beside the card at [anchor], nothing dimmed): the
-/// [request]'s title over "on ‹[id]› ‹[subject]›", one mono field focused at open, the live jj command on [id], and
-/// the small confirm (disabled while the field is empty); ↩ confirms, Esc or a click outside cancels. A ref name (Story
-/// 10.46) has git's refused characters replaced by `_` with a note, and a broken whole-name rule as the field's error,
-/// which disables the confirm and ↩. With [unsigned] (a tag, Story 11.30) a valid name that would make unsigned
-/// commits immutable gets a warn line; the confirm still sets the tag, but a confirm before the line could show reads
-/// first and shows it instead, so the next confirm sets the tag.
+/// The name popover (a [GraphRefPopover] beside the card at [anchor], nothing dimmed): the [request]'s title over
+/// "on ‹[id]› ‹[subject]›", one mono field focused at open, the live jj command on [id], and the small confirm (disabled
+/// while the field is empty); ↩ confirms, Esc or a click outside cancels. A ref name has git's refused characters
+/// replaced by `_` with a note, and a broken whole-name rule as the field's error, which disables the confirm and ↩.
+/// With [unsigned] (a tag) a valid name that would make unsigned commits immutable gets a warn line; the confirm still
+/// sets the tag, but a confirm before the line could show reads first and shows it instead, so the next confirm sets
+/// the tag. With [backwards] (Move to…) a revision the bookmark moves back or across to gets the line in the same way.
 // WHY: Flutter needs a State for the field's text controller and FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphNameSheet extends StatefulWidget {
@@ -30,6 +31,7 @@ class GraphNameSheet extends StatefulWidget {
     this.subject,
     this.initialText = '',
     this.unsigned,
+    this.backwards,
     this.closing = false,
     this.onClosed,
     super.key,
@@ -43,6 +45,10 @@ class GraphNameSheet extends StatefulWidget {
 
   /// The unsigned commits a tag of the typed name would make immutable; null when the sheet sets no tag.
   final GraphUnsignedRead? unsigned;
+
+  /// What the bookmark leaves behind when it moves to the typed revision, as [graphTypedMoveLeavesBehind] answers; null
+  /// when the popover moves no bookmark.
+  final GraphPopoverRead<bool>? backwards;
 
   /// What the sheet asks for.
   final GraphNameRequest request;
@@ -76,7 +82,7 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
     selectedText: widget.request.initialText,
     proposed: widget.request.proposed,
   );
-  late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned]);
+  late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned, _sheet.backwards]);
 
   @override
   void dispose() {
@@ -87,16 +93,20 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _changes,
-    builder: (context, _) => _NameSheetBody(sheet: _sheet, config: widget),
+    // A held confirm outlives its build: it must read the widget that shows when the answer lands.
+    builder: (context, _) => _NameSheetBody(sheet: _sheet, config: widget, closing: () => widget.closing),
   );
 }
 
-/// The name popover as [sheet] stands: the field, the replacement note and the warn line.
+/// The name popover as [sheet] stands: the field, the replacement note and the warn lines.
 class _NameSheetBody extends StatelessWidget {
-  const _NameSheetBody({required this.sheet, required this.config});
+  const _NameSheetBody({required this.sheet, required this.config, required this.closing});
 
   final _NameSheetController sheet;
   final GraphNameSheet config;
+
+  /// Whether the popover leaves now.
+  final ValueGetter<bool> closing;
 
   @override
   Widget build(BuildContext context) {
@@ -108,13 +118,16 @@ class _NameSheetBody extends StatelessWidget {
     final String? error = sheet.error(strings, text, refName: refName);
     final String title = request.title;
     final String shown = config.id?.short() ?? '';
-    final int? unsigned = text.isEmpty || error != null ? null : sheet.unsigned.countFor(text, config.unsigned);
+    final bool ask = text.isNotEmpty && error == null;
+    final int? unsigned = sheet.unsigned.answerFor(text, ask ? config.unsigned : null);
+    final bool? leavesBehind = sheet.backwards.answerFor(text, ask ? config.backwards : null);
     final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
     void confirm() => sheet.confirm(
-      closing: () => config.closing,
+      closing: closing,
       refName: refName,
       strings: strings,
-      read: config.unsigned,
+      unsignedRead: config.unsigned,
+      backwardsRead: config.backwards,
       onConfirm: config.onConfirm,
     );
     return GraphRefPopover(
@@ -140,6 +153,8 @@ class _NameSheetBody extends StatelessWidget {
             text: strings.nameSheetUnsigned(unsigned),
             style: note.copyWith(height: 1.4, color: colors.warn),
           ),
+        if (leavesBehind != null)
+          GraphBackwardsLine(key: ValueKey<String>('name-sheet-backwards-$text'), pushLeavesBehind: leavesBehind),
       ],
     );
   }
@@ -230,8 +245,11 @@ class _NameSheetController extends ChangeNotifier {
   /// Typing and paste take the same path: every edit is cleaned before it lands.
   late final clean = TextInputFormatter.withFunction(_clean);
 
-  /// The tag notice (Story 11.30), for the name typed.
-  final unsigned = GraphUnsignedNotice();
+  /// The warning of a tag that leaves commits unsigned, for the name typed.
+  final unsigned = GraphPopoverWarning<int>();
+
+  /// The warning of a move that leaves commits behind, for the revision typed.
+  final backwards = GraphPopoverWarning<bool>();
 
   /// Whether characters were replaced since the field was last empty (Story 10.46).
   var replaced = false;
@@ -254,26 +272,31 @@ class _NameSheetController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Hands the trimmed text to [onConfirm] unless it is empty, [unchanged], broken (for a [refName]) or the sheet is
-  /// [closing] —
-  /// for a tag ([read]) once its notice had its chance to show.
+  /// Hands the trimmed text to [onConfirm] unless it is empty, [unchanged], broken (for a [refName]) or the popover is
+  /// [closing] — for a tag ([unsignedRead]) and a move ([backwardsRead]) once the warning had its chance to show. A
+  /// popover has one of the two at most.
   void confirm({
     required ValueGetter<bool> closing,
     required bool refName,
     required AppLocalizations strings,
-    required GraphUnsignedRead? read,
+    required GraphUnsignedRead? unsignedRead,
+    required GraphPopoverRead<bool>? backwardsRead,
     required ValueChanged<String> onConfirm,
   }) {
     final String text = _typed;
     if (text.isEmpty || closing() || unchanged(text) || error(strings, text, refName: refName) != null) {
       return;
     }
-    final bool done = unsigned.confirm(text, read, () {
+    void proceed() {
       // A held confirm drops when the name changed while the read was out.
       if (!closing() && _typed == text) {
         onConfirm(text);
       }
-    });
+    }
+
+    final bool done = backwardsRead == null
+        ? unsigned.confirm(text, unsignedRead, proceed)
+        : backwards.confirm(text, backwardsRead, proceed);
     if (!done) {
       // ↩ unfocused the field; the held confirm keeps it, so the next ↩ confirms.
       focus.requestFocus();
@@ -285,6 +308,7 @@ class _NameSheetController extends ChangeNotifier {
     text.dispose();
     focus.dispose();
     unsigned.dispose();
+    backwards.dispose();
     super.dispose();
   }
 

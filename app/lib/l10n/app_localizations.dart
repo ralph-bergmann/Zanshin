@@ -2908,13 +2908,13 @@ abstract class AppLocalizations {
   /// **'Discarded {what} from {target}'**
   String toastDiscarded(String what, String target);
 
-  /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj moves it and warns), when no change left behind is on a remote bookmark that this one tracks.
+  /// Warning before a bookmark move that is not a fast-forward (jj moves it and warns), when no change left behind is on a remote bookmark that this one tracks: under the drag ghost's command, below the field of Move to… and below the list of the move picker. VoiceOver hears it too.
   ///
   /// In en, this message translates to:
   /// **'The bookmark leaves commits behind.'**
   String get dragBackwardsWarning;
 
-  /// dragBackwardsWarning when a change left behind is also on a remote bookmark that this one tracks.
+  /// dragBackwardsWarning, in the same three places, when a change left behind is also on a remote bookmark that this one tracks.
   ///
   /// In en, this message translates to:
   /// **'The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.'**
@@ -4533,6 +4533,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'jj moves it there and shows a warning.'**
   String get moveSheetDirectionTooltip;
+
+  /// Move picker: what VoiceOver hears when the keyboard moves to a row with the backwards or sideways pill, or to one that jj refuses to move; name is the bookmark's, note the pill's word or jj's reason. Any other row is its name alone.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {note}'**
+  String moveSheetRowSpoken(String name, String note);
 
   /// Move picker row: the change the ref is on now; id is its short change id, subject its first line (may be empty).
   ///

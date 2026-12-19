@@ -5,21 +5,26 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
-import 'package:zanshin/src/features/graph/graph_unsigned_notice.dart';
+import 'package:zanshin/src/features/graph/graph_popover_warning.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/bold_marks.dart';
 import '../../helpers/fake_bookmark_list.dart';
+import '../../helpers/fake_graph_drops.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/jj_marker.dart';
+import '../../helpers/peek_ids.dart' show recordAnnouncements;
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
+
+final _en = AppLocalizationsEn();
 
 // T (the target) → Y → Z; W beside T on Y's parent Z.
 const _t = 'tttttttttttttttttttttttt';
@@ -141,6 +146,12 @@ void main() {
       );
       await tester.pump();
       await tester.pump(ZsMotion.full.durPop);
+    }
+
+    /// Rests on a row, so its questions are asked and answered.
+    Future<void> pause(WidgetTester tester) async {
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
     }
 
     Finder row(String name) => find.bySemanticsIdentifier('move-sheet-row-$name');
@@ -284,10 +295,10 @@ void main() {
     testWidgets('a backwards row keeps Move on with no switch; its pill says jj warns; ↩ runs the plain move', (
       tester,
     ) async {
-      final drops = _Drops((name) => _outcome(backwards: name == 'feature/auth-flow'));
-      await pump(tester, read: () async => bookmarks, drops: drops);
+      final FakeGraphDrops drops = _history();
+      await pump(tester, read: () async => bookmarks, drops: drops, target: _y);
       await tester.pump();
-      expect(find.text('backwards'), findsOneWidget, reason: 'T is above Z');
+      expect(find.text('backwards'), findsOneWidget, reason: 'T is above Y');
       final ZsTooltip tooltip = tester.widget<ZsTooltip>(
         find.ancestor(of: find.text('backwards'), matching: find.byType(ZsTooltip)),
       );
@@ -296,21 +307,146 @@ void main() {
       expect(moveButton.onPressed, isNotNull);
       expect(find.byKey(const ValueKey<String>('move-sheet-reason')), findsNothing);
       expect(find.bySemanticsIdentifier('move-sheet-allow'), findsNothing);
-      expect(text(tester, 'move-sheet-command'), 'jj bookmark move feature/auth-flow --to zzzzzzzz');
+      expect(text(tester, 'move-sheet-command'), 'jj bookmark move feature/auth-flow --to yyyyyyyy');
+      await pause(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(
         confirmed.single,
         isA<GraphBookmarkMove>()
             .having((a) => a.names, 'names', <String>['feature/auth-flow'])
-            .having((a) => a.to, 'to', _z)
-            .having((a) => a.command, 'command', 'jj bookmark move feature/auth-flow --to $_z'),
+            .having((a) => a.to, 'to', _y)
+            .having((a) => a.command, 'command', 'jj bookmark move feature/auth-flow --to $_y'),
       );
       expect(
-        drops.calls.map((c) => (c.$1 as BookmarkDropSource).name).toSet(),
-        <String>{'feature/auth-flow', 'feature/onboarding/pager', 'main'},
+        <String>[
+          for (final (DropsQuestion question, String name) in drops.asked)
+            if (question == DropsQuestion.direction) name,
+        ],
+        unorderedEquals(<String>['feature/auth-flow', 'feature/onboarding/pager', 'here']),
         reason: 'one check per built row',
       );
+    });
+
+    group('a move that leaves commits behind', () {
+      // Onto Y: `here` (on Z) moves forward, `feature/auth-flow` (on T) backwards, `feature/onboarding/pager` (on W)
+      // sideways.
+      final rows = <Bookmark>[
+        localRow('here', _z),
+        localRow('feature/auth-flow', _t),
+        localRow('feature/onboarding/pager', _w),
+      ];
+      final String warning = _en.dragBackwardsWarning;
+
+      Future<void> open(WidgetTester tester, GraphDrops drops) async {
+        await pump(tester, read: () async => rows, drops: drops, target: _y);
+        await tester.pump();
+      }
+
+      Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      testWidgets('↓ to a row that moves backwards: the warning below the list; a forward row has none', (
+        tester,
+      ) async {
+        await open(tester, _history());
+        await pause(tester);
+        expect(find.textContaining(warning), findsNothing, reason: 'the first row moves forward');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await pause(tester);
+        final Finder line = find.text(warning);
+        expect(line, findsOneWidget);
+        expect(tester.widget<Text>(line).style!.color, ZsColors.of(tester.element(line)).warn);
+        expect(
+          tester.getTopLeft(line).dy,
+          greaterThan(tester.getBottomLeft(row('feature/onboarding/pager')).dy),
+          reason: 'below the list',
+        );
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(find.textContaining(warning), findsNothing);
+      });
+
+      testWidgets('only the row under the keyboard is asked about a push; with commits there: both sentences', (
+        tester,
+      ) async {
+        final FakeGraphDrops drops = _history(tracked: const <String, String>{'feature/onboarding/pager': _w});
+        List<String> pushes() => <String>[
+          for (final (DropsQuestion question, String name) in drops.asked)
+            if (question == DropsQuestion.push) name,
+        ];
+        await open(tester, drops);
+        await pause(tester);
+        expect(pushes(), isEmpty, reason: 'a forward row leaves nothing behind');
+        // Past a backwards row, without a pause on it.
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await pause(tester);
+        expect(pushes(), <String>['feature/onboarding/pager']);
+        expect(find.text(_en.dragBackwardsWarningRemote), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        await pause(tester);
+        expect(pushes(), hasLength(1), reason: 'left before the pause, so not asked');
+      });
+
+      testWidgets('when the question about the push fails: the first sentence', (tester) async {
+        await open(
+          tester,
+          _history(tracked: const <String, String>{'feature/auth-flow': _t})..failing.add(DropsQuestion.push),
+        );
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await pause(tester);
+        expect(find.text(warning), findsOneWidget);
+      });
+
+      testWidgets('↩ before the warning could show: the warning and no move; the next ↩ moves', (tester) async {
+        await open(tester, _history());
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(confirmed, isEmpty);
+        expect(find.text(warning), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(
+          confirmed.single,
+          isA<GraphBookmarkMove>().having((a) => a.names, 'names', <String>['feature/auth-flow']),
+        );
+      });
+
+      testWidgets('VoiceOver hears the row the keyboard is on, with its direction, and the warning', (tester) async {
+        final List<String> announced = recordAnnouncements(tester);
+        await open(tester, _history());
+        expect(announced, <String>['here'], reason: 'the first row, once the list is read');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(announced.skip(1), <String>['feature/auth-flow, backwards']);
+        await pause(tester);
+        expect(announced.skip(2), <String>[warning]);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await pause(tester);
+        expect(announced.skip(3), <String>['feature/onboarding/pager, sideways', warning]);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await pause(tester);
+        expect(announced.skip(5), <String>['here'], reason: 'a forward row: only its name');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(announced.skip(6), <String>['feature/auth-flow, backwards', warning], reason: 'its answers are known');
+        await tester.enterText(find.byType(EditableText), 'pager');
+        await tester.pump();
+        expect(announced.skip(8), <String>['feature/onboarding/pager, sideways', warning], reason: 'a new first row');
+      });
+
+      testWidgets('VoiceOver hears a row once its check has answered, so it is not told half of it', (tester) async {
+        final List<String> announced = recordAnnouncements(tester);
+        final gate = Completer<void>();
+        await open(tester, _history()..gates[DropsQuestion.direction] = gate);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(announced, isEmpty);
+        gate.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(announced, <String>['feature/auth-flow, backwards']);
+      });
     });
 
     testWidgets('a sideways row says so; a pending check keeps Move off; a refused row shows the reason', (
@@ -321,6 +457,7 @@ void main() {
             ? _outcome(status: ActionStatus.refused, r: _immutableHeadsRefusal)
             : _outcome(backwards: name == 'feature/auth-flow'),
       )..gate = Completer<void>();
+      final List<String> announced = recordAnnouncements(tester);
       await pump(tester, read: () async => bookmarks, drops: drops, target: _w);
       final ZsButton movePending = move(tester);
       expect(movePending.onPressed, isNull, reason: 'the check is pending');
@@ -333,6 +470,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       expect(text(tester, 'move-sheet-reason'), _immutableHeadsRefusal.context);
+      expect(announced.last, 'main, ${_immutableHeadsRefusal.context}', reason: 'VoiceOver hears why Move is off');
       final ZsButton moveRefused = move(tester);
       expect(moveRefused.onPressed, isNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -408,6 +546,7 @@ void main() {
     testWidgets('a tag on origin warns; a local one gets the --allow-move note; Move runs jj tag set --allow-move', (
       tester,
     ) async {
+      final List<String> announced = recordAnnouncements(tester);
       await pump(tester, tag: true, read: () async => tags);
       expect(find.byType(ZsSwitch), findsNothing);
       expect(
@@ -418,6 +557,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       expect(text(tester, 'move-sheet-note'), 'A tag that already exists moves only with --allow-move.');
+      expect(announced, <String>['v1.5.0-rc1', 'v1.4'], reason: 'VoiceOver hears the row the keyboard is on');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
@@ -440,9 +580,7 @@ void main() {
         read: () async => tags,
         unsigned: (name) async {
           asked.add(name);
-          return <UnsignedCommit>[
-            if (name == 'v1.4') UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 1),
-          ];
+          return name == 'v1.4' ? 1 : null;
         },
       );
       final Finder notice = find.byKey(const ValueKey<String>('move-sheet-unsigned'));
@@ -474,7 +612,7 @@ void main() {
         read: () async => tags,
         unsigned: (name) async {
           asked.add(name);
-          return <UnsignedCommit>[UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 1)];
+          return 1;
         },
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -492,7 +630,7 @@ void main() {
     });
 
     testWidgets('Story 11.30: with nothing left unsigned an immediate ↩ on a tag moves it', (tester) async {
-      await pump(tester, tag: true, read: () async => tags, unsigned: (name) async => const <UnsignedCommit>[]);
+      await pump(tester, tag: true, read: () async => tags, unsigned: (name) async => null);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -528,8 +666,27 @@ class _Drops implements GraphDrops {
   }
 
   @override
-  Future<bool> pushLeavesBehind(String bookmark, {required String to}) => fail('only a drag asks');
+  Future<String?> commitOf(String revision) => fail('the picker takes no revision');
+
+  @override
+  Future<bool> pushLeavesBehind(String bookmark, {required String to}) async => false;
 }
+
+/// The moves of the tests' bookmarks in [_layout]'s history; [tracked] as in [FakeGraphDrops].
+FakeGraphDrops _history({Map<String, String> tracked = const <String, String>{}}) => FakeGraphDrops(
+  parents: const <String, List<String>>{
+    _t: <String>[_y],
+    _y: <String>[_z],
+    _w: <String>[_z],
+    _z: <String>[],
+  },
+  bookmarks: const <String, String>{
+    'here': _z,
+    'feature/auth-flow': _t,
+    'feature/onboarding/pager': _w,
+  },
+  tracked: tracked,
+);
 
 ActionOutcome _outcome({ActionStatus status = ActionStatus.available, bool backwards = false, ActionRefusal? r}) =>
     ActionOutcome(status: status, refusal: r, combinedDescriptionNeeded: false, movesBackwards: backwards);

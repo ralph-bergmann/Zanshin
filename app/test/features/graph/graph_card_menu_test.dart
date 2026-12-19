@@ -36,9 +36,11 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/app_fonts.dart';
 import '../../helpers/fake_bookmark_list.dart';
+import '../../helpers/fake_graph_drops.dart';
 import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/immutable_refusal.dart';
+import '../../helpers/peek_ids.dart' show recordAnnouncements;
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
@@ -1564,7 +1566,7 @@ void main() {
 
     testWidgets('Story 10.46: the bookmark popover\'s Move existing here… checks through the graph\'s drops; a '
         'backwards move runs without a flag', (tester) async {
-      await pump(tester, bookmarks: () async => _rows(tracked: false), drops: _BackwardsDrops());
+      await pump(tester, bookmarks: () async => _rows(tracked: false), drops: _drops());
       cards(tester).openBookmarks(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
       await settle(tester);
       await tapRow(tester, 'Move existing here…');
@@ -1578,6 +1580,9 @@ void main() {
       );
       expect(move().onPressed, isNotNull);
       expect(find.byKey(const ValueKey<String>('move-sheet-reason')), findsNothing);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(find.text(_en.dragBackwardsWarning), findsOneWidget);
       await tester.tap(find.bySemanticsIdentifier('move-sheet-confirm'));
       await tester.pump();
       await tester.pump(m.durExitLg);
@@ -1736,6 +1741,209 @@ void main() {
         await tester.pump();
         expect(find.text('Must not be “@” alone'), findsNothing);
         expect(confirm(tester).onPressed, isNotNull);
+        await finish(tester);
+      });
+    });
+
+    group('Move to… says before the move that the bookmark leaves commits behind', () {
+      /// Opens Move to… of `b-mark` over [drops].
+      Future<void> open(WidgetTester tester, FakeGraphDrops? drops) async {
+        await pump(tester, bookmarks: () async => _rows(tracked: true), drops: drops);
+        cards(tester).openBookmarks(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
+        await settle(tester);
+        await tester.tap(find.text('b-mark'));
+        await settle(tester);
+        await tapRow(tester, 'Move to…');
+      }
+
+      Future<void> type(WidgetTester tester, String text) async {
+        await tester.enterText(find.byType(EditableText), text);
+        await tester.pump();
+      }
+
+      /// Types [text] and pauses, so jj is asked about it.
+      Future<void> typeAndPause(WidgetTester tester, String text) async {
+        await type(tester, text);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+      }
+
+      /// Lets an answer arrive and the popover leave, if it does.
+      Future<void> land(WidgetTester tester) async {
+        await tester.pump();
+        await tester.pump(m.durExitLg);
+        await tester.pump();
+      }
+
+      Future<void> enter(WidgetTester tester) async {
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await land(tester);
+      }
+
+      final Finder warning = find.text(_en.dragBackwardsWarning);
+      final Finder anyWarning = find.textContaining(_en.dragBackwardsWarning);
+
+      testWidgets('behind: the warning below the field; ahead: none, not even while that answer is out', (
+        tester,
+      ) async {
+        final FakeGraphDrops drops = _drops();
+        await open(tester, drops);
+        await typeAndPause(tester, '@--');
+        expect(warning, findsOneWidget);
+        expect(tester.widget<Text>(warning).style!.color, ZsColors.of(tester.element(warning)).warn);
+        expect(
+          tester.getTopLeft(warning).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(find.byType(ZsTextField)).dy),
+        );
+        final gate = Completer<void>();
+        drops.gates[DropsQuestion.commit] = gate;
+        await typeAndPause(tester, '@');
+        expect(drops.asked.last, (DropsQuestion.commit, '@'));
+        expect(anyWarning, findsNothing, reason: 'the answer for @ is out');
+        gate.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(anyWarning, findsNothing, reason: '@ is ahead');
+        await finish(tester);
+      });
+
+      for (final (where, text) in <(String, String)>[('behind', '@--'), ('beside', 'side')]) {
+        testWidgets('$where and pushed: both sentences', (tester) async {
+          await open(tester, _drops(tracked: true));
+          await typeAndPause(tester, text);
+          expect(find.text(_en.dragBackwardsWarningRemote), findsOneWidget);
+          await finish(tester);
+        });
+      }
+
+      testWidgets('when only the question about the push fails: the first sentence', (tester) async {
+        await open(tester, _drops(tracked: true)..failing.add(DropsQuestion.push));
+        await typeAndPause(tester, 'side');
+        expect(warning, findsOneWidget);
+        await finish(tester);
+      });
+
+      testWidgets('its own change, a forward move and a text jj cannot read: no warning; jj answers on Move', (
+        tester,
+      ) async {
+        await open(tester, _drops());
+        for (final text in <String>['b-mark', '@', 'nope']) {
+          await typeAndPause(tester, text);
+          expect(anyWarning, findsNothing, reason: text);
+        }
+        await enter(tester);
+        expect(actions.ran.single.command, 'jj bookmark move b-mark --to nope');
+        await finish(tester);
+      });
+
+      for (final question in <DropsQuestion>[DropsQuestion.commit, DropsQuestion.direction]) {
+        testWidgets('the question about the ${question.name} fails: no warning, and one ↩ moves', (tester) async {
+          await open(tester, _drops()..failing.add(question));
+          await typeAndPause(tester, '@--');
+          expect(anyWarning, findsNothing);
+          await enter(tester);
+          expect(actions.ran.single.command, 'jj bookmark move b-mark --to @--');
+          await finish(tester);
+        });
+
+        testWidgets('↩ before the question about the ${question.name} fails: one ↩ moves, once it failed', (
+          tester,
+        ) async {
+          final gate = Completer<void>();
+          await open(
+            tester,
+            _drops()
+              ..failing.add(question)
+              ..gates[question] = gate,
+          );
+          await type(tester, '@--');
+          await enter(tester);
+          expect(actions.ran, isEmpty, reason: 'the answer is out');
+          gate.complete();
+          await land(tester);
+          expect(actions.ran.single.command, 'jj bookmark move b-mark --to @--');
+          await finish(tester);
+        });
+
+        testWidgets('the question about the ${question.name} failed once: ↩ asks again, so the warning and no move', (
+          tester,
+        ) async {
+          final FakeGraphDrops drops = _drops()..failing.add(question);
+          await open(tester, drops);
+          await typeAndPause(tester, '@--');
+          expect(anyWarning, findsNothing);
+          drops.failing.clear();
+          await enter(tester);
+          expect(actions.ran, isEmpty);
+          expect(warning, findsOneWidget);
+          await finish(tester);
+        });
+      }
+
+      testWidgets('↩ before the answer of a backwards move: the warning and no move; the next ↩ moves', (
+        tester,
+      ) async {
+        final FakeGraphDrops drops = _drops();
+        await open(tester, drops);
+        await type(tester, '@--');
+        await enter(tester);
+        expect(actions.ran, isEmpty);
+        expect(warning, findsOneWidget);
+        await enter(tester);
+        expect(actions.ran.single.command, 'jj bookmark move b-mark --to @--');
+        expect(drops.asked.where((asked) => asked.$1 == DropsQuestion.commit), hasLength(1), reason: 'asked once');
+        await finish(tester);
+      });
+
+      testWidgets('↩ before the answer of a forward move: one ↩ moves, once the answer is there', (tester) async {
+        final gate = Completer<void>();
+        await open(tester, _drops()..gates[DropsQuestion.direction] = gate);
+        await type(tester, '@');
+        await enter(tester);
+        expect(actions.ran, isEmpty, reason: 'the answer is out');
+        gate.complete();
+        await land(tester);
+        expect(actions.ran.single.command, 'jj bookmark move b-mark --to @');
+        await finish(tester);
+      });
+
+      testWidgets('Esc while ↩ waits for the answer: the bookmark stays', (tester) async {
+        final gate = Completer<void>();
+        await open(tester, _drops()..gates[DropsQuestion.direction] = gate);
+        await type(tester, '@');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.byType(GraphNameSheet), findsOneWidget, reason: 'it still fades');
+        gate.complete();
+        await land(tester);
+        expect(actions.ran, isEmpty);
+        expect(find.byType(GraphNameSheet), findsNothing);
+        await finish(tester);
+      });
+
+      testWidgets('VoiceOver hears the warning each time it appears', (tester) async {
+        final List<String> announced = recordAnnouncements(tester);
+        await open(tester, _drops());
+        final String text = _en.dragBackwardsWarning;
+        await typeAndPause(tester, '@--');
+        expect(announced, <String>[text]);
+        await typeAndPause(tester, '@');
+        expect(announced, <String>[text]);
+        await typeAndPause(tester, 'side');
+        expect(announced, <String>[text, text]);
+        // Its answer is known, so one warning replaces the other at once.
+        await type(tester, '@--');
+        expect(announced, <String>[text, text, text]);
+        await finish(tester);
+      });
+
+      testWidgets('without the previews ↩ moves at once', (tester) async {
+        await open(tester, null);
+        await type(tester, '@--');
+        await enter(tester);
+        expect(actions.ran.single.command, 'jj bookmark move b-mark --to @--');
         await finish(tester);
       });
     });
@@ -1942,27 +2150,23 @@ Map<String, GraphSheetRequest> _requests() {
   };
 }
 
-/// Previews every bookmark move as not a fast-forward.
-class _BackwardsDrops implements GraphDrops {
-  @override
-  Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) async => const DropActions(
-    actions: <DropAction>[
-      DropAction(
-        verb: DropVerb.bookmarkMove,
-        location: 0,
-        outcome: ActionOutcome(
-          status: ActionStatus.available,
-          refusal: null,
-          combinedDescriptionNeeded: false,
-          movesBackwards: true,
-        ),
-      ),
-    ],
-  );
-
-  @override
-  Future<bool> pushLeavesBehind(String bookmark, {required String to}) => fail('only a drag asks');
-}
+/// The moves of [_rows]' bookmarks in [_layout]'s history around B; `b-mark` is on origin at B too when it is
+/// [tracked].
+FakeGraphDrops _drops({bool tracked = false}) => FakeGraphDrops(
+  parents: const <String, List<String>>{
+    _at: <String>[_b],
+    _b: <String>[_empty],
+    _side: <String>[_empty],
+    _empty: <String>[],
+  },
+  bookmarks: const <String, String>{'b-mark': _b, 'at-mark': _at},
+  tracked: <String, String>{if (tracked) 'b-mark': _b},
+  revisions: const <String, List<String>>{
+    '@': <String>[_at],
+    '@--': <String>[_empty],
+    'side': <String>[_side],
+  },
+);
 
 /// Runs every action as the worker does: each writes one operation `op<n>` (the head follows), except a command jj
 /// refuses ([refuse]: it throws jj's refusal, writing nothing) and one that writes no operation ([noOp]: it answers

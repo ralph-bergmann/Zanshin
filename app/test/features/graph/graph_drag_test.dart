@@ -2003,6 +2003,9 @@ class _Drops implements GraphDrops {
   _DropAnswer answer = (_, _) => _changeRows(_available);
 
   @override
+  Future<String?> commitOf(String revision) => fail('a drag types no revision');
+
+  @override
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) {
     calls.add((source, locations));
     if (hold) {

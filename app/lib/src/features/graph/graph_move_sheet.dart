@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -10,14 +11,15 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import 'graph_actions.dart';
+import 'graph_backwards_line.dart';
 import 'graph_card.dart' show graphRunKey;
 import 'graph_card_menu.dart';
 import 'graph_change_id.dart';
 import 'graph_content.dart';
 import 'graph_layout.dart';
+import 'graph_popover_warning.dart';
 import 'graph_ref_popover.dart';
 import 'graph_search_highlight.dart';
-import 'graph_unsigned_notice.dart';
 
 final _log = Logger('zanshin.graph.move');
 
@@ -34,12 +36,15 @@ GraphAction graphMoveAction({required bool tag, required String name, required S
 /// A check per bookmark name: `done` once the preview answered, `check` its answer (null: unknown).
 typedef _CheckState = ({bool done, GraphMoveCheck? check});
 
-/// The move picker of "Move existing here…" (Story 10.46; Story 11.31: a [GraphRefPopover] 360 wide beside the card at
-/// [anchor]) with a mono field that filters the existing local bookmarks (or tags when [tag]) read through [read], each
-/// row with its current change; ↑ ↓ move the keyboard row, ↩ confirms; the first Esc detaches the list, the next one
-/// or a click outside cancels. A bookmark row that is not a fast-forward ([drops]' preview, [graphBookmarkMoveCheck])
-/// carries a backwards or sideways pill (jj moves it and warns); a refused one shows jj's reason in the footer. A tag
-/// on a remote warns that it is published. [onConfirm] gets the action on [targetKey]; the command shows it on [id].
+/// The move picker of "Move existing here…" (a [GraphRefPopover] 360 wide beside the card at [anchor]) with a mono field
+/// that filters the existing local bookmarks (or tags when [tag]) read through [read], each row with its current
+/// change; ↑ ↓ move the keyboard row, ↩ confirms; the first Esc detaches the list, the next one or a click outside
+/// cancels. A bookmark row that is not a fast-forward ([drops]' preview, [graphBookmarkMoveCheck]) carries a backwards
+/// or sideways pill (jj moves it and warns), and while the keyboard is on it a line below the list says what the move
+/// leaves behind. Move is off until a row's direction is known; a confirm after that, but before the line could show,
+/// shows it instead, and the next one moves. A refused row shows jj's reason in the footer. A tag on a remote warns
+/// that it is published. VoiceOver hears each row the keyboard moves to. [onConfirm] gets the action on [targetKey];
+/// the command shows it on [id].
 // WHY: Flutter needs a State for the field's text controller and FocusNode and the list's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphMoveSheet extends StatefulWidget {
@@ -111,7 +116,7 @@ class GraphMoveSheet extends StatefulWidget {
 
 class _GraphMoveSheetState extends State<GraphMoveSheet> {
   final _sheet = _MoveSheetController();
-  late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned]);
+  late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned, _sheet.backwards]);
 
   @override
   void initState() {
@@ -121,6 +126,13 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
       ..activations.addListener(
         () => _sheet.confirm(closing: () => widget.closing, read: widget.unsigned, onConfirm: widget.onConfirm),
       )
+      // Focus stays in the field, so nothing else tells VoiceOver which row the keyboard is on.
+      ..addListener(() {
+        if (_sheet.takeUnspoken() case final Bookmark row) {
+          final String words = _spokenRow(context.l10n, _sheet, row);
+          unawaited(SemanticsService.sendAnnouncement(View.of(context), words, Directionality.of(context)));
+        }
+      })
       ..follow(targetKey: widget.targetKey, tag: widget.tag, layout: widget.layout, drops: widget.drops)
       ..start(widget.read);
   }
@@ -147,7 +159,7 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
   }
 }
 
-/// The move picker's popover as [sheet] stands: the field, the list, the tag's note, and the warn line.
+/// The move picker's popover as [sheet] stands: the field, the list, the tag's note, and the warn lines.
 class _MoveSheetBody extends StatelessWidget {
   const _MoveSheetBody({required this.sheet, required this.config, required this.confirm});
 
@@ -165,7 +177,8 @@ class _MoveSheetBody extends StatelessWidget {
     final String title = config.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
     final String label = config.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
     final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
-    final int? unsigned = config.tag && picked != null ? sheet.unsigned.countFor(picked.name, config.unsigned) : null;
+    final int? unsigned = config.tag && picked != null ? sheet.unsigned.answerFor(picked.name, config.unsigned) : null;
+    final bool? leavesBehind = sheet.backwards.answerFor(picked?.name ?? '', sheet.pushReadOf(picked));
     return GraphRefPopover(
       anchor: config.anchor,
       width: GraphRefPopover.moveWidth,
@@ -196,6 +209,11 @@ class _MoveSheetBody extends StatelessWidget {
           _UnsignedLine(
             text: strings.moveSheetUnsigned(unsigned),
             style: note.copyWith(color: colors.warn),
+          ),
+        if (picked != null && leavesBehind != null)
+          GraphBackwardsLine(
+            key: ValueKey<String>('move-sheet-backwards-${picked.name}'),
+            pushLeavesBehind: leavesBehind,
           ),
       ],
     );
@@ -294,8 +312,11 @@ class _MoveSheetController extends ChangeNotifier {
   /// Ticks each time ↩ activates the keyboard row.
   final activations = ValueNotifier<int>(0);
 
-  /// The tag notice (Story 11.30), for the picked tag.
-  final unsigned = GraphUnsignedNotice();
+  /// The warning of a tag that leaves commits unsigned, for the picked tag.
+  final unsigned = GraphPopoverWarning<int>();
+
+  /// The warning of a move that leaves commits behind, for the picked bookmark.
+  final backwards = GraphPopoverWarning<bool>();
 
   final _checks = <String, _CheckState>{};
   final _rowKeys = <String, GlobalKey>{};
@@ -305,6 +326,9 @@ class _MoveSheetController extends ChangeNotifier {
 
   /// Whether the read failed.
   var failed = false;
+
+  /// The name of the row VoiceOver heard last, until the keyboard is on none or on one whose check is out.
+  String? _spoken;
 
   /// The sheet's target, kind, layout and move preview, as last handed in.
   late String _targetKey;
@@ -401,6 +425,36 @@ class _MoveSheetController extends ChangeNotifier {
     return pending;
   }
 
+  /// Whether [row]'s check is out.
+  bool checking(Bookmark row) => checkOf(row)?.done == false;
+
+  /// The direction [row] shows and is warned of; null for a forward move, a refused or unknown one, and a tag.
+  GraphMoveDirection? directionOf(Bookmark row) => graphWarnedDirection(checkOf(row)?.check);
+
+  /// The picked row, once, when it is another one than VoiceOver heard last; the caller announces it. Null while no row
+  /// is picked or the row's check is out, as its direction comes with its name.
+  Bookmark? takeUnspoken() {
+    final Bookmark? row = picked();
+    if (row == null || checking(row)) {
+      _spoken = null;
+      return null;
+    }
+    if (row.name == _spoken) {
+      return null;
+    }
+    _spoken = row.name;
+    return row;
+  }
+
+  /// The read that tells which warning the [picked] row gets; null when it gets none. Each costs jj a search, so only
+  /// that row asks.
+  GraphPopoverRead<bool>? pushReadOf(Bookmark? picked) {
+    final GraphDrops? drops = _drops;
+    return drops == null || picked == null || directionOf(picked) == null
+        ? null
+        : (name) => graphPushLeavesBehind(drops, name, to: _targetKey);
+  }
+
   /// The action moving [row] to [id].
   GraphAction action(Bookmark row, String id) => graphMoveAction(tag: _tag, name: row.name, id: id);
 
@@ -409,18 +463,11 @@ class _MoveSheetController extends ChangeNotifier {
     if (_tag) {
       return null;
     }
-    final _CheckState? state = checkOf(row);
-    if (state == null) {
-      return null;
-    }
-    if (!state.done) {
-      return '';
-    }
-    return state.check?.refusal;
+    return checking(row) ? '' : checkOf(row)?.check?.refusal;
   }
 
   /// Hands the picked move to [onConfirm] unless none is picked, the sheet is [closing] or Move is off — for a tag
-  /// ([read]) once its notice had its chance to show (Story 11.30).
+  /// ([read]) and a move that leaves commits behind once the warning had its chance to show.
   void confirm({
     required ValueGetter<bool> closing,
     required GraphUnsignedRead? read,
@@ -433,12 +480,16 @@ class _MoveSheetController extends ChangeNotifier {
     final GraphLayout? layout = _layout;
     // A divergent @ runs as `@`: jj resolves it after the pre-verb snapshot.
     final GraphAction move = action(row, layout == null ? _targetKey : graphRunKey(layout, _targetKey));
-    final bool done = unsigned.confirm(row.name, _tag ? read : null, () {
+    void proceed() {
       // A held confirm drops when another row was picked while the read was out.
       if (!closing() && picked()?.name == row.name) {
         onConfirm(move);
       }
-    });
+    }
+
+    final bool done = _tag
+        ? unsigned.confirm(row.name, read, proceed)
+        : backwards.confirm(row.name, pushReadOf(row), proceed);
     if (!done) {
       // A submit unfocuses the field; the held confirm keeps it, so the next ↩ confirms.
       focus.requestFocus();
@@ -466,6 +517,7 @@ class _MoveSheetController extends ChangeNotifier {
     text.dispose();
     focus.dispose();
     unsigned.dispose();
+    backwards.dispose();
     super.dispose();
   }
 
@@ -515,6 +567,14 @@ class _MoveSheetController extends ChangeNotifier {
       }
     });
   }
+}
+
+/// What VoiceOver hears for the [row] the keyboard moved to: its name, with the direction its pill shows or the reason
+/// why Move is off.
+String _spokenRow(AppLocalizations strings, _MoveSheetController sheet, Bookmark row) {
+  final GraphMoveDirection? direction = sheet.directionOf(row);
+  final String? note = direction == null ? sheet.blocked(row) : strings.moveSheetDirection(direction.name);
+  return note == null ? row.name : strings.moveSheetRowSpoken(row.name, note);
 }
 
 /// The one line saying why [sheet] lists no [rows] (refs when [tag]); null when it lists some.
@@ -616,7 +676,7 @@ class _MoveRow extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final String query = sheet.text.text;
     final int at = query.isEmpty ? -1 : row.name.toLowerCase().indexOf(query.toLowerCase());
-    final GraphMoveCheck? check = sheet.checkOf(row)?.check;
+    final GraphMoveDirection? direction = sheet.directionOf(row);
     final GraphLayout? layout = this.layout;
     final int? node = layout == null ? null : _nodeOf(layout, row);
     final String subject = layout != null && node != null
@@ -638,10 +698,10 @@ class _MoveRow extends StatelessWidget {
               ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.text),
             ),
           ),
-          if (check != null && check.refusal == null && check.direction != GraphMoveDirection.forward)
+          if (direction != null)
             ZsTooltip(
               message: strings.moveSheetDirectionTooltip,
-              child: _WarnPill(strings.moveSheetDirection(check.direction.name)),
+              child: _WarnPill(strings.moveSheetDirection(direction.name)),
             ),
           // The 360-wide popover shares the row between the name and its change.
           Flexible(

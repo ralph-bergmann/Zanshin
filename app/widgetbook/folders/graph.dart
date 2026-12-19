@@ -105,7 +105,6 @@ import 'package:zanshin_core/zanshin_core.dart'
         SkippedPath,
         SquashPlan,
         TemplateFault,
-        UnsignedCommit,
         ZanshinFfiException,
         ZanshinWarning;
 import 'package:zanshin_settings/zanshin_settings.dart'
@@ -346,6 +345,10 @@ final graphFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Name, rule error',
           builder: (context) => _BesideCard(popover: (context, anchor) => _NameSheet(anchor, 'release/1.5.')),
+        ),
+        WidgetbookUseCase(
+          name: 'Move to…, backwards',
+          builder: (context) => _BesideCard(chip: true, popover: (context, anchor) => _MoveToPopover(anchor)),
         ),
         WidgetbookUseCase(
           name: 'Move picker, bookmark',
@@ -2527,22 +2530,43 @@ class _TagSheet extends StatelessWidget {
       id: _popoverId,
       subject: _popoverSubject,
       initialText: text,
-      unsigned: (_) async => _unsignedDemo(2),
+      unsigned: (_) async => 2,
       onConfirm: (_) {},
       onCancel: () {},
     );
   }
 }
 
-/// [count] demo commits sign-on-push would skip.
-List<UnsignedCommit> _unsignedDemo(int count) => <UnsignedCommit>[
-  for (var i = 0; i < count; i++)
-    UnsignedCommit(
-      commitId: '${'9e8f7a6b5c4d'.substring(i)}${'0123456789ab' * 4}'.substring(0, 40), // l10n-ignore: demo data
-      changeId: '${'kpqxyw'[i]}${'tnvoyqrwpmlk' * 3}'.substring(0, 32), // l10n-ignore: demo data
-      changePrefixLen: 3,
-    ),
-];
+/// The Move to… popover at [anchor] opened with a revision typed that lies behind the bookmark, where a push takes
+/// commits off the bookmark on the remote too.
+class _MoveToPopover extends StatelessWidget {
+  const _MoveToPopover(this.anchor);
+
+  final GraphRefAnchor anchor;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    const bookmark = 'feature/auth-flow'; // l10n-ignore: demo data
+    return GraphNameSheet(
+      request: GraphNameRequest(
+        title: s.nameSheetMoveToTitle(bookmark),
+        label: s.nameSheetRevisionLabel,
+        confirm: s.nameSheetMove,
+        action: (text, _) => GraphBookmarkMove(const <String>[bookmark], to: text),
+        refName: false,
+        moves: bookmark,
+      ),
+      anchor: anchor,
+      id: _popoverId,
+      subject: _popoverSubject,
+      initialText: 'trunk()', // l10n-ignore: demo data
+      backwards: (_) async => true,
+      onConfirm: (_) {},
+      onCancel: () {},
+    );
+  }
+}
 
 /// The demo refs the move picker lists: bookmarks (the pager one on a divergent commit), or tags with one on origin.
 List<Bookmark> _moveRefs({required bool tag}) {
@@ -2587,7 +2611,7 @@ class _MoveSheet extends StatelessWidget {
     subject: _popoverSubject,
     drops: const _MoveDrops(),
     read: () async => _moveRefs(tag: tag),
-    unsigned: unsigned ? (_) async => _unsignedDemo(3) : null,
+    unsigned: unsigned ? (_) async => 3 : null,
     onConfirm: (_) {},
     onCancel: () {},
   );
@@ -2596,6 +2620,9 @@ class _MoveSheet extends StatelessWidget {
 /// The move preview of the catalogue: only `feature/onboarding/pager` is not a fast-forward.
 class _MoveDrops implements GraphDrops {
   const _MoveDrops();
+
+  @override
+  Future<String?> commitOf(String revision) async => null;
 
   @override
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) async => DropActions(

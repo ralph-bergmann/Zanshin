@@ -20,8 +20,8 @@ import 'graph_inspector.dart';
 import 'graph_layout.dart';
 import 'graph_move_sheet.dart';
 import 'graph_name_sheet.dart';
+import 'graph_popover_warning.dart';
 import 'graph_ref_popover.dart';
-import 'graph_unsigned_notice.dart';
 import 'graph_view_model.dart';
 import 'hatch_swatch.dart';
 import 'immutable_reasons.dart';
@@ -125,6 +125,7 @@ class GraphNameRequest extends GraphSheetRequest {
     this.tag = false,
     this.initialText = '',
     this.proposed = false,
+    this.moves,
   });
 
   /// The sheet's title.
@@ -151,6 +152,10 @@ class GraphNameRequest extends GraphSheetRequest {
   /// Whether [initialText] is a proposal the user may confirm as it stands; false: it is the old name, which the
   /// sheet refuses to confirm unchanged.
   final bool proposed;
+
+  /// The bookmark that the confirm moves to the typed revision, if it moves one: the popover then warns of the commits
+  /// it leaves behind.
+  final String? moves;
 }
 
 /// "Move existing here…" (Story 10.46): the move picker over the existing bookmarks, or the tags when [tag].
@@ -177,9 +182,13 @@ enum GraphMoveDirection {
 /// The backend's answer for one bookmark move: its `direction`, or the `refusal` in words when jj would refuse.
 typedef GraphMoveCheck = ({GraphMoveDirection direction, String? refusal});
 
-/// Whether `jj bookmark move [name] --to [to]` from [from] (the bookmark's change now) would run (Story 10.46): one
-/// `dropActions` preview; a move that is not a fast-forward goes backwards when [to] is an ancestor of [from] in
-/// [layout], sideways when both are in it and it is not, else backwards. Null when the preview fails.
+/// The direction that a move with this [check] is warned of, backwards or sideways; null for a forward move, for one jj
+/// refuses and for an unknown answer.
+GraphMoveDirection? graphWarnedDirection(GraphMoveCheck? check) =>
+    check == null || check.refusal != null || check.direction == GraphMoveDirection.forward ? null : check.direction;
+
+/// Whether `jj bookmark move [name] --to [to]` from [from] (the bookmark's change now) would run, and which way it
+/// goes ([_previewMove]). Null when the preview fails.
 Future<GraphMoveCheck?> graphBookmarkMoveCheck(
   GraphDrops drops,
   GraphLayout? layout, {
@@ -187,23 +196,38 @@ Future<GraphMoveCheck?> graphBookmarkMoveCheck(
   required String from,
   required String to,
 }) async {
-  final DropActions actions;
   try {
-    actions = await drops.dropActions(BookmarkDropSource(name), <DropLocation>[
-      DropLocation(onto: <String>[to]),
-    ]);
+    return await _previewMove(drops, layout, name: name, from: from, to: to);
   } on Object catch (error, stack) {
     final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
     _log.warning('bookmark move preview failed: $reason', error, stack);
     return null;
   }
-  for (final DropAction action in actions.actions) {
-    if (action.verb != DropVerb.bookmarkMove) {
-      continue;
-    }
-    return _moveCheckOf(action.outcome, layout, from: from, to: to);
+}
+
+/// What `jj bookmark move [name] --to [revision]` leaves behind, for a [revision] as the user typed it: null when the
+/// popover has nothing to warn of (a forward move, no move, a text that names no single commit), else whether a push
+/// takes the commits off the bookmark on the remote too ([graphPushLeavesBehind]). A check that fails throws, so it
+/// does not count as an answer.
+Future<bool?> graphTypedMoveLeavesBehind(GraphDrops drops, {required String name, required String revision}) async {
+  final String? to = await drops.commitOf(revision);
+  if (to == null) {
+    return null;
   }
-  return null;
+  final GraphMoveCheck? check = await _previewMove(drops, null, name: name, from: null, to: to);
+  return graphWarnedDirection(check) == null ? null : graphPushLeavesBehind(drops, name, to: to);
+}
+
+/// [GraphDrops.pushLeavesBehind] for a warning that shows either way: a question that fails is logged and answers
+/// false.
+Future<bool> graphPushLeavesBehind(GraphDrops drops, String name, {required String to}) async {
+  try {
+    return await drops.pushLeavesBehind(name, to: to);
+  } on Object catch (error, stack) {
+    final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
+    _log.warning('asking what a push leaves behind failed: $reason', error, stack);
+    return false;
+  }
 }
 
 /// The action on the change [id].
@@ -358,15 +382,37 @@ List<ZsMenuEntry> graphTagMenuEntries(
   ];
 }
 
-/// The check of a bookmark move from [from] to [to] by the preview's [outcome]; see [graphBookmarkMoveCheck].
-GraphMoveCheck _moveCheckOf(ActionOutcome outcome, GraphLayout? layout, {required String from, required String to}) {
+/// One `dropActions` preview of moving the bookmark [name] to [to]: a move that is not a fast-forward goes backwards
+/// when [to] is an ancestor of [from] in [layout], sideways when both are in it and it is not, else backwards. [from]
+/// only tells these two apart, so a caller that does not name the direction leaves it and [layout] out.
+Future<GraphMoveCheck?> _previewMove(
+  GraphDrops drops,
+  GraphLayout? layout, {
+  required String name,
+  required String? from,
+  required String to,
+}) async {
+  final DropActions actions = await drops.dropActions(BookmarkDropSource(name), <DropLocation>[
+    DropLocation(onto: <String>[to]),
+  ]);
+  for (final DropAction action in actions.actions) {
+    if (action.verb != DropVerb.bookmarkMove) {
+      continue;
+    }
+    return _moveCheckOf(action.outcome, layout, from: from, to: to);
+  }
+  return null;
+}
+
+/// The check of a bookmark move from [from] to [to] by the preview's [outcome]; see [_previewMove].
+GraphMoveCheck _moveCheckOf(ActionOutcome outcome, GraphLayout? layout, {required String? from, required String to}) {
   if (outcome.status == ActionStatus.refused) {
     return (direction: GraphMoveDirection.forward, refusal: outcome.refusal?.words);
   }
   if (!outcome.movesBackwards) {
     return (direction: GraphMoveDirection.forward, refusal: null);
   }
-  final int? fromNode = layout?.indexOfKey(from);
+  final int? fromNode = from == null ? null : layout?.indexOfKey(from);
   final int? toNode = layout?.indexOfKey(to);
   final GraphMoveDirection direction = layout == null || fromNode == null || toNode == null
       ? GraphMoveDirection.backwards
@@ -751,6 +797,7 @@ class _BookmarkMenu {
             confirm: strings.nameSheetMove,
             action: (text, _) => GraphBookmarkMove(<String>[name], to: text),
             refName: false,
+            moves: name,
           ),
         ),
       ),
@@ -1096,9 +1143,18 @@ void _clearOpen(ValueNotifier<String?> open, String key) {
 
 /// [tagUnsigned] for a tag on the change [key]; null without it, or for a sheet that sets no [tag].
 GraphUnsignedRead? _unsignedOn(GraphTagUnsigned? tagUnsigned, String key, {required bool tag}) => switch (tagUnsigned) {
-  final GraphTagUnsigned read when tag => (name) => read(name, key),
+  final GraphTagUnsigned read when tag => (name) async {
+    final int count = (await read(name, key)).length;
+    return count == 0 ? null : count;
+  },
   _ => null,
 };
+
+/// What moving the bookmark [name] to a typed revision leaves behind, over [drops]; null without them, or for a sheet
+/// that moves no bookmark.
+GraphPopoverRead<bool>? _backwardsOf(GraphDrops? drops, String? name) => drops == null || name == null
+    ? null
+    : (revision) => graphTypedMoveLeavesBehind(drops, name: name, revision: revision);
 
 /// One shown popover: what it asks for, the change it acts on, that change's id and subject, and where it hangs.
 typedef _SheetAsk = ({GraphSheetRequest request, String key, ZsChangeId id, String? subject, GraphRefAnchor anchor});
@@ -1129,6 +1185,7 @@ class _NameSheetHost extends StatelessWidget {
         // A divergent @ runs as `@`, and the command shows it, as the card menu's rows do.
         final String run = _runKeyIn(model.layout, ask.key);
         final ZsChangeId shown = run == ask.key ? ask.id : ZsChangeId(run);
+        final GraphDrops? drops = model.drag.drops;
         // Each confirm is bound to this request rather than the one showing when it runs.
         return Positioned.fill(
           child: switch (ask.request) {
@@ -1138,6 +1195,7 @@ class _NameSheetHost extends StatelessWidget {
               id: shown,
               subject: ask.subject,
               unsigned: _unsignedOn(tagUnsigned, ask.key, tag: request.tag),
+              backwards: _backwardsOf(drops, request.moves),
               closing: popover.closing,
               onClosed: popover.closed,
               onCancel: popover.close,
@@ -1151,7 +1209,7 @@ class _NameSheetHost extends StatelessWidget {
               subject: ask.subject,
               layout: model.layout,
               content: model.layout == null ? null : model.content,
-              drops: model.drag.drops,
+              drops: drops,
               read: read,
               unsigned: _unsignedOn(tagUnsigned, ask.key, tag: tag),
               closing: popover.closing,

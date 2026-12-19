@@ -3217,6 +3217,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moveSheetDirectionTooltip => 'jj moves it there and shows a warning.';
 
   @override
+  String moveSheetRowSpoken(String name, String note) {
+    return '$name, $note';
+  }
+
+  @override
   String moveSheetNowOn(String id, String subject) {
     return 'now on $id $subject';
   }

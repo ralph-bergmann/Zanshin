@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="1100x920" name="Ref popovers — name field, move picker" subtitle="Naming a ref in a popover beside the card (sync #35; were sheets): the bookmark / tag name field (refused characters become _ with a note; a whole-name rule is the field's error and turns Create off), Rename on the old name, and Move existing here… as a picker: search rows with each ref's change, a backwards or sideways pill, a published tag's warning" -->
+<!-- @dsCard group="Components" viewport="1100x1360" name="Ref popovers — name field, move picker" subtitle="Naming a ref in a popover beside the card (sync #35; were sheets): the bookmark / tag name field (refused characters become _ with a note; a whole-name rule is the field's error and turns Create off), Rename on the old name, Move to… with the warning that the bookmark leaves commits behind, and Move existing here… as a picker: search rows with each ref's change, a backwards or sideways pill and the same warning, a published tag's warning" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -72,7 +72,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           </div>
         </div>
         <div className="c">
-          <div className="cap"><b>Rename · a whole-name rule</b> · from the bookmark pill: Rename… starts on the old name, selected. <code>release/1.5.</code>: a rule about the whole name (a lone <code>@</code>, a leading or trailing <code>/</code>, a leading <code>.</code>, a trailing <code>.lock</code> or <code>.</code>, <code>..</code>, <code>//</code>, <code>@{'{'}</code>) is the field’s error — red edge and message, the note hidden — and Rename and ↩ are off. <code>@</code> inside a name stays allowed.</div>
+          <div className="cap"><b>Rename · a whole-name rule</b> · from the bookmark chip: Rename… starts on the old name, selected. <code>release/1.5.</code>: a rule about the whole name (a lone <code>@</code>, a leading or trailing <code>/</code>, a leading <code>.</code>, a trailing <code>.lock</code> or <code>.</code>, <code>..</code>, <code>//</code>, <code>@{'{'}</code>) is the field’s error — red edge and message, the note hidden — and Rename and ↩ are off. <code>@</code> inside a name stays allowed.</div>
           <div className="stage">
             <Card bookmarks={["release/1.5"]}/>
             <Pop title="Rename release/1.5" verb="Rename" ok={false} cmd="jj bookmark rename release/1.5 release/1.5." style={{ left: 186, top: 18 }}>
@@ -81,7 +81,17 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           </div>
         </div>
         <div className="c">
-          <div className="cap"><b>Move a bookmark here</b> · the bookmark popover’s Move existing here… (360 wide): the field filters jj’s bookmarks (case-insensitive), each row the top search’s with its change now; a move that is not a fast-forward carries <i>backwards</i> or <i>sideways</i> (by ancestry): jj moves it there and shows a warning.</div>
+          <div className="cap"><b>Move to…</b> · from the bookmark chip: the field takes any revision jj can read. When the move is not a fast-forward, the drag’s sentence stands below the field, and VoiceOver hears it. Here a commit left behind is on the remote’s bookmark too, so the second sentence follows. ↩ before jj has answered waits for the answer and shows the warning first; the next ↩ moves. A text jj cannot read gets no warning: jj answers on Move.</div>
+          <div className="stage">
+            <Card bookmarks={["feature/auth-flow"]}/>
+            <Pop title="Move feature/auth-flow to" verb="Move" cmd="jj bookmark move feature/auth-flow --to 'trunk()'" style={{ left: 186, top: 18 }}>
+              <TextField mono value="trunk()" aria-label="Revision" onChange={() => {}}/>
+              <div className="note warn">The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.</div>
+            </Pop>
+          </div>
+        </div>
+        <div className="c">
+          <div className="cap"><b>Move a bookmark here</b> · the bookmark popover’s Move existing here… (360 wide): the field filters jj’s bookmarks (case-insensitive), each row the top search’s with its change now; a move that is not a fast-forward carries <i>backwards</i> or <i>sideways</i> (by ancestry). While the keyboard is on such a row, the same warning stands below the list. VoiceOver hears the row (<i>feature/onboarding/pager, backwards</i>) and then the warning.</div>
           <div className="stage" style={{ height: 380 }}>
             <Card width={132}/>
             <Pop move title="Move a bookmark here" verb="Move" cmd={"jj bookmark move feature/onboarding/pager --to " + ON.id} style={{ left: 146, top: 18 }}>
@@ -89,6 +99,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
               <div className="well" role="listbox">
                 {BOOKMARKS.map((r, i) => <Row key={r.name} r={r} q="feat" active={i === 1}/>)}
               </div>
+              <div className="note warn">The bookmark leaves commits behind.</div>
             </Pop>
           </div>
         </div>

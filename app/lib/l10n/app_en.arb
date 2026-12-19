@@ -1322,9 +1322,9 @@
     "placeholders": {"what": {"type": "String", "example": "2 files"}, "target": {"type": "String", "example": "vruxwmqv"}}
   },
   "dragBackwardsWarning": "The bookmark leaves commits behind.",
-  "@dragBackwardsWarning": {"description": "Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj moves it and warns), when no change left behind is on a remote bookmark that this one tracks."},
+  "@dragBackwardsWarning": {"description": "Warning before a bookmark move that is not a fast-forward (jj moves it and warns), when no change left behind is on a remote bookmark that this one tracks: under the drag ghost's command, below the field of Move to… and below the list of the move picker. VoiceOver hears it too."},
   "dragBackwardsWarningRemote": "The bookmark leaves commits behind. A push takes them off the remote’s bookmark too.",
-  "@dragBackwardsWarningRemote": {"description": "dragBackwardsWarning when a change left behind is also on a remote bookmark that this one tracks."},
+  "@dragBackwardsWarningRemote": {"description": "dragBackwardsWarning, in the same three places, when a change left behind is also on a remote bookmark that this one tracks."},
   "dropMenuLabel": "Drop actions",
   "@dropMenuLabel": {"description": "VoiceOver label of the drop menu that opens over a change while something is dragged onto it."},
   "dragHintChange": "Drop on a change",
@@ -2203,6 +2203,14 @@
   },
   "moveSheetDirectionTooltip": "jj moves it there and shows a warning.",
   "@moveSheetDirectionTooltip": {"description": "Move picker: tooltip of the backwards or sideways pill. jj moves the bookmark anyway and warns that it moved backwards or sideways."},
+  "moveSheetRowSpoken": "{name}, {note}",
+  "@moveSheetRowSpoken": {
+    "description": "Move picker: what VoiceOver hears when the keyboard moves to a row with the backwards or sideways pill, or to one that jj refuses to move; name is the bookmark's, note the pill's word or jj's reason. Any other row is its name alone.",
+    "placeholders": {
+      "name": {"type": "String", "example": "feature/auth-flow"},
+      "note": {"type": "String", "example": "backwards"}
+    }
+  },
   "moveSheetNowOn": "now on {id} {subject}",
   "@moveSheetNowOn": {
     "description": "Move picker row: the change the ref is on now; id is its short change id, subject its first line (may be empty).",
