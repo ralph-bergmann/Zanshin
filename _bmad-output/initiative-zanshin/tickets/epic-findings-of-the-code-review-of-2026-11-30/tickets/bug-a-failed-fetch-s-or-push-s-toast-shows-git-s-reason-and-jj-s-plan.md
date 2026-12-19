@@ -57,6 +57,9 @@ deferred:
       "fatal: unable to access 'https://example.com/a/b.git/': Could not resolve host: example.com" in mono, the card
       starts with "Invalid", and the bundle is built again.
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-130-closing-run, commit 905f939c): the kit shows git's line and the card starts with
+      "Invalid", both in mono; the bundle is built again.
   - summary: >-
       Two sentences of the design system say that the dialog on leaving shows "git's reason"; it shows jj's whole text.
     evidence: |-
@@ -66,6 +69,9 @@ deferred:
       then …". readme.md, PUSH, "Leaving asks about a running push or fetch": "after a failure, git's reason with Keep
       Open" becomes "after a failure, jj's whole text with Keep Open".
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-130-closing-run, commit 905f939c): both sentences say that the dialog shows jj's whole
+      text.
   - summary: >-
       A long failure of one line that is not git's is cut in the toast of a failed fetch or push, and has no tooltip.
     evidence: |-
