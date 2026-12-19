@@ -45,6 +45,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_popover_warning.dart (_answers), graph_move_sheet.dart (_checks, rows)
     severity: medium
+    resolved: >-
+      2026-12-19 — fixed (plan-14-137-closing-run, commit 4323d6d1): the answers belong to the operation the graph shows;
+      at another one the popovers drop them and ask jj again, and the picker reads its refs again.
   - summary: >-
       A confirm that waits for jj's answer shows nothing: Move looks ready, and another ↩ does nothing.
     evidence: |-
@@ -54,6 +57,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_popover_warning.dart, graph_ref_popover.dart (the confirm button)
     severity: medium
+    resolved: >-
+      2026-12-19 — fixed (plan-14-137-closing-run, commit 4323d6d1): the confirm button is busy while a confirm waits,
+      for bookmarks and for tags.
   - summary: >-
       VoiceOver may cut off the picked row's name when the warning follows at once.
     evidence: |-
