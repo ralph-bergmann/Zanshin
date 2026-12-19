@@ -1886,6 +1886,22 @@ void main() {
       });
     }
 
+    testWidgets('VoiceOver\'s "Show menu" on the link opens its menu: Copy change ID and Select parent', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      await pump(tester);
+      expect(find.text('Copy change ID'), findsNothing);
+      _showMenuByVoiceOver(tester, link);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Copy change ID'), findsOneWidget);
+      expect(find.text('Select parent'), findsOneWidget);
+      expect(graph.selected, _mutable, reason: 'the menu alone selects no parent');
+      semantics.dispose();
+      await unmount(tester);
+    });
+
     testWidgets('⌃↩ on the link is left unhandled and selects no parent', (tester) async {
       await pump(tester);
       Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first)).requestFocus();
@@ -11358,8 +11374,8 @@ Future<void> _tabTo(WidgetTester tester, Finder target) async {
 }
 
 /// Opens the menu of the focused control with the context-menu key, then with ⇧F10, and through VoiceOver's action
-/// "Show menu" on [target]'s node; each time the menu shows [row], and Esc closes it. ⌃↩ is left unhandled first, for
-/// AppKit to turn into its context-menu key.
+/// "Show menu" on [target]'s node; each time the menu shows [row], and Esc closes it. A key still held then does not
+/// bring it back. ⌃↩ is left unhandled first, for AppKit to turn into its context-menu key.
 Future<void> _menuFromKeyboardAndVoiceOver(WidgetTester tester, Finder target, String row) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
   final bool controlEnter = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -11378,12 +11394,22 @@ Future<void> _menuFromKeyboardAndVoiceOver(WidgetTester tester, Finder target, S
   }
 
   expect(find.text(row), findsNothing);
-  await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
-  await shown();
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.f10);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-  await shown();
+  for (final (String name, List<LogicalKeyboardKey> keys) in const <(String, List<LogicalKeyboardKey>)>[
+    ('the context-menu key', <LogicalKeyboardKey>[LogicalKeyboardKey.contextMenu]),
+    ('⇧F10', <LogicalKeyboardKey>[LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f10]),
+  ]) {
+    for (final key in keys) {
+      await tester.sendKeyDownEvent(key);
+    }
+    await shown();
+    await tester.sendKeyRepeatEvent(keys.last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(row), findsNothing, reason: '$name, still held, does not bring the menu back');
+    for (final LogicalKeyboardKey key in keys.reversed) {
+      await tester.sendKeyUpEvent(key);
+    }
+  }
   _showMenuByVoiceOver(tester, target);
   await shown();
 }

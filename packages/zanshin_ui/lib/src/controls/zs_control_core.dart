@@ -677,6 +677,7 @@ class _CoreSemantics extends StatelessWidget {
       decreasedValue: s.decreasedValue,
       onIncrease: disabled ? null : s.onIncrease,
       onDecrease: disabled ? null : s.onDecrease,
+      customSemanticsActions: disabled ? null : s.customSemanticsActions,
       onTap: interactive ? (s.onTap ?? (onActivate == null ? null : () => core._activate(onActivate))) : null,
       child: child,
     );

@@ -833,6 +833,45 @@ void main() {
     });
   });
 
+  for (final (String name, List<LogicalKeyboardKey> keys) in const <(String, List<LogicalKeyboardKey>)>[
+    ('the context-menu key', <LogicalKeyboardKey>[LogicalKeyboardKey.contextMenu]),
+    ('⇧F10', <LogicalKeyboardKey>[LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f10]),
+  ]) {
+    testWidgets('keyboard: $name still held after Esc does not open the row menu again', (tester) async {
+      await withPanel(tester, _rows(), (rig) async {
+        tester
+            .widget<Focus>(
+              find.ancestor(
+                of: _text('main'),
+                matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode?.debugLabel == 'bookmark row'),
+              ),
+            )
+            .focusNode!
+            .requestFocus();
+        await tester.pump();
+        for (final key in keys) {
+          await tester.sendKeyDownEvent(key);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Copy name'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Copy name'), findsNothing);
+
+        final bool handled = await tester.sendKeyRepeatEvent(keys.last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Copy name'), findsNothing, reason: 'the menu stays closed');
+        expect(handled, isTrue, reason: 'the key is still the row’s');
+        for (final LogicalKeyboardKey key in keys.reversed) {
+          await tester.sendKeyUpEvent(key);
+        }
+      });
+    });
+  }
+
   testWidgets('VoiceOver: a row neither hovered nor focused offers its enabled verbs and Copy name', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     final copied = <String?>[];

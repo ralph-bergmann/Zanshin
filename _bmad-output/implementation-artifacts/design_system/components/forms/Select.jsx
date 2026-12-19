@@ -60,7 +60,7 @@ export function Select({ options = [], value, onChange, onCustom, label, mono = 
     document.addEventListener("mouseup", up);
     return () => { document.removeEventListener("mousedown", down, true); document.removeEventListener("mouseup", up); };
   }, [open]);
-  const onKey = (e) => { if (!open && ["ArrowDown", "ArrowUp", " ", "Enter"].includes(e.key)) { e.preventDefault(); setOpen(true); } };
+  const onKey = (e) => { if (!e.ctrlKey && !open && ["ArrowDown", "ArrowUp", " ", "Enter"].includes(e.key)) { e.preventDefault(); setOpen(true); } };
   return (
     <span ref={wrap} className="zs-select-wrap" style={style}>
       <button ref={btn} type="button" className={["zs-select", open && "is-open", className].filter(Boolean).join(" ")} disabled={disabled}

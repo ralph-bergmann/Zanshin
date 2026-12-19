@@ -31,7 +31,7 @@ export function ResizeEdge({ side = "left", at = 0, top = 0, bottom = 0, value, 
     let v = null;
     if (e.key === "ArrowLeft") v = value - grow * d; else if (e.key === "ArrowRight") v = value + grow * d;
     else if (e.key === "Home") v = min; else if (e.key === "End") v = hi;
-    else if (e.key === "Enter") { e.preventDefault(); reset(); return; }
+    else if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); reset(); return; }
     if (v != null) { e.preventDefault(); if (onChange) onChange(clamp(v)); }
   };
   const atMin = value <= min, atMax = value >= hi;

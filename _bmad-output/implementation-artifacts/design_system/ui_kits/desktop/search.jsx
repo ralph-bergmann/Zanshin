@@ -209,13 +209,13 @@ function ZKSearch({ D, revset, setRevset, home, configs, changes, visible, size,
     if (pop === "menu") {
       const n = SearchMenu.navigate ? SearchMenu.navigate(e, mHi, mCount) : null;
       if (n != null) { e.preventDefault(); setMHi(n); return; }
-      if (e.key === "Enter") { e.preventDefault(); runMenuRow(mHi); return; }
+      if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); runMenuRow(mHi); return; }
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (pop !== "sugg") { setPop("sugg"); setHi(0); return; }
       if (nav.length) setHi((hiN + (e.key === "ArrowDown" ? 1 : -1) + nav.length) % nav.length);
-    } else if (e.key === "Enter") { e.preventDefault(); if (pop === "sugg" && cur) pick(cur); else if (q) setPop("sugg"); }
+    } else if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); if (pop === "sugg" && cur) pick(cur); else if (q) setPop("sugg"); }
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (pop) close(); else { revert(); leave(); } }
   };
   const onFocus = (e) => { focusRef.current = true; setFocus(true); if (!quiet.current) { justFocused.current = true; e.target.select(); } setPop("sugg"); setHi(0); };

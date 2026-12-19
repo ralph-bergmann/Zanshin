@@ -37,7 +37,9 @@ export interface ProjectRowProps extends React.HTMLAttributes<HTMLDivElement> {
   /** where the row in hand would land: before / after this row (a 2px line at its indent) · into this group (soft fill, line border) ·
    *  end = below this row, the last one, at indent 0 (the end of the top level). Live accent: a drop target never goes neutral. */
   drop?: "before" | "after" | "into" | "end";
-  onMore?: (e: React.MouseEvent) => void;
+  /** open the row's menu: a click on the ••• (`currentTarget` is the button), or the context-menu key or ⇧F10 on the row or its ••• (the row;
+   *  once for a held key) */
+  onMore?: (e: React.MouseEvent | React.KeyboardEvent) => void;
   /** a group: expand / collapse (→ ← ↩) */
   onToggle?: () => void;
   /** keyboard focus moved here (↑ ↓) — select it */

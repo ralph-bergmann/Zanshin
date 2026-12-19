@@ -994,7 +994,7 @@ abstract class AppLocalizations {
   /// **'Bookmarks: {names}'**
   String cardBookmarks(String names);
 
-  /// VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, of a file or folder in the inspector's file list, and of an inspector parent not in the shown graph.
+  /// VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, of a file or folder in the inspector's file list, and of a parent in the inspector, in the shown graph or not.
   ///
   /// In en, this message translates to:
   /// **'Show menu'**

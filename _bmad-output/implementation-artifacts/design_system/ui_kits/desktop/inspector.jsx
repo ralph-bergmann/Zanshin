@@ -170,6 +170,10 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
   const [view, setView] = React.useState("flat"), [closed, setClosed] = React.useState(() => new Set()), [menu, setMenu] = React.useState(null);
   const rows = view === "tree" ? zkTreeRows(files, closed) : files.map((f) => ({ dir: false, path: f.path, file: f, depth: 0 }));
   const toggleDir = (p) => setClosed((s) => { const n = new Set(s); n.has(p) ? n.delete(p) : n.add(p); return n; });
+  // The current row, the list's one Tab stop: the folder the user went to last, else the shown file, else the deepest shown folder above it.
+  const [folder, setFolder] = React.useState(null);
+  const current = rows.find((r) => r.dir && r.path === folder) || rows.find((r) => !r.dir && r.file === ff) || rows.filter((r) => r.dir && ff.path.startsWith(r.path + "/")).pop();
+  const select = (r) => { setFolder(r.dir ? r.path : null); if (!r.dir) setFocus(r.path); };
   const copyText = (t) => { if (navigator.clipboard) navigator.clipboard.writeText(t); };
   const onDisk = isWC ? [] : ["sep", { note: "Opens the file on disk — @’s version; a later change may have moved its lines." }];
   React.useEffect(() => {
@@ -180,7 +184,7 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
   }, [menu]);
   const openMenu = (e, row) => {
     e.preventDefault();
-    if (!row.dir) setFocus(row.path);
+    select(row);
     const abs = ZK_ROOT + row.path;
     // jj reads the ignore files on disk, which are @'s
     const ignore = isWC ? ["sep", { id: "ignore", label: "Ignore…" }] : [];
@@ -333,14 +337,14 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
               {rows.map((r) => {
                 if (r.dir) {
                   const ids = r.files.flatMap((f) => f.hunks.map((h) => h.id)), k = ids.filter((id) => sel.has(id)).length;
-                  return <FileRow key={"d:" + r.path} open={r.open} name={r.name} path={r.path} depth={r.depth}
+                  return <FileRow key={"d:" + r.path} open={r.open} name={r.name} path={r.path} depth={r.depth} selected={r === current}
                     selectable={mutable} checked={k > 0 && k === ids.length} mixed={k > 0 && k < ids.length} onCheck={() => toggle(ids)}
-                    onClick={() => toggleDir(r.path)} onContextMenu={(e) => openMenu(e, r)}/>;
+                    onClick={() => { select(r); toggleDir(r.path); }} onSelect={() => select(r)} onContextMenu={(e) => openMenu(e, r)}/>;
                 }
                 const f = r.file, state = fileState(f), lifted = liftSet && f.hunks.every((h) => liftSet.has(h.id));
-                return <FileRow key={f.path} status={f.status} path={f.path} tree={view === "tree"} depth={r.depth} selected={ff && ff.path === f.path} viewed={!!viewed[f.path]} lifted={!!lifted}
+                return <FileRow key={f.path} status={f.status} path={f.path} tree={view === "tree"} depth={r.depth} selected={r === current} viewed={!!viewed[f.path]} lifted={!!lifted}
                   selectable={mutable} checked={state === "all"} mixed={state === "some"} onCheck={() => toggle(f.hunks.map((h) => h.id))}
-                  onClick={() => setFocus(f.path)} onPointerDown={mutable ? (e) => dragFile(e, f) : undefined} onContextMenu={(e) => openMenu(e, r)}
+                  onClick={() => select(r)} onSelect={() => select(r)} onPointerDown={mutable ? (e) => dragFile(e, f) : undefined} onContextMenu={(e) => openMenu(e, r)}
                   title={mutable ? f.path + " — drag onto a change to move it there" : f.path}/>;
               })}
             </div>

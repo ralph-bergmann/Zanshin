@@ -771,6 +771,50 @@ void main() {
       await finish(tester);
     });
 
+    for (final (String name, List<LogicalKeyboardKey> modifiers, LogicalKeyboardKey key)
+        in const <(String, List<LogicalKeyboardKey>, LogicalKeyboardKey)>[
+          (
+            '⌘⇧F10',
+            <LogicalKeyboardKey>[LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft],
+            LogicalKeyboardKey.f10,
+          ),
+          (
+            '⌥⇧F10',
+            <LogicalKeyboardKey>[LogicalKeyboardKey.altLeft, LogicalKeyboardKey.shiftLeft],
+            LogicalKeyboardKey.f10,
+          ),
+          (
+            '⌃⇧F10',
+            <LogicalKeyboardKey>[LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.shiftLeft],
+            LogicalKeyboardKey.f10,
+          ),
+          (
+            'the context-menu key with ⌘',
+            <LogicalKeyboardKey>[LogicalKeyboardKey.metaLeft],
+            LogicalKeyboardKey.contextMenu,
+          ),
+        ]) {
+      testWidgets('$name on the focus card opens no menu and is left unhandled', (tester) async {
+        await pump(tester);
+        final GraphCardController cards = cardsOf(tester);
+        graphFocus(tester).requestFocus();
+        await tester.pump();
+        expect(cards.focused.value, 'r100');
+
+        for (final modifier in modifiers) {
+          await tester.sendKeyDownEvent(modifier);
+        }
+        final bool handled = await tester.sendKeyEvent(key);
+        for (final modifier in modifiers) {
+          await tester.sendKeyUpEvent(modifier);
+        }
+        await tester.pumpAndSettle();
+        expect(cards.menuOpen.value, isNull);
+        expect(handled, isFalse);
+        await finish(tester);
+      });
+    }
+
     testWidgets('keyboard focus on an off-screen focus card reveals it wholly inside the visible rect', (tester) async {
       FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
       addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);

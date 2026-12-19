@@ -49,7 +49,7 @@ function ZsRemForm({ f, setF, remote, onRun, onCancel }) {
   const op = zsRemOp(f, remote);
   const ok = f.mode === "add" ? op.name && op.url : f.mode === "rename" ? op.newName && op.newName !== f.of : !!(op.url || op.pushUrl);
   const onKey = (e) => {
-    if (e.key === "Enter") { e.preventDefault(); if (ok) onRun(); }
+    if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); if (ok) onRun(); }
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); }
   };
   const field = (k, label, o = {}) => (

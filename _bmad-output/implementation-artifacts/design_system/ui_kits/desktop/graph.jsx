@@ -122,7 +122,7 @@ function ZKPlane({ nodes, L, W, H, axisLeft = 0, detailed, wcId, selId, hoverId,
           onBookmark={() => onSelect(n.id, true)}
           onClick={() => onSelect(n.id)} onDoubleClick={() => onDouble(n.id)} onContextMenu={(e) => { e.preventDefault(); onMenu(n.id, e); }}
           onPointerDown={(e) => onCardDown(e, n)} {...hov}
-          onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(n.id, true); } }}/>;
+          onKeyDown={(e) => { if (!e.ctrlKey && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(n.id, true); } }}/>;
       })}
       {peekEl}
     </div>

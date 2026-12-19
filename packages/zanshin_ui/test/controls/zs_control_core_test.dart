@@ -467,6 +467,32 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets("hands a control's custom action on to VoiceOver, but not while it is disabled", (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    const action = CustomSemanticsAction(label: 'Show menu');
+    var ran = 0;
+    Widget core({required bool enabled}) => zsHost(
+      ZsControlCore(
+        identifier: 'probe',
+        enabled: enabled,
+        semantics: SemanticsProperties(
+          label: 'Probe',
+          customSemanticsActions: <CustomSemanticsAction, VoidCallback>{action: () => ran++},
+        ),
+        builder: (context, status) => const SizedBox(width: 60, height: 30),
+      ),
+    );
+    SemanticsNode node() => tester.getSemantics(find.bySemanticsIdentifier('probe'));
+    await tester.pumpWidget(core(enabled: true));
+    final int id = CustomSemanticsAction.getIdentifier(action);
+    expect(node().getSemanticsData().customSemanticsActionIds, <int>[id]);
+    node().owner!.performAction(node().id, SemanticsAction.customAction, id);
+    expect(ran, 1);
+    await tester.pumpWidget(core(enabled: false));
+    expect(node().getSemanticsData().customSemanticsActionIds ?? const <int>[], isEmpty);
+    handle.dispose();
+  });
+
   testWidgets('hover comes back when the control is enabled again under a resting pointer, with or without a reason', (
     tester,
   ) async {

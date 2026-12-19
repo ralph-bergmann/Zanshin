@@ -31,7 +31,7 @@ export function SplitDivider({ axis = "x", value, min = 0, max = Infinity, defau
     const less = x ? "ArrowLeft" : "ArrowUp", more = x ? "ArrowRight" : "ArrowDown";
     if (e.key === less) { e.preventDefault(); settle(value - d); }
     else if (e.key === more) { e.preventDefault(); settle(value + d); }
-    else if (e.key === "Enter" && defaultValue != null) { e.preventDefault(); settle(defaultValue); }
+    else if (e.key === "Enter" && !e.ctrlKey && defaultValue != null) { e.preventDefault(); settle(defaultValue); }
   };
   const share = total ? Math.round((value / total) * 100) : 0;
   return (

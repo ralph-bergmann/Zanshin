@@ -20,7 +20,7 @@ export function CopyId({ id = "", prefix, offset, tool, tabIndex = 0 }) {
     () => setState("failed"));
   return (
     <span ref={root} className="zs-copyid" title={"Click to copy\n" + full} role="button" tabIndex={tabIndex} onClick={copy}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); copy(); } }}>
+      onKeyDown={(e) => { if (!e.ctrlKey && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); copy(); } }}>
       <ChangeId id={id} length={8} prefix={prefix} offset={offset} />{tool && <sub>{tool}</sub>}
       {state === "copied" && <span className="zs-copyid-tip">Copied</span>}
       {state === "failed" && <span className="zs-copyid-pop" onClick={(e) => e.stopPropagation()}>{full}</span>}

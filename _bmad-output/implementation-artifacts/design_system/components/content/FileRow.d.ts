@@ -33,6 +33,11 @@ export interface FileRowProps extends React.HTMLAttributes<HTMLDivElement> {
   checked?: boolean;
   /** some of its hunks (a folder: some of its files) are selected */
   mixed?: boolean;
+  /** the checkbox: a click on it, or Space on the row */
   onCheck?: (next: boolean) => void;
+  /** keyboard focus moved here (↑ ↓) — a file: show its diff; a folder only becomes current, as its click opens or closes it */
+  onSelect?: () => void;
+  /** roving tab stop — default: 0 when selected, else −1; in a list without a selected row give one row 0. The checkbox is never one */
+  tabIndex?: number;
 }
 export declare function FileRow(props: FileRowProps): JSX.Element;

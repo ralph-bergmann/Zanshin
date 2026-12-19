@@ -4370,9 +4370,9 @@ const _parentPeekClose = Duration(milliseconds: 150);
 /// A click, ↩ or Space selects the parent ([GraphViewModel.goTo]: select, reveal, pulse, open a folded stack) and
 /// closes the peek. Resting on the id, or keyboard focus landing on it, opens the card peek ([GraphPeek]) of the parent
 /// after `--delay-peek`: a 2-line description, the distance line and Select parent in the hint's place. A right-click,
-/// or the keyboard's ([zsMenuKeys]), offers Copy change ID and Select parent and closes the peek. A Tab stop: VoiceOver
-/// reads "Parent ‹id›, ‹subject›. Press to select it."; Tab goes on into the peek: its change id, its commit id, Select
-/// parent.
+/// the keyboard's ([zsMenuKeys]) or VoiceOver's "Show menu" offers Copy change ID and Select parent and closes the
+/// peek. A Tab stop: VoiceOver reads "Parent ‹id›, ‹subject›. Press to select it."; Tab goes on into the peek: its
+/// change id, its commit id, Select parent.
 // WHY: Flutter needs a State for the peek's AnimationController (vsync) and the link's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class _ParentLink extends StatefulWidget {
@@ -4573,22 +4573,23 @@ class _ParentLinkId extends StatelessWidget {
       link.id.short(),
       link.model.graph.content.of(link.layout, parent)?.subject,
     );
-    final openMenu = VoidCallbackIntent(menu.open);
     return ZsControlCore(
       identifier: link.identifier,
       focusNode: peek.idFocus,
       statesController: peek.states,
       onActivate: onSelect,
-      shortcuts: <ShortcutActivator, Intent>{
-        // A held key must not open the menu again after Esc.
-        for (final SingleActivator key in zsMenuKeys)
-          SingleActivator(key.trigger, shift: key.shift, includeRepeats: false): openMenu,
-      },
+      shortcuts: _menuShortcuts(menu),
       actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
       cursor: SystemMouseCursors.click,
       ring: ZsRingPlacement.outside,
       ringRadius: 3,
-      semantics: SemanticsProperties(button: true, label: label),
+      semantics: SemanticsProperties(
+        button: true,
+        label: label,
+        customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+          CustomSemanticsAction(label: context.l10n.cardShowMenu): menu.open,
+        },
+      ),
       builder: (context, status) {
         final ZsColors colors = ZsColors.of(context);
         final bool lit = status.hovered || status.focusVisible || peek.open;
@@ -5075,6 +5076,16 @@ class _Chip extends StatelessWidget {
   );
 }
 
+/// The shortcuts that open [menu] with the keyboard's right-click ([zsMenuKeys]).
+Map<ShortcutActivator, Intent> _menuShortcuts(ZsMenuController menu) {
+  final open = VoidCallbackIntent(menu.open);
+  return <ShortcutActivator, Intent>{
+    // A held key must not open the menu again after Esc.
+    for (final SingleActivator key in zsMenuKeys)
+      SingleActivator(key.trigger, shift: key.shift, includeRepeats: false): open,
+  };
+}
+
 /// [child] as a Tab stop whose [menu] opens from the keyboard's right-click ([zsMenuKeys]) and from VoiceOver's "Show
 /// menu", as a card's does; the ring sits outside at [ringRadius]. The child's own semantics stay what VoiceOver reads.
 class _MenuTabStop extends StatelessWidget {
@@ -5085,27 +5096,22 @@ class _MenuTabStop extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final intent = VoidCallbackIntent(menu.open);
-    return ZsControlCore(
-      activateOnKeys: false,
-      activateOnTap: false,
-      ring: ZsRingPlacement.outside,
-      ringRadius: ringRadius,
-      shortcuts: <ShortcutActivator, Intent>{
-        for (final SingleActivator key in zsMenuKeys) key: intent,
+  Widget build(BuildContext context) => ZsControlCore(
+    activateOnKeys: false,
+    activateOnTap: false,
+    ring: ZsRingPlacement.outside,
+    ringRadius: ringRadius,
+    shortcuts: _menuShortcuts(menu),
+    actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+    semantics: const SemanticsProperties(),
+    excludeChildSemantics: false,
+    builder: (context, status) => Semantics(
+      customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+        CustomSemanticsAction(label: context.l10n.cardShowMenu): menu.open,
       },
-      actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
-      semantics: const SemanticsProperties(),
-      excludeChildSemantics: false,
-      builder: (context, status) => Semantics(
-        customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
-          CustomSemanticsAction(label: context.l10n.cardShowMenu): menu.open,
-        },
-        child: child,
-      ),
-    );
-  }
+      child: child,
+    ),
+  );
 }
 
 /// A chip's face: [glyph], [ref]'s name and an optional [state] word.

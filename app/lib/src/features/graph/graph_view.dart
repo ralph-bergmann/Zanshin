@@ -300,7 +300,7 @@ class _GraphViewController extends ChangeNotifier {
       return KeyEventResult.ignored;
     }
     // The order of the key groups is load-bearing: each returns null for a key it leaves to the next.
-    return _onContextMenu(key) ?? _onActivate(key) ?? _onArrow(key) ?? KeyEventResult.ignored;
+    return _onContextMenu(event) ?? _onActivate(key) ?? _onArrow(key) ?? KeyEventResult.ignored;
   }
 
   @override
@@ -343,11 +343,9 @@ class _GraphViewController extends ChangeNotifier {
     return KeyEventResult.ignored;
   }
 
-  /// The context-menu key or ⇧F10, the keyboard's right-click: the focused card's menu, anchored at the
-  /// card; null for every other key.
-  KeyEventResult? _onContextMenu(LogicalKeyboardKey key) {
-    if (!(key == LogicalKeyboardKey.contextMenu ||
-        (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed))) {
+  /// The keyboard's right-click ([zsMenuKeys]): the focused card's menu, anchored at the card; null for every other key.
+  KeyEventResult? _onContextMenu(KeyDownEvent event) {
+    if (!zsMenuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
       return null;
     }
     _endPointerFocus();

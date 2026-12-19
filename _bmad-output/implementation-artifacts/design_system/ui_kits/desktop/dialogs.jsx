@@ -28,15 +28,16 @@ const ZK_NAMING = "__naming"; // a new group's name field among the rows
 
 // A click on the empty tree clears the selection (then the first row is the Tab stop). New group asks for the name where the group will
 // be: in the selected group, beside the selected project, or at the top level (ProjectRow editing). Rows move by drag (not while
-// searching): ProjectRow drop / dragging + DragGhost; Esc cancels. ••• or a right-click opens the row's Menu — a project: Open · Reveal in
-// Finder · Move to group › · Remove from list; a group: Rename… · Move to group › · Delete group (its contents move up). Move to group ›:
-// Top level and every group by its path, the current one checked, then New group…, which names a group where the row is and moves it in.
+// searching): ProjectRow drop / dragging + DragGhost; Esc cancels. •••, a right-click, the context-menu key or ⇧F10 opens the row's Menu —
+// a project: Open · Reveal in Finder · Move to group › · Remove from list; a group: Rename… · Move to group › · Delete group (its contents
+// move up). Move to group ›: Top level and every group by its path, the current one checked, then New group…, which names a group where
+// the row is and moves it in.
 function ZKProjects({ tree, setTree, activeId, onOpen, onClose, onSettings, active = true, onFocus, style }) {
   const [q, setQ] = React.useState("");
   const [sel, setSel] = React.useState(activeId);
   const [move, setMove] = React.useState(null); // a row in hand: { node, x, y, target: { i, ref, where, label } | null }
   const [naming, setNaming] = React.useState(null); // a group's name being typed: { parent, moveId } for a new one, { id } to rename
-  const [menu, setMenu] = React.useState(null); // { node, x, y }
+  const [menu, setMenu] = React.useState(null); // { node, x, y, back: what had the focus }
   const query = q.trim().toLowerCase();
   const field = { id: ZK_NAMING, kind: "naming" };
   const shown = !naming || naming.id ? tree : naming.parent ? zkEdit(tree, naming.parent, (n) => [{ ...n, children: [...(n.children || []), field] }]) : [...tree, field];
@@ -51,7 +52,7 @@ function ZKProjects({ tree, setTree, activeId, onOpen, onClose, onSettings, acti
   React.useEffect(() => {
     if (!active) return undefined;
     const k = (e) => {
-      if (e.key === "Enter" && sel && !e.defaultPrevented) { const r = zkFlatten(tree, 0, true).find((x) => x.node.id === sel); if (r && r.node.kind === "project") onOpen(r.node.id); }
+      if (e.key === "Enter" && !e.ctrlKey && sel && !e.defaultPrevented) { const r = zkFlatten(tree, 0, true).find((x) => x.node.id === sel); if (r && r.node.kind === "project") onOpen(r.node.id); }
       if (e.key === "Escape" && q) { e.preventDefault(); setQ(""); }
     };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
@@ -103,11 +104,13 @@ function ZKProjects({ tree, setTree, activeId, onOpen, onClose, onSettings, acti
       { id: "remove", label: "Remove from list", disabled: node.id === activeId, run: () => { setTree(zkEdit(tree, node.id, () => [])); setSel(null); } },
     ];
   };
-  // ••• opens it below the button, a right-click at the pointer; either selects the row. A click outside closes it, Esc / ← too (Menu).
+  // ••• opens it below the button, the context-menu key and ⇧F10 below the row at its left edge, a right-click at the pointer; each
+  // selects the row. A click outside closes it; Esc / ← (Menu) and a picked row give the focus back too, the row before it runs, so that
+  // a name field it opens still gets it.
   const openMenu = (e, node, below) => {
     e.preventDefault(); e.stopPropagation(); setSel(node.id);
-    const r = below && e.currentTarget.getBoundingClientRect();
-    setMenu({ node, x: Math.max(8, Math.min(r ? r.right - 220 : e.clientX, window.innerWidth - 240)), y: Math.min(r ? r.bottom + 4 : e.clientY, window.innerHeight - 220) });
+    const r = below && e.currentTarget.getBoundingClientRect(), x = !r ? e.clientX : e.type === "keydown" ? r.left : r.right - 220;
+    setMenu({ node, back: document.activeElement, x: Math.max(8, Math.min(x, window.innerWidth - 240)), y: Math.min(r ? r.bottom + 4 : e.clientY, window.innerHeight - 220) });
   };
   React.useEffect(() => {
     if (!menu) return undefined;
@@ -191,7 +194,7 @@ function ZKProjects({ tree, setTree, activeId, onOpen, onClose, onSettings, acti
           ))}
         </div>
         {menu && <div className="zk-menu" style={{ left: menu.x, top: menu.y }} onContextMenu={(e) => e.preventDefault()}>
-          <Menu aria-label={menu.node.name} items={menuFor(menu.node)} autoFocus onClose={() => setMenu(null)} onSelect={(id, item) => { setMenu(null); if (item && item.run) item.run(); }}/>
+          <Menu aria-label={menu.node.name} items={menuFor(menu.node)} autoFocus onClose={() => { setMenu(null); menu.back.focus(); }} onSelect={(id, item) => { setMenu(null); menu.back.focus(); if (item && item.run) item.run(); }}/>
         </div>}
         {move && <div className="zk-ghost" style={{ left: move.x, top: move.y }}>
           <DragGhost kind={move.node.kind} status={move.node.status} label={move.node.name} target={move.target ? move.target.label : undefined} hint="Drop between rows or on a group"/>

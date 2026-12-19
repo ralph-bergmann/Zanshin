@@ -1,12 +1,14 @@
 // Paste into the Browser pane's javascript_tool on the design-system-preview page (http://localhost:8767/) while the pane is
 // in view. Hidden, it draws too few frames and checks fail at random: run render_check.html in headless Chromium instead
 // (SKILL.md, section E).
-// Renders Menu, PeekCard, CopyId, PushDialog, ChangeCard, a Select, a MenuButton and a SplitButton in a ConfirmDialog and in a
-// Dialog, and the desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so run bundle_check.js
-// first), and checks what they show: change ids with their unique prefix and /n, commit ids with theirs, what a click on an id
-// copies, ChangeCard's spoken label, the lists of the three controls, what ↩ with ⌃ and ⌘ does, the kit's operations, that
-// its Settings window has one size on every tab and page, what its Config file page shows in the least window after a refused
-// Save, and the rows of its drop menu and the way there.
+// Renders Menu, PeekCard, CopyId, PushDialog, ChangeCard, ProjectRow, FileRow, a Select, a MenuButton and a SplitButton in a
+// ConfirmDialog and in a Dialog, and the desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so
+// run bundle_check.js first), and checks what they show: change ids with their unique prefix and /n, commit ids with theirs, what
+// a click on an id copies, ChangeCard's spoken label, the lists of the three controls, what ↩ with ⌃ and ⌘ does (⌃↩ passes
+// ProjectRow, its name field, PushDialog and the other controls that act on ↩), the context-menu key and ⇧F10 on ProjectRow and in
+// the kit's Projects window, the keys and the one Tab stop of the file list in the kit's inspector, the kit's operations, that its
+// Settings window has one size on every tab and page, what its Config file page shows in the least window after a refused Save, and
+// the rows of its drop menu and the way there.
 // The checks take three to five minutes and go on in the page. A call returns within 40 s: with the report, or with the line
 // that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
 // The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
@@ -21,6 +23,7 @@ const helpers = () => {
   // an id as drawn, its bold parts between stars
   const marks = (el) => [...el.childNodes].map((n) => (n.nodeName === "B" ? (n.textContent ? "*" + n.textContent + "*" : "") : n.textContent)).join("");
   const key = (k, to = window, more) => to.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...more }));
+  const taken = (k, to, more) => !key(k, to, { cancelable: true, ...more });
   const menuOn = async (card) => { card.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 500, clientY: 300 })); await wait(150); };
   const menuRow = (text) => $$(".zk-menu .zs-menu-item").find((b) => b.textContent.startsWith(text));
   // a pane in the background draws one frame a second at best: a scroll is told and a card moves only then, and for
@@ -29,7 +32,7 @@ const helpers = () => {
     await Promise.race([new Promise((r) => requestAnimationFrame(r)), wait(2000)]); await wait(500);
     for (let i = 0; i < 40 && $(".zk-win.is-calm"); i++) await wait(50);
   };
-  Object.assign(window, { checks, wait, $, $$, is, step, marks, key, menuOn, menuRow, settled });
+  Object.assign(window, { checks, wait, $, $$, is, step, marks, key, taken, menuOn, menuRow, settled });
   const problem = (text) => checks.bad.push("error in the page: " + String(text).slice(0, 400));
   window.addEventListener("error", (e) => problem(e.message || "cannot load " + (e.target.src || e.target.href)), true);
   window.addEventListener("unhandledrejection", (e) => problem(e.reason && e.reason.message || e.reason));
@@ -433,6 +436,50 @@ const components = async () => {
     enter({ ctrlKey: true }); enter({ ctrlKey: true, metaKey: true }); enter({ metaKey: true }); enter();
     is("ConfirmDialog: ⌃↩, ⌃⌘↩, ⌘↩, ↩", did, ["passed on", "passed on", "confirm", "taken", "cancel", "taken"]);
   });
+  await step("⌃↩", () => {
+    const did = [], tell = (what) => () => did.push(what);
+    for (const [name, type, props, q] of [
+      ["a project's row", Z.ProjectRow, { name: "app", onDoubleClick: tell("did it") }, ".zs-proj"],
+      ["a group's row", Z.ProjectRow, { kind: "group", name: "work", onToggle: tell("did it") }, ".zs-proj"],
+      ["a group's name field", Z.ProjectRow, { kind: "group", editing: true, name: "work", onCommit: tell("did it"), onCancel: tell("cancelled") }, ".zs-proj input"],
+      ["PushDialog", Z.PushDialog, { bookmarks: [{ name: "exp", tracked: true, from: "xyzrmwpo", to: "plkmnvxo", kind: "forward" }], selected: ["exp"], onPush: tell("did it") }, ".zs-push"],
+      ["FileRow", Z.FileRow, { path: "a.txt", onClick: tell("did it") }, ".zs-file"],
+      ["SplitDivider", Z.SplitDivider, { value: 100, defaultValue: 50, onChange: tell("did it") }, ".zs-split"],
+      ["ResizeEdge", Z.ResizeEdge, { value: 100, min: 50, defaultValue: 60, onReset: tell("did it") }, ".zs-resize"],
+      ["a remote's name field", Z.RemotesGroup, { initialForm: { mode: "rename", of: "origin", name: "fork", url: "", push: "" }, remotes: [{ name: "origin", url: "u" }], onRun: tell("did it") }, ".zs-rem-form input"],
+    ]) {
+      draw(type, props); did.length = 0;
+      const passed = !taken("Enter", $(q), { ctrlKey: true }), before = [...did];
+      is("⌃↩ passes " + name + ", ↩ acts", [passed, before, taken("Enter", $(q)), did], [true, [], true, ["did it"]]);
+    }
+    draw(Z.CopyId, { id: "tnrkslqw" });
+    is("⌃↩ and ⌃Space pass CopyId, ↩ and Space do not", [["Enter", true], [" ", true], ["Enter"], [" "]].map(([k, ctrlKey]) => taken(k, $(".zs-copyid"), { ctrlKey })), [false, false, true, true]);
+    draw(Z.Select, { value: "a", options: ["a", "b"] });
+    const opens = (more) => { ReactDOM.flushSync(() => taken("Enter", $(".zs-select"), more)); return $$(".zs-menu").length; };
+    is("⌃↩ passes Select, ↩ opens it", [opens({ ctrlKey: true }), opens()], [0, 1]);
+    // a browser clicks a focused button in the keypress, which no keydown handler sees
+    draw(Z.Button, { children: "Push" });
+    const clicks = (ctrlKey) => $(".zs-btn").dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", bubbles: true, cancelable: true, ctrlKey }));
+    is("the browser clicks a focused button on ↩, not on ⌃↩", [clicks(false), clicks(true)], [true, false]);
+  });
+  await step("FileRow's keys", () => {
+    const did = [], row = () => $(".zs-file");
+    draw(Z.FileRow, { path: "a.txt", selectable: true, onClick: () => did.push("click"), onCheck: () => did.push("check") });
+    is("FileRow: a held ↩ or Space does nothing more", [taken("Enter", row(), { repeat: true }), taken(" ", row(), { repeat: true }), did], [true, true, []]);
+    is("FileRow: ↩, Space and ↓ pass with ⌘, ⌥ or ⇧", ["metaKey", "altKey", "shiftKey"].flatMap((m) => ["Enter", " ", "ArrowDown"].map((k) => taken(k, row(), { [m]: true }))), Array(9).fill(false));
+  });
+  await step("A project's row and its menu", () => {
+    const got = [], more = (e) => got.push(e.currentTarget.className.split(" ")[0]), row = () => $(".zs-proj"), dots = () => $(".zs-proj-more");
+    for (const kind of ["project", "group"]) {
+      draw(Z.ProjectRow, { kind, name: "app", onMore: more });
+      for (const [name, el] of [["the row", row()], ["its •••", dots()]]) {
+        const opens = (k, o) => { got.length = 0; return [taken(k, el, o), ...got]; }, where = "ProjectRow, " + kind + ", " + name + ": ";
+        is(where + "the context-menu key and ⇧F10 open the menu, for the row", [opens("ContextMenu"), opens("F10", { shiftKey: true })], [[true, "zs-proj"], [true, "zs-proj"]]);
+        is(where + "a held key opens it once", [opens("ContextMenu", { repeat: true }), opens("F10", { shiftKey: true, repeat: true })], [[true], [true]]);
+        is(where + "F10, ⌘⇧F10, ⌥⇧F10, ⌃⇧F10 open none", [opens("F10"), ...["metaKey", "altKey", "ctrlKey"].map((m) => opens("F10", { shiftKey: true, [m]: true }))], [[false], [false], [false], [false]]);
+      }
+    }
+  });
 };
 
 const kit = async () => {
@@ -524,12 +571,16 @@ const kit = async () => {
       rows(" preview", $$(".zk-callout .zk-bl-row"), (r) => $(".zk-bl-name", r).textContent);
       b.click(); await wait(100);
       rows("", $$(".zk-panel .zk-rt-leaf"), (r) => r.title);
+      if (kind === "Bookmarks") is("Bookmarks: ⌃↩ passes a folder", taken("Enter", $(".zk-panel .zk-rt-dir"), { ctrlKey: true }), false);
       b.click(); await wait(100);
     }
   });
   await step("search", async () => {
     await type("exp/riverpod"); is("search: a bookmark's change", marks($(".zs-gs-pop .zs-cid")), want(DIV));
     await type("drop legacy"); is("search: a change", marks($(".zs-gs-pop .zs-cid")), want(DIV));
+    const passes = () => !taken("Enter", $(".zk-search input"), { ctrlKey: true });
+    is("search: ⌃↩ passes the field", passes(), true);
+    $('[aria-label="Search menu"]').click(); await wait(150); is("search: ⌃↩ passes the open menu, which stays", [passes(), !!$("#zs-gs-menu")], [true, true]);
     await type(commitOf(DIV).slice(0, 6)); is("search: by commit id, its unique prefix", $$(".zs-gs-pop .zs-cid").slice(0, 2).map(marks), [want(DIV), wantCommit(DIV)]);
     await leaveSearch();
   });
@@ -625,6 +676,74 @@ const kit = async () => {
     key("Enter", card("kxwsnptm")); await wait(300);
     is("inspector: a merge without files is empty", $$(".zk-ins-flags > *").map((f) => f.textContent), ["Empty", "Merge"]);
     key("Escape"); await wait(100);
+    key("Enter", card(DIV), { ctrlKey: true }); await wait(100);
+    is("inspector: ⌃↩ on a card does not open it", !!$(".zk-ins"), false);
+  });
+  for (const view of ["Flat list", "Tree"]) await step("the inspector's files, " + view, async () => {
+    const says = (what, got, want) => is("files, " + view + ": " + what, got, want);
+    const rows = () => $$(".zk-ch-files .zs-file"), label = (r) => (($(".zs-file-name", r) || {}).firstChild || {}).textContent, row = (text) => rows().find((r) => label(r) === text);
+    const press = async (k) => { taken(k, document.activeElement); await wait(50); }, click = async (el) => { el.click(); await wait(50); };
+    const show = (title) => click($('.zk-ch-view [title="' + title + '"]')), box = (text) => $(".zs-check", row(text)).getAttribute("aria-checked"), open = (text) => row(text).getAttribute("aria-expanded");
+    // what Tab reaches in the list, the marked rows, the row with the focus, the file whose diff shows
+    const stops = () => $$(".zk-ch-files *").filter((x) => x.tabIndex >= 0), now = () => [stops().map(label), $$(".zk-ch-files .is-sel").map(label), label(document.activeElement), $(".zk-ins-diff .zs-diff-file .n").textContent];
+    const at = (name, file = name) => [[name], [name], name, file];
+    key("Enter", card("plkmnvxo")); await wait(300); await show(view);
+    says("the shown file is the one Tab stop", now().slice(0, 2), [["swipe_controller.dart"], ["swipe_controller.dart"]]);
+    says("VoiceOver hears which row is current", $$('.zk-ch-files [aria-current="true"]').map(label), ["swipe_controller.dart"]);
+    const names = rows().map(label), last = names[names.length - 1], walk = [];
+    stops()[0].focus(); await wait(50);
+    for (const _ of names) await press("ArrowUp");
+    says("↑ ends at the first row", now().slice(0, 3), at(names[0]).slice(0, 3));
+    let file = now()[3];
+    for (const name of names) { if (name.endsWith(".dart")) file = name; walk.push(JSON.stringify(now()) === JSON.stringify(at(name, file)) ? name : now()); await press("ArrowDown"); }
+    says("↓ makes row after row current, a file shows its diff", walk, names);
+    says("↓ ends at the last row", now(), at(last));
+    const was = [box(last)]; for (let i = 0; i < 2; i++) { await press(" "); was.push(box(last)); }
+    says("Space picks the file and unpicks it", [was, now()], [["false", "true", "false"], at(last)]);
+    const check = $(".zs-check", row(last));
+    says("a press on the box takes no focus", check.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })), false);
+    await click(check); says("a click on the box picks", [box(last), check.getAttribute("aria-label").endsWith(last)], ["true", true]); await click(check);
+    if (view === "Tree") {
+      const dir = names[names.length - 2];
+      await press("ArrowUp"); says("a folder's row is current, the diff stays", now(), at(dir, last));
+      await press(" "); says("Space picks the folder's files", [box(dir), box(last)], ["true", "true"]); await press(" ");
+      await press("Enter"); says("↩ closes the folder", [open(dir), rows().length, now()], ["false", names.length - 1, at(dir, last)]);
+      await press("Enter"); says("↩ opens it", [open(dir), rows().length], ["true", names.length]);
+      // the file picked in the flat list lies in a folder that is closed in the tree
+      await press("Enter"); await show("Flat list"); await click(row(last)); await show("Tree");
+      says("the closed folder of the shown file is the Tab stop", now().slice(0, 2), at(dir).slice(0, 2));
+      await click(row(dir)); says("a click on a folder makes it current and opens it", [now().slice(0, 2), open(dir)], [at(dir).slice(0, 2), "true"]);
+      await click(row(last)); says("a click on a file makes it current", now().slice(0, 2), at(last).slice(0, 2));
+      for (const name of [dir, last]) {
+        await menuOn(row(name)); says("a right-click on " + name + " makes it current", [$$(".zk-menu").length, now().slice(0, 2)], [1, at(name).slice(0, 2)]);
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await wait(50);
+      }
+      // two folders lie above this file, only the deeper one is closed
+      await click(row("platform")); await show("Flat list"); await click(row("haptics.dart")); await show("Tree");
+      says("of two folders above the shown file the deeper one is the Tab stop", now().slice(0, 2), at("platform").slice(0, 2));
+      await click(row("platform")); await show("Flat list");
+    }
+    key("Escape"); await wait(100); key("Enter", card("vruxwmqv")); await wait(300);
+    rows()[0].focus(); await wait(50); const before = now(); await press(" ");
+    says("Space on a row without a box does nothing", [$$(".zk-ch-files .zs-check").length, now()], [0, before]);
+    key("Escape"); await wait(100);
+  });
+  await step("Projects", async () => {
+    key("o", window, { metaKey: true, shiftKey: true }); await wait(150);
+    const win = () => $('.zk-winlayer .zs-win[aria-label="Projects"]'), menu = () => $(".zk-menu .zs-menu"), project = $(".zk-tree .zs-proj.is-open"), group = $(".zk-tree .zs-proj.is-group");
+    for (const [what, row] of [["a project", project], ["a group", group]]) for (const [on, el] of [["", row], ["'s •••", $(".zs-proj-more", row)]]) for (const [k, more] of [["ContextMenu"], ["F10", { shiftKey: true }]]) {
+      const says = (s, got, want) => is("projects: " + k + " on " + what + on + ": " + s, got, want);
+      el.focus(); taken(k, el, more); await wait(150);
+      const r = row.getBoundingClientRect(), m = menu() && $(".zk-menu").getBoundingClientRect();
+      says("the menu opens below the row, at its left edge", m && [m.left, m.top].map(Math.round), [r.left, Math.min(r.bottom + 4, innerHeight - 220)].map(Math.round));
+      if (m) key("Escape", menu()); await wait(150);
+      says("Esc closes it and gives the focus back", [!!menu(), document.activeElement === el], [false, true]);
+      taken(k, el, { ...more, repeat: true }); await wait(100); says("still held, it opens none", !!menu(), false);
+    }
+    project.focus(); taken("ContextMenu", project); await wait(150); menuRow("Reveal in Finder").click(); await wait(400);
+    is("projects: a picked row of the menu gives the focus back", [!!menu(), document.activeElement === project], [false, true]);
+    project.focus(); taken("Enter", project, { ctrlKey: true }); await wait(100); is("projects: ⌃↩ opens none", !!win(), true);
+    taken("Enter", project); await wait(150); is("projects: ↩ opens the project", !!win(), false);
   });
   await step("after an operation", async () => {
     // a new id that shares seven characters with the release's: both need all eight

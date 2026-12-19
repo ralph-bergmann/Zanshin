@@ -189,7 +189,7 @@ function ZKRefTree({ kind, items, visible, onPick }) {
       <div className="zk-bl" role="tree" aria-label={kind}>
         {rows.map((r) => r.dir ? (
           <div key={r.path} role="treeitem" aria-expanded={r.open} tabIndex={0} className="zk-rt-dir" style={{ paddingLeft: 8 + r.depth * 14 }}
-            onClick={() => toggle(r.path)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(r.path); } }}>
+            onClick={() => toggle(r.path)} onKeyDown={(e) => { if (!e.ctrlKey && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(r.path); } }}>
             <Icon name={r.open ? "folder-open" : "folder"} size="md"/><span>{zkHl(r.name, q)}</span>
           </div>
         ) : (

@@ -18,13 +18,19 @@ export const zsProjectStatus = {
 // ProjectRow — one row of the Projects tree. kind "project": status dot, name, OPEN (the repo in this window), branch, ↑↓, path · last opened, ••• on hover.
 // kind "group": folder (open while expanded, closed while collapsed — no chevron since Story 10.42), CAPS name, count. depth indents 16px per level. Double-click (or ↩) opens a project.
 // Keyboard (a tree, one Tab stop — the selected row): ↑ ↓ move and select · Home End · → expands a group, or steps into it ·
-// ← collapses, or steps to the parent · ↩ opens a project (a group: toggles) · ••• is reachable with Tab from its row and shows with focus.
+// ← collapses, or steps to the parent · ↩ opens a project (a group: toggles) · ••• is reachable with Tab from its row and shows with focus ·
+// the context-menu key and ⇧F10 open the row's menu, from the row and from its •••.
 // VoiceOver: tree item with level, expanded / collapsed, selected; the status dot reads as its label (clean, ahead …).
 // Moving rows: dragging = the row in hand (stays in place, faded) · drop = where it would land: before / after this row (a line at its
 // indent) · into this group (fill + border) · end (below this last row, at indent 0 — the end of the top level).
 // editing (a group): its name as a field in place — a new group (no name yet) or Rename…. ↩ commits, Esc cancels; a click elsewhere
 // cancels a new group and keeps a rename; an empty name cancels. ••• (onMore) opens the row's menu, on projects and groups alike.
-function zsTreeKeys(e, { group, expanded, depth, onToggle, onOpen }) {
+function zsTreeKeys(e, { group, expanded, depth, onToggle, onOpen, onMore }) {
+  if (onMore && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && !e.metaKey && !e.altKey && !e.ctrlKey) {
+    e.preventDefault();
+    if (!e.repeat) onMore(e); // a held key must not open the menu again after Esc
+    return;
+  }
   if (e.target !== e.currentTarget) return;
   const tree = e.currentTarget.closest('[role="tree"]');
   const items = tree ? [...tree.querySelectorAll('[role="treeitem"]')] : [e.currentTarget];
@@ -39,7 +45,7 @@ function zsTreeKeys(e, { group, expanded, depth, onToggle, onOpen }) {
     e.preventDefault();
     if (group && expanded) { onToggle && onToggle(); return; }
     for (let j = i - 1; j >= 0; j--) if (Number(items[j].getAttribute("aria-level")) < depth + 1) { items[j].focus(); return; }
-  } else if (e.key === "Enter") { e.preventDefault(); if (group) onToggle && onToggle(); else onOpen && onOpen(); }
+  } else if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); if (group) onToggle && onToggle(); else onOpen && onOpen(); }
 }
 export function ProjectRow({ kind = "project", name, path, branch, status = "clean", ahead, behind, lastOpened, open = false, selected = false, depth = 0,
   expanded = false, count, groups, more = true, dragging = false, drop, editing = false, onCommit, onCancel, onClick, onDoubleClick, onMore, onToggle, onSelect, tabIndex, className = "", ...rest }) {
@@ -55,7 +61,7 @@ export function ProjectRow({ kind = "project", name, path, branch, status = "cle
         <Icon name="folder" size="md" className="zs-proj-icon" />
         <TextField size="sm" className="zs-proj-field" defaultValue={name} placeholder="Group name" aria-label={fresh ? "New group" : "Rename group"}
           inputRef={(el) => { if (el && !el.dataset.ready) { el.dataset.ready = "1"; el.focus(); el.select(); } }}
-          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); decide(e.currentTarget, e.key === "Enter"); } }}
+          onKeyDown={(e) => { e.stopPropagation(); if ((e.key === "Enter" && !e.ctrlKey) || e.key === "Escape") { e.preventDefault(); decide(e.currentTarget, e.key === "Enter"); } }}
           onBlur={(e) => { if (!e.target.dataset.done) decide(e.target, !fresh); }} />
       </div>
     );
@@ -64,7 +70,7 @@ export function ProjectRow({ kind = "project", name, path, branch, status = "cle
     return (
       <div role="treeitem" aria-expanded={expanded} aria-level={depth + 1} aria-selected={selected} tabIndex={tabIndex != null ? tabIndex : selected ? 0 : -1}
         className={["zs-proj is-group", selected && "is-sel", ...moving, className].filter(Boolean).join(" ")} style={{ "--depth": depth }} onClick={onClick} onFocus={focus}
-        onKeyDown={(e) => zsTreeKeys(e, { group: true, expanded, depth, onToggle: onToggle || onClick })} {...rest}>
+        onKeyDown={(e) => zsTreeKeys(e, { group: true, expanded, depth, onToggle: onToggle || onClick, onMore })} {...rest}>
         <Icon name={expanded ? "folder-open" : "folder"} size="md" className="zs-proj-icon" />
         <span className="zs-proj-name">{name}</span>
         <span className="zs-proj-count">{count}{groups > 0 ? " · " + groups + (groups === 1 ? " group" : " groups") : ""}</span>
@@ -77,7 +83,7 @@ export function ProjectRow({ kind = "project", name, path, branch, status = "cle
     <div role="treeitem" aria-selected={selected} aria-level={depth + 1} tabIndex={tabIndex != null ? tabIndex : selected ? 0 : -1}
       className={["zs-proj", selected && "is-sel", open && "is-open", status === "missing" && "is-missing", ...moving, className].filter(Boolean).join(" ")}
       style={{ "--depth": depth }} onClick={onClick} onDoubleClick={onDoubleClick} onFocus={focus} title={path}
-      onKeyDown={(e) => zsTreeKeys(e, { group: false, depth, onOpen: onDoubleClick })} {...rest}>
+      onKeyDown={(e) => zsTreeKeys(e, { group: false, depth, onOpen: onDoubleClick, onMore })} {...rest}>
       <span className="zs-proj-dot" style={{ background: s.color }} title={s.label}></span>
       <div className="zs-proj-text">
         <div className="zs-proj-l1">

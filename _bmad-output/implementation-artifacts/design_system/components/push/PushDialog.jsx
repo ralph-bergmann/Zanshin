@@ -198,7 +198,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const close = done ? onDone || onCancel : onCancel;
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); !busy && close && close(); }
-    else if (e.key === "Enter" && !e.target.matches("input,textarea")) { e.preventDefault(); if (done) close && close(); else if (!empty && !busy) onPush && onPush(cmd); }
+    else if (e.key === "Enter" && !e.ctrlKey && !e.target.matches("input,textarea")) { e.preventDefault(); if (done) close && close(); else if (!empty && !busy) onPush && onPush(cmd); }
   };
   // inline (the end of the name's line, one reason): "Allow" — the reason stands below it; in the chip row under several reasons: the long label.
   // On while allowed; a second tap takes it back (the refusal returns, a checkbox only it freed turns off)

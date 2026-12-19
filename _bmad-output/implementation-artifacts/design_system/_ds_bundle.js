@@ -1,4 +1,4 @@
-/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"d79d9d36cef1","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"bea92bc11872","components/content/FileRow.jsx":"47b60f83af8f","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"7d4249e48226","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"c84f8c144888","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"3a1e22c1a7d2","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"7c9cf204504c","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"a11ae6c0727a","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"7a12f8161951","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"042f99b9d53f","components/search/GraphSearch.jsx":"a6043fe3019d","components/search/RevsetDialog.jsx":"1d5c9e405ab8","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"0e53b95bc0d8","components/settings/ConfigFilePage.jsx":"d581b8140e41","components/settings/ImmutablePage.jsx":"a593405f323d","components/settings/RemotesGroup.jsx":"26bb70c70ca0","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"71f7a413b76c","components/surfaces/SplitDivider.jsx":"82c4e002a248","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"5f68ed920731","ui_kits/desktop/chrome.jsx":"3d27034d8e4b","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"f3479fba3af6","ui_kits/desktop/graph.jsx":"20b1c92fae44","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"2394f27aa8ba","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"597f7ed15885"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
+/* @ds-bundle: {"format":4,"namespace":"ZanshinDesignSystem_a33847","components":[{"name":"AtPill","sourcePath":"components/actions/AtPill.jsx"},{"name":"Button","sourcePath":"components/actions/Button.jsx"},{"name":"IconButton","sourcePath":"components/actions/IconButton.jsx"},{"name":"MenuButton","sourcePath":"components/actions/MenuButton.jsx"},{"name":"SplitButton","sourcePath":"components/actions/SplitButton.jsx"},{"name":"Icon","sourcePath":"components/brand/Icon.jsx"},{"name":"NamiMark","sourcePath":"components/brand/NamiMark.jsx"},{"name":"Wordmark","sourcePath":"components/brand/Wordmark.jsx"},{"name":"DiffHunk","sourcePath":"components/content/DiffHunk.jsx"},{"name":"DiffView","sourcePath":"components/content/DiffView.jsx"},{"name":"FileRow","sourcePath":"components/content/FileRow.jsx"},{"name":"Kbd","sourcePath":"components/content/Kbd.jsx"},{"name":"ProjectRow","sourcePath":"components/content/ProjectRow.jsx"},{"name":"Badge","sourcePath":"components/controls/Badge.jsx"},{"name":"Chip","sourcePath":"components/controls/Chip.jsx"},{"name":"ConfirmDialog","sourcePath":"components/controls/ConfirmDialog.jsx"},{"name":"Disclosure","sourcePath":"components/controls/Disclosure.jsx"},{"name":"Link","sourcePath":"components/controls/Link.jsx"},{"name":"Presence","sourcePath":"components/controls/Presence.jsx"},{"name":"ProgressBar","sourcePath":"components/controls/ProgressBar.jsx"},{"name":"Radio","sourcePath":"components/controls/Radio.jsx"},{"name":"RadioGroup","sourcePath":"components/controls/Radio.jsx"},{"name":"ScrollArea","sourcePath":"components/controls/ScrollArea.jsx"},{"name":"Skeleton","sourcePath":"components/controls/Skeleton.jsx"},{"name":"Spinner","sourcePath":"components/controls/Spinner.jsx"},{"name":"Tooltip","sourcePath":"components/controls/Tooltip.jsx"},{"name":"Checkbox","sourcePath":"components/forms/Checkbox.jsx"},{"name":"SearchField","sourcePath":"components/forms/SearchField.jsx"},{"name":"Segmented","sourcePath":"components/forms/Segmented.jsx"},{"name":"Select","sourcePath":"components/forms/Select.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"TextField","sourcePath":"components/forms/TextField.jsx"},{"name":"AtBadge","sourcePath":"components/graph/AtBadge.jsx"},{"name":"WorkspaceTag","sourcePath":"components/graph/AtBadge.jsx"},{"name":"BookmarkChip","sourcePath":"components/graph/BookmarkChip.jsx"},{"name":"ChangeCard","sourcePath":"components/graph/ChangeCard.jsx"},{"name":"ChangeId","sourcePath":"components/graph/ChangeId.jsx"},{"name":"CopyId","sourcePath":"components/graph/CopyId.jsx"},{"name":"DayLabel","sourcePath":"components/graph/DayAxis.jsx"},{"name":"DayAxis","sourcePath":"components/graph/DayAxis.jsx"},{"name":"Flag","sourcePath":"components/graph/Flag.jsx"},{"name":"GraphPorts","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEdge","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"GraphEnd","sourcePath":"components/graph/GraphEdge.jsx"},{"name":"HatchSwatch","sourcePath":"components/graph/HatchSwatch.jsx"},{"name":"StackCard","sourcePath":"components/graph/StackCard.jsx"},{"name":"DropMenu","sourcePath":"components/menus/DropMenu.jsx"},{"name":"Menu","sourcePath":"components/menus/Menu.jsx"},{"name":"ProjectMenu","sourcePath":"components/menus/ProjectMenu.jsx"},{"name":"DragGhost","sourcePath":"components/overlays/DragGhost.jsx"},{"name":"Notifications","sourcePath":"components/overlays/Notifications.jsx"},{"name":"PeekCard","sourcePath":"components/overlays/PeekCard.jsx"},{"name":"StaleNotice","sourcePath":"components/overlays/StaleNotice.jsx"},{"name":"Toast","sourcePath":"components/overlays/Toast.jsx"},{"name":"PushDialog","sourcePath":"components/push/PushDialog.jsx"},{"name":"SearchScopes","sourcePath":"components/search/GraphSearch.jsx"},{"name":"SearchDollar","sourcePath":"components/search/GraphSearch.jsx"},{"name":"GraphSearch","sourcePath":"components/search/GraphSearch.jsx"},{"name":"RevsetDialog","sourcePath":"components/search/RevsetDialog.jsx"},{"name":"SearchMenu","sourcePath":"components/search/SearchMenu.jsx"},{"name":"SearchPopover","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchGroup","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchRow","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchMatch","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchTag","sourcePath":"components/search/SearchPopover.jsx"},{"name":"SearchAvatar","sourcePath":"components/search/SearchPopover.jsx"},{"name":"ConfigFilePage","sourcePath":"components/settings/ConfigFilePage.jsx"},{"name":"ImmutablePage","sourcePath":"components/settings/ImmutablePage.jsx"},{"name":"RemotesGroup","sourcePath":"components/settings/RemotesGroup.jsx"},{"name":"SettingsGroup","sourcePath":"components/settings/SettingsGroup.jsx"},{"name":"SettingsPage","sourcePath":"components/settings/SettingsPage.jsx"},{"name":"SettingsRow","sourcePath":"components/settings/SettingsRow.jsx"},{"name":"Callout","sourcePath":"components/surfaces/Callout.jsx"},{"name":"CalloutText","sourcePath":"components/surfaces/Callout.jsx"},{"name":"Dialog","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"Island","sourcePath":"components/surfaces/Island.jsx"},{"name":"IslandSeparator","sourcePath":"components/surfaces/Island.jsx"},{"name":"Popover","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverHeader","sourcePath":"components/surfaces/Popover.jsx"},{"name":"PopoverSeparator","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionRow","sourcePath":"components/surfaces/Popover.jsx"},{"name":"OptionLink","sourcePath":"components/surfaces/Popover.jsx"},{"name":"ResizeEdge","sourcePath":"components/surfaces/ResizeEdge.jsx"},{"name":"SplitDivider","sourcePath":"components/surfaces/SplitDivider.jsx"},{"name":"TrafficLights","sourcePath":"components/window/TrafficLights.jsx"},{"name":"Window","sourcePath":"components/window/Window.jsx"}],"sourceHashes":{"components/actions/AtPill.jsx":"a27d14275f5c","components/actions/Button.jsx":"6b3505c37ce7","components/actions/IconButton.jsx":"4a3414533ed5","components/actions/MenuButton.jsx":"6fec80c58398","components/actions/SplitButton.jsx":"0953f1bba5c1","components/brand/Icon.jsx":"12a88e8dc61e","components/brand/NamiMark.jsx":"9dab91ef51d2","components/brand/Wordmark.jsx":"5c045c96be92","components/content/DiffHunk.jsx":"320d2d6e895e","components/content/DiffView.jsx":"bea92bc11872","components/content/FileRow.jsx":"3626c2a85fe8","components/content/Kbd.jsx":"85089290debd","components/content/ProjectRow.jsx":"34642b496337","components/controls/Badge.jsx":"c18311668371","components/controls/Chip.jsx":"b7bc103930df","components/controls/ConfirmDialog.jsx":"c84f8c144888","components/controls/Disclosure.jsx":"222f3fcdf807","components/controls/Link.jsx":"4472cca8a205","components/controls/Presence.jsx":"a433e3ef6872","components/controls/ProgressBar.jsx":"ab2b80b6e92c","components/controls/Radio.jsx":"e20f60621deb","components/controls/ScrollArea.jsx":"4cb3c524784b","components/controls/Skeleton.jsx":"6d03ea29ccf7","components/controls/Spinner.jsx":"a4b7e2c2ecbd","components/controls/Tooltip.jsx":"7e374ff877f6","components/forms/Checkbox.jsx":"d3a2476ac687","components/forms/SearchField.jsx":"717909ccaa73","components/forms/Segmented.jsx":"92df17d2c77b","components/forms/Select.jsx":"0a7419f130eb","components/forms/Slider.jsx":"1dd0fc0d8074","components/forms/Switch.jsx":"024a1a8f1cfa","components/forms/TextField.jsx":"c5da3b37ed1d","components/graph/AtBadge.jsx":"06741664cea3","components/graph/BookmarkChip.jsx":"bff238511e77","components/graph/ChangeCard.jsx":"7c9cf204504c","components/graph/ChangeId.jsx":"e27f556b667f","components/graph/CopyId.jsx":"957e79401fd5","components/graph/DayAxis.jsx":"464ae2348daf","components/graph/Flag.jsx":"7a627bc1f14f","components/graph/GraphEdge.jsx":"f63392a401ee","components/graph/HatchSwatch.jsx":"79819150bcfb","components/graph/StackCard.jsx":"70cee9a1b6e0","components/menus/DropMenu.jsx":"34a1f5dcb052","components/menus/Menu.jsx":"154f46788276","components/menus/ProjectMenu.jsx":"5ad3fe0fc674","components/overlays/DragGhost.jsx":"7a12f8161951","components/overlays/Notifications.jsx":"e4ef1a55c2e7","components/overlays/PeekCard.jsx":"7553d8c86a7b","components/overlays/StaleNotice.jsx":"f33d739a60d8","components/overlays/Toast.jsx":"a2d91edcd75a","components/push/PushDialog.jsx":"d5440d662017","components/search/GraphSearch.jsx":"a6043fe3019d","components/search/RevsetDialog.jsx":"1d5c9e405ab8","components/search/SearchMenu.jsx":"11fa1d605d91","components/search/SearchPopover.jsx":"0e53b95bc0d8","components/settings/ConfigFilePage.jsx":"d581b8140e41","components/settings/ImmutablePage.jsx":"a593405f323d","components/settings/RemotesGroup.jsx":"d8f21a9d9521","components/settings/SettingsGroup.jsx":"4a81dbde9cb4","components/settings/SettingsPage.jsx":"95663399032e","components/settings/SettingsRow.jsx":"f810357715e0","components/surfaces/Callout.jsx":"fa670bb52e29","components/surfaces/Dialog.jsx":"60716305daa1","components/surfaces/Island.jsx":"3d29240d5eae","components/surfaces/Popover.jsx":"9d190f861642","components/surfaces/ResizeEdge.jsx":"486d7e80e5c9","components/surfaces/SplitDivider.jsx":"7c80d04da962","components/window/TrafficLights.jsx":"b0f8ce2a5efa","components/window/Window.jsx":"613b0da2d731","ui_kits/desktop/app.jsx":"5f68ed920731","ui_kits/desktop/chrome.jsx":"4b1c97133a86","ui_kits/desktop/data.js":"33ffa31f2d04","ui_kits/desktop/dialogs.jsx":"6aa4cd2352de","ui_kits/desktop/graph.jsx":"ec534d4f37df","ui_kits/desktop/immutable.js":"f82a4857361d","ui_kits/desktop/inspector.jsx":"38d0f3458e5a","ui_kits/desktop/layout.js":"f6dc0b7b2bd7","ui_kits/desktop/search.jsx":"abbd30ad00e8"},"inlinedExternals":[],"unexposedExports":[{"name":"useSheetFocus","sourcePath":"components/surfaces/Dialog.jsx"},{"name":"zsDiffLine","sourcePath":"components/content/DiffView.jsx"},{"name":"zsDiffText","sourcePath":"components/content/DiffView.jsx"},{"name":"zsMs","sourcePath":"components/menus/Menu.jsx"},{"name":"zsProjectStatus","sourcePath":"components/content/ProjectRow.jsx"}]} */
 
 (() => {
 
@@ -324,7 +324,8 @@ const zsProjectStatus = {
 // ProjectRow — one row of the Projects tree. kind "project": status dot, name, OPEN (the repo in this window), branch, ↑↓, path · last opened, ••• on hover.
 // kind "group": folder (open while expanded, closed while collapsed — no chevron since Story 10.42), CAPS name, count. depth indents 16px per level. Double-click (or ↩) opens a project.
 // Keyboard (a tree, one Tab stop — the selected row): ↑ ↓ move and select · Home End · → expands a group, or steps into it ·
-// ← collapses, or steps to the parent · ↩ opens a project (a group: toggles) · ••• is reachable with Tab from its row and shows with focus.
+// ← collapses, or steps to the parent · ↩ opens a project (a group: toggles) · ••• is reachable with Tab from its row and shows with focus ·
+// the context-menu key and ⇧F10 open the row's menu, from the row and from its •••.
 // VoiceOver: tree item with level, expanded / collapsed, selected; the status dot reads as its label (clean, ahead …).
 // Moving rows: dragging = the row in hand (stays in place, faded) · drop = where it would land: before / after this row (a line at its
 // indent) · into this group (fill + border) · end (below this last row, at indent 0 — the end of the top level).
@@ -335,8 +336,14 @@ function zsTreeKeys(e, {
   expanded,
   depth,
   onToggle,
-  onOpen
+  onOpen,
+  onMore
 }) {
+  if (onMore && (e.key === "ContextMenu" || e.key === "F10" && e.shiftKey) && !e.metaKey && !e.altKey && !e.ctrlKey) {
+    e.preventDefault();
+    if (!e.repeat) onMore(e); // a held key must not open the menu again after Esc
+    return;
+  }
   if (e.target !== e.currentTarget) return;
   const tree = e.currentTarget.closest('[role="tree"]');
   const items = tree ? [...tree.querySelectorAll('[role="treeitem"]')] : [e.currentTarget];
@@ -361,7 +368,7 @@ function zsTreeKeys(e, {
       items[j].focus();
       return;
     }
-  } else if (e.key === "Enter") {
+  } else if (e.key === "Enter" && !e.ctrlKey) {
     e.preventDefault();
     if (group) onToggle && onToggle();else onOpen && onOpen();
   }
@@ -450,7 +457,7 @@ function ProjectRow({
       },
       onKeyDown: e => {
         e.stopPropagation();
-        if (e.key === "Enter" || e.key === "Escape") {
+        if (e.key === "Enter" && !e.ctrlKey || e.key === "Escape") {
           e.preventDefault();
           decide(e.currentTarget, e.key === "Enter");
         }
@@ -477,7 +484,8 @@ function ProjectRow({
         group: true,
         expanded,
         depth,
-        onToggle: onToggle || onClick
+        onToggle: onToggle || onClick,
+        onMore
       })
     }, rest), /*#__PURE__*/React.createElement(__ds_scope.Icon, {
       name: expanded ? "folder-open" : "folder",
@@ -506,7 +514,8 @@ function ProjectRow({
     onKeyDown: e => zsTreeKeys(e, {
       group: false,
       depth,
-      onOpen: onDoubleClick
+      onOpen: onDoubleClick,
+      onMore
     })
   }, rest), /*#__PURE__*/React.createElement("span", {
     className: "zs-proj-dot",
@@ -1257,6 +1266,11 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // Button — 30px (--control-md: inspector, dialogs, settings — sm and md are one height) · lg 44px (--control-xl: the bar's one primary action).
 // variant: default (quiet fill) · primary (gold, once per view) · ghost · danger (quiet until hover) · destructive (filled red — a confirmation's one primary)
 // busy: a spinner takes the icon slot, the label stays, clicks are ignored. No children = icon-only (square); pass label for VoiceOver.
+
+// On ⌃↩, the Mac's context-menu key, a browser clicks the focused <button> as on ↩. For every <button> of the page, not only this one.
+document.addEventListener("keypress", e => {
+  if (e.key === "Enter" && e.ctrlKey && e.target.closest("button")) e.preventDefault();
+}, true);
 function Button({
   variant = "default",
   size = "sm",
@@ -1854,6 +1868,25 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // masked (Story 10.49): a file mask hides the row and it shows anyway — the row at .55, eye-off after the name.
 // conflict (sync #35): the conflict glyph after the name and its word, outside the name so viewed never dims it; a folder row passes
 // it when a file below it is conflicted. The tooltip and VoiceOver add "conflict".
+// Keyboard (a list, one Tab stop — the selected row): ↑ ↓ move to the next row and call its onSelect · ↩ acts as a click · Space
+// toggles the checkbox, which takes no focus of its own. The app's list has more keys (FileRow.prompt.md).
+function zsFileKeys(e, {
+  onClick,
+  toggle
+}) {
+  if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const next = e.key === "ArrowDown" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+    if (next && next.matches(".zs-file")) next.focus();
+  } else if (e.key === "Enter" && onClick) {
+    e.preventDefault();
+    if (!e.repeat) onClick(e);
+  } else if (e.key === " ") {
+    e.preventDefault();
+    if (toggle && !e.repeat) toggle();
+  }
+}
 function FileRow({
   status = "M",
   path = "",
@@ -1873,6 +1906,8 @@ function FileRow({
   mixed = false,
   onCheck,
   onClick,
+  onSelect,
+  tabIndex,
   className = "",
   ...rest
 }) {
@@ -1890,18 +1925,23 @@ function FileRow({
     className: "zs-file-note is-from"
   }, "from ", folderOf(from) === folderOf(path) ? from.split("/").pop() : from) : null;
   const indent = isDir ? depth * 14 : tree ? depth * 14 + 20 : 0;
+  const focus = e => {
+    if (onSelect && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) onSelect();
+  };
+  // Space does what a click on the box does: mixed becomes checked
+  const toggle = selectable && onCheck ? () => onCheck(mixed ? true : !checked) : undefined;
   return /*#__PURE__*/React.createElement("div", _extends({
     role: tree || isDir ? "treeitem" : "listitem",
     "aria-expanded": isDir ? open : undefined,
-    tabIndex: 0,
+    "aria-current": selected || undefined,
+    tabIndex: tabIndex != null ? tabIndex : selected ? 0 : -1,
     className: ["zs-file", isDir && "is-dir", selectable && "has-gut", selected && "is-sel", viewed && "is-viewed", masked && "is-masked", lifted && "is-lifted", className].filter(Boolean).join(" "),
     onClick: onClick,
-    onKeyDown: e => {
-      if (onClick && (e.key === "Enter" || e.key === " ")) {
-        e.preventDefault();
-        onClick(e);
-      }
-    },
+    onFocus: focus,
+    onKeyDown: e => zsFileKeys(e, {
+      onClick,
+      toggle
+    }),
     title: (masked ? (path || file) + " · hidden by a file mask" : from ? from + " → " + path : path || file) + (conflict ? " · conflict" : "")
   }, rest), selectable && /*#__PURE__*/React.createElement("span", {
     className: "zs-file-gut"
@@ -1910,7 +1950,9 @@ function FileRow({
     checked: checked,
     mixed: mixed,
     onChange: onCheck,
-    label: path || file
+    label: path || file,
+    tabIndex: -1,
+    onMouseDown: e => e.preventDefault()
   })), /*#__PURE__*/React.createElement("span", {
     className: "zs-file-ind",
     style: indent ? {
@@ -2495,7 +2537,7 @@ function CopyId({
     tabIndex: tabIndex,
     onClick: copy,
     onKeyDown: e => {
-      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+      if (!e.ctrlKey && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         copy();
       }
@@ -3833,7 +3875,7 @@ function Select({
     };
   }, [open]);
   const onKey = e => {
-    if (!open && ["ArrowDown", "ArrowUp", " ", "Enter"].includes(e.key)) {
+    if (!e.ctrlKey && !open && ["ArrowDown", "ArrowUp", " ", "Enter"].includes(e.key)) {
       e.preventDefault();
       setOpen(true);
     }
@@ -5794,7 +5836,7 @@ function ZsRemForm({
   const op = zsRemOp(f, remote);
   const ok = f.mode === "add" ? op.name && op.url : f.mode === "rename" ? op.newName && op.newName !== f.of : !!(op.url || op.pushUrl);
   const onKey = e => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.ctrlKey) {
       e.preventDefault();
       if (ok) onRun();
     } else if (e.key === "Escape") {
@@ -5869,7 +5911,7 @@ function ZsRemForm({
     variant: "primary",
     disabled: !ok,
     onClick: onRun,
-    title: "↩"
+    title: "\u21A9"
   }, {
     add: "Add",
     rename: "Rename",
@@ -6028,7 +6070,7 @@ function RemotesGroup({
   }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
     name: "plus",
     size: "sm"
-  }), "Add remote…")), children, confirm && /*#__PURE__*/React.createElement(__ds_scope.ConfirmDialog, {
+  }), "Add remote\u2026")), children, confirm && /*#__PURE__*/React.createElement(__ds_scope.ConfirmDialog, {
     title: "Remove " + confirm + "?",
     confirmLabel: "Remove remote",
     cmd: zsRemCommand({
@@ -6037,7 +6079,7 @@ function RemotesGroup({
     }),
     onConfirm: () => remove(confirm),
     onCancel: () => setConfirm(null)
-  }, "Its remote bookmarks (", /*#__PURE__*/React.createElement("code", null, "main@" + confirm), " and the rest) leave this repository and git forgets its URLs. Your own bookmarks and changes stay. ", /*#__PURE__*/React.createElement("code", null, "jj undo"), " can’t bring the URLs back."));
+  }, "Its remote bookmarks (", /*#__PURE__*/React.createElement("code", null, "main@" + confirm), " and the rest) leave this repository and git forgets its URLs. Your own bookmarks and changes stay. ", /*#__PURE__*/React.createElement("code", null, "jj undo"), " can\u2019t bring the URLs back."));
 }
 RemotesGroup.scrub = zsRemScrub;
 RemotesGroup.command = zsRemCommand;
@@ -6681,7 +6723,7 @@ function PushDialog({
       e.preventDefault();
       e.stopPropagation();
       !busy && close && close();
-    } else if (e.key === "Enter" && !e.target.matches("input,textarea")) {
+    } else if (e.key === "Enter" && !e.ctrlKey && !e.target.matches("input,textarea")) {
       e.preventDefault();
       if (done) close && close();else if (!empty && !busy) onPush && onPush(cmd);
     }
@@ -7359,7 +7401,7 @@ function ResizeEdge({
   const onKey = e => {
     const d = e.shiftKey ? step * 5 : step;
     let v = null;
-    if (e.key === "ArrowLeft") v = value - grow * d;else if (e.key === "ArrowRight") v = value + grow * d;else if (e.key === "Home") v = min;else if (e.key === "End") v = hi;else if (e.key === "Enter") {
+    if (e.key === "ArrowLeft") v = value - grow * d;else if (e.key === "ArrowRight") v = value + grow * d;else if (e.key === "Home") v = min;else if (e.key === "End") v = hi;else if (e.key === "Enter" && !e.ctrlKey) {
       e.preventDefault();
       reset();
       return;
@@ -7466,7 +7508,7 @@ function SplitDivider({
     } else if (e.key === more) {
       e.preventDefault();
       settle(value + d);
-    } else if (e.key === "Enter" && defaultValue != null) {
+    } else if (e.key === "Enter" && !e.ctrlKey && defaultValue != null) {
       e.preventDefault();
       settle(defaultValue);
     }
@@ -10806,7 +10848,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       },
       onClick: () => toggle(r.path),
       onKeyDown: e => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (!e.ctrlKey && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           toggle(r.path);
         }
@@ -11856,9 +11898,10 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 
   // A click on the empty tree clears the selection (then the first row is the Tab stop). New group asks for the name where the group will
   // be: in the selected group, beside the selected project, or at the top level (ProjectRow editing). Rows move by drag (not while
-  // searching): ProjectRow drop / dragging + DragGhost; Esc cancels. ••• or a right-click opens the row's Menu — a project: Open · Reveal in
-  // Finder · Move to group › · Remove from list; a group: Rename… · Move to group › · Delete group (its contents move up). Move to group ›:
-  // Top level and every group by its path, the current one checked, then New group…, which names a group where the row is and moves it in.
+  // searching): ProjectRow drop / dragging + DragGhost; Esc cancels. •••, a right-click, the context-menu key or ⇧F10 opens the row's Menu —
+  // a project: Open · Reveal in Finder · Move to group › · Remove from list; a group: Rename… · Move to group › · Delete group (its contents
+  // move up). Move to group ›: Top level and every group by its path, the current one checked, then New group…, which names a group where
+  // the row is and moves it in.
   function ZKProjects({
     tree,
     setTree,
@@ -11874,7 +11917,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     const [sel, setSel] = React.useState(activeId);
     const [move, setMove] = React.useState(null); // a row in hand: { node, x, y, target: { i, ref, where, label } | null }
     const [naming, setNaming] = React.useState(null); // a group's name being typed: { parent, moveId } for a new one, { id } to rename
-    const [menu, setMenu] = React.useState(null); // { node, x, y }
+    const [menu, setMenu] = React.useState(null); // { node, x, y, back: what had the focus }
     const query = q.trim().toLowerCase();
     const field = {
       id: ZK_NAMING,
@@ -11901,7 +11944,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     React.useEffect(() => {
       if (!active) return undefined;
       const k = e => {
-        if (e.key === "Enter" && sel && !e.defaultPrevented) {
+        if (e.key === "Enter" && !e.ctrlKey && sel && !e.defaultPrevented) {
           const r = zkFlatten(tree, 0, true).find(x => x.node.id === sel);
           if (r && r.node.kind === "project") onOpen(r.node.id);
         }
@@ -12027,15 +12070,19 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         }
       }];
     };
-    // ••• opens it below the button, a right-click at the pointer; either selects the row. A click outside closes it, Esc / ← too (Menu).
+    // ••• opens it below the button, the context-menu key and ⇧F10 below the row at its left edge, a right-click at the pointer; each
+    // selects the row. A click outside closes it; Esc / ← (Menu) and a picked row give the focus back too, the row before it runs, so that
+    // a name field it opens still gets it.
     const openMenu = (e, node, below) => {
       e.preventDefault();
       e.stopPropagation();
       setSel(node.id);
-      const r = below && e.currentTarget.getBoundingClientRect();
+      const r = below && e.currentTarget.getBoundingClientRect(),
+        x = !r ? e.clientX : e.type === "keydown" ? r.left : r.right - 220;
       setMenu({
         node,
-        x: Math.max(8, Math.min(r ? r.right - 220 : e.clientX, window.innerWidth - 240)),
+        back: document.activeElement,
+        x: Math.max(8, Math.min(x, window.innerWidth - 240)),
         y: Math.min(r ? r.bottom + 4 : e.clientY, window.innerHeight - 220)
       });
     };
@@ -12278,9 +12325,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       "aria-label": menu.node.name,
       items: menuFor(menu.node),
       autoFocus: true,
-      onClose: () => setMenu(null),
+      onClose: () => {
+        setMenu(null);
+        menu.back.focus();
+      },
       onSelect: (id, item) => {
         setMenu(null);
+        menu.back.focus();
         if (item && item.run) item.run();
       }
     })), move && /*#__PURE__*/React.createElement("div", {
@@ -13054,7 +13105,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         onPointerDown: e => onCardDown(e, n)
       }, hov, {
         onKeyDown: e => {
-          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          if (!e.ctrlKey && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
             onSelect(n.id, true);
           }
@@ -13835,6 +13886,13 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
       n.has(p) ? n.delete(p) : n.add(p);
       return n;
     });
+    // The current row, the list's one Tab stop: the folder the user went to last, else the shown file, else the deepest shown folder above it.
+    const [folder, setFolder] = React.useState(null);
+    const current = rows.find(r => r.dir && r.path === folder) || rows.find(r => !r.dir && r.file === ff) || rows.filter(r => r.dir && ff.path.startsWith(r.path + "/")).pop();
+    const select = r => {
+      setFolder(r.dir ? r.path : null);
+      if (!r.dir) setFocus(r.path);
+    };
     const copyText = t => {
       if (navigator.clipboard) navigator.clipboard.writeText(t);
     };
@@ -13851,7 +13909,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
     }, [menu]);
     const openMenu = (e, row) => {
       e.preventDefault();
-      if (!row.dir) setFocus(row.path);
+      select(row);
       const abs = ZK_ROOT + row.path;
       // jj reads the ignore files on disk, which are @'s
       const ignore = isWC ? ["sep", {
@@ -14226,11 +14284,16 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           name: r.name,
           path: r.path,
           depth: r.depth,
+          selected: r === current,
           selectable: mutable,
           checked: k > 0 && k === ids.length,
           mixed: k > 0 && k < ids.length,
           onCheck: () => toggle(ids),
-          onClick: () => toggleDir(r.path),
+          onClick: () => {
+            select(r);
+            toggleDir(r.path);
+          },
+          onSelect: () => select(r),
           onContextMenu: e => openMenu(e, r)
         });
       }
@@ -14243,14 +14306,15 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
         path: f.path,
         tree: view === "tree",
         depth: r.depth,
-        selected: ff && ff.path === f.path,
+        selected: r === current,
         viewed: !!viewed[f.path],
         lifted: !!lifted,
         selectable: mutable,
         checked: state === "all",
         mixed: state === "some",
         onCheck: () => toggle(f.hunks.map(h => h.id)),
-        onClick: () => setFocus(f.path),
+        onClick: () => select(r),
+        onSelect: () => select(r),
         onPointerDown: mutable ? e => dragFile(e, f) : undefined,
         onContextMenu: e => openMenu(e, r),
         title: mutable ? f.path + " — drag onto a change to move it there" : f.path
@@ -15560,7 +15624,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           setMHi(n);
           return;
         }
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && !e.ctrlKey) {
           e.preventDefault();
           runMenuRow(mHi);
           return;
@@ -15574,7 +15638,7 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
           return;
         }
         if (nav.length) setHi((hiN + (e.key === "ArrowDown" ? 1 : -1) + nav.length) % nav.length);
-      } else if (e.key === "Enter") {
+      } else if (e.key === "Enter" && !e.ctrlKey) {
         e.preventDefault();
         if (pop === "sugg" && cur) pick(cur);else if (q) setPop("sugg");
       } else if (e.key === "Escape") {

@@ -306,7 +306,10 @@ class _RowTileController extends RowHoverFocus {
       return KeyEventResult.ignored;
     }
     if (zsMenuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
-      rowMenu.open();
+      // A held key must not open the menu again after Esc.
+      if (event is KeyDownEvent) {
+        rowMenu.open();
+      }
       return KeyEventResult.handled;
     }
     return pickable ? rowActivateKey(event, onPick) : KeyEventResult.ignored;

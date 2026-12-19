@@ -407,7 +407,7 @@
     "placeholders": {"names": {"type": "String", "example": "main, feat/x"}}
   },
   "cardShowMenu": "Show menu",
-  "@cardShowMenu": {"description": "VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, of a file or folder in the inspector's file list, and of an inspector parent not in the shown graph."},
+  "@cardShowMenu": {"description": "VoiceOver custom action that opens the menu (as a right-click does) of a graph card, of an inspector bookmark or tag chip, of a file or folder in the inspector's file list, and of a parent in the inspector, in the shown graph or not."},
   "cardTags": "Tags: {names}",
   "@cardTags": {
     "description": "Tooltip over a card's tag pill and the VoiceOver custom action that opens its tag popover; names comma-separated.",
