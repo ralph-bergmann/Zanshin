@@ -125,6 +125,9 @@ light and in dark.
   below the list in the picker, where the warning for a published tag stands today. It does not name the direction.
 - Decision: 2026-12-19 (Ralph) — a confirm before the answer waits for it and shows the warning first, as for a tag. It is
   no exception to "Local edits never ask" (`ConfirmDialog.prompt.md`): no dialog opens.
+- Decision: 2026-12-19 (Ralph, after the build) — the closing run changed "Create tag here…" and the picker for tags beyond
+  the third boundary, and that stays: the confirm button is busy while a confirm waits for jj, and both ask jj again when
+  the repository changes.
 - Item 1, code: `localRow` in `app/lib/src/features/graph/graph_card_menu.dart` makes a `GraphNameRequest` whose action is
   `GraphBookmarkMove`. `graph_name_sheet.dart` checks no direction.
 - Item 2, code: `_MoveRow`, `_WarnPill` and `_MoveField` in `app/lib/src/features/graph/graph_move_sheet.dart`.
