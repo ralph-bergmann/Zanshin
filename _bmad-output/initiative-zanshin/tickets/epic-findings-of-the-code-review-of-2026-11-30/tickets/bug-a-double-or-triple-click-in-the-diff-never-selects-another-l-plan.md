@@ -3,7 +3,7 @@ title: "A double or triple click in the diff never selects another line's text"
 type: bugfix
 ticket: '131'
 created: '2026-12-19'
-status: built
+status: done
 baseline_revision: 'c700026a4f21b23a2d237ec6bd484a3be7a0dc67'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: 'Every app text uses curly quotes and apostrophes, and a test checks the 
 type: bugfix
 ticket: '132'
 created: '2026-12-18'
-status: built
+status: done
 baseline_revision: '7da3c129c52cc40f1db7feed360a40e732ee5ce0'
 route: full
 route_source: auto

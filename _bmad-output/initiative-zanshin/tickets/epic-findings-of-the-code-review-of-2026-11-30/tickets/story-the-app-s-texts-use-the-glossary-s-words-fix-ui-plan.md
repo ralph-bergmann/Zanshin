@@ -3,7 +3,7 @@ title: "The app's texts use the glossary's words [fix] [UI]"
 type: bugfix
 ticket: '133'
 created: '2026-12-18'
-status: built
+status: done
 baseline_revision: '58203e73b4450a9bd3f47e940661617a7697ddce'
 route: full
 route_source: auto

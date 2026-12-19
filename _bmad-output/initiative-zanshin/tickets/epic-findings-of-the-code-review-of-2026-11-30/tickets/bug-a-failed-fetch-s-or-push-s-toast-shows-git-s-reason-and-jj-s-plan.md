@@ -3,7 +3,7 @@ title: "A failed fetch's or push's toast shows git's reason, and jj's texts have
 type: bugfix
 ticket: 130
 created: '2026-12-19'
-status: built
+status: done
 baseline_revision: '7e1314476d48518b61be5bbf6679820e6cca3db2'
 route: full
 route_source: auto
