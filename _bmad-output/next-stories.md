@@ -279,6 +279,12 @@ Stories und in den Notes des Epics.
   nichts geht, lässt den Push nicht scheitern.
 - [ ] **14.143** Scheitert ein Fetch oder Push über ssh, sagt die App warum, zum Beispiel dass der Server den Schlüssel
   ablehnt. Braucht 14.130.
+- [ ] **14.144** Ein Druck auf einen Scrollbalken nimmt einem Textfeld nicht mehr den Fokus, und eine andere Code-Schrift
+  verschiebt nicht mehr, was im Diff markiert ist.
+- [ ] **14.145** Ein gescheiterter Fetch sagt, dass ein Fetch gescheitert ist. Dazu fünf kleine Texte aus dem Probelauf
+  des Story-Loops. Nicht eilig.
+- [ ] **14.146** Der Katalog zeigt an vier Stellen wieder, was die App wirklich sagt und tut. Nicht eilig, aber gut vor
+  dem nächsten Loop, der diese Stellen berührt.
 
 ### Block 4: Tests nachziehen
 
