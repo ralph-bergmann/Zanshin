@@ -3,7 +3,7 @@ title: 'Closing Projects as the last window asks about unsaved text first'
 type: bugfix # feature | bugfix | refactor | chore
 ticket: '134' # the entry id from the ticket tree, or the story file's stem when the entry has no id; empty outside it
 created: '2026-12-19'
-status: built # draft | ready-for-dev | in-progress | in-review | built | done | blocked | dropped
+status: done
 baseline_revision: 'b098c2b3b5a616c4ad7fa7ba9bbc34a10f00209a' # the commit the work starts from, set before any code change
 route: 'full' # oneshot | full — set by step-02
 route_source: 'auto' # pinned | auto — set with route by step-02
@@ -28,6 +28,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
     evidence: 'Catalogue pictures at 1x of 2026-12-19, light and dark: "tree" strikes only the path of old-prototype, "close-prompt" only its name. Cause not checked; the line has decorationThickness .5. Not looked at on a Retina display.'
     location: 'app/lib/src/features/projects/projects_tree.dart:1747'
     severity: 'low'
+    resolved: >-
+      2026-12-19 — fixed (plan-14-134-to-14-137-visual-check-closing-run, commit 5cd1aa7c): both lines are at least one
+      pixel of the screen thick. Seen in unscaled pictures at 1x and 2x.
   - summary: >-
       For Ralph: after "Wait and Close" in the Projects window, the question about unsaved edits can bring Zanshin in
       front of another app, perhaps minutes later. Two written rules contradict each other here.

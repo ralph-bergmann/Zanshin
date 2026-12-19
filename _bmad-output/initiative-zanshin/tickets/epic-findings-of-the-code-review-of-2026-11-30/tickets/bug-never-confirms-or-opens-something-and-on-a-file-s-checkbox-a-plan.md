@@ -3,7 +3,7 @@ title: "⌃↩ never confirms or opens something, and the inspector's file list 
 type: bugfix
 ticket: 136
 created: '2026-12-19'
-status: built
+status: done
 baseline_revision: '8b0152205875bd87da71969663d08db7906feb1a'
 route: full
 route_source: auto

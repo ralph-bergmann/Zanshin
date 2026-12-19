@@ -3,7 +3,7 @@ title: 'Moving a bookmark backwards says so before it happens, everywhere and to
 type: bugfix
 ticket: '137'
 created: '2026-12-19'
-status: built
+status: done
 baseline_revision: 'e150551c8d8174f5fffb6cd683e8c070be98608a'
 route: full
 route_source: auto

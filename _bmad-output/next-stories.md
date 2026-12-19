@@ -261,13 +261,13 @@ Stories und in den Notes des Epics.
 - [x] **14.132** Alle Texte der App haben typografische Anführungszeichen und Apostrophe, und ein Test achtet darauf. Mit
   14.130, 14.131 und 14.133 der Probelauf für die neuen Prüfer im Story-Loop.
 - [x] **14.133** Die Texte der App benutzen die Wörter aus dem Glossar. Braucht 14.132.
-- [ ] **14.134** Ungesicherter Text auf der Seite „Config file“ geht nicht mehr verloren, wenn das Fenster Projects als
+- [x] **14.134** Ungesicherter Text auf der Seite „Config file“ geht nicht mehr verloren, wenn das Fenster Projects als
   letztes schließt. Als Nächstes.
-- [ ] **14.135** Solange ein Dialog offen ist, kommen Klicks, VoiceOver, Menüpunkte wie ⌘F und Ordner aus dem Finder nicht
+- [x] **14.135** Solange ein Dialog offen ist, kommen Klicks, VoiceOver, Menüpunkte wie ⌘F und Ordner aus dem Finder nicht
   mehr an den Fenstern dahinter an.
-- [ ] **14.136** ⌃↩ bestätigt und öffnet nichts mehr, sondern öffnet das Kontextmenü; Tab hält in der Dateiliste nicht
+- [x] **14.136** ⌃↩ bestätigt und öffnet nichts mehr, sondern öffnet das Kontextmenü; Tab hält in der Dateiliste nicht
   mehr an jeder Checkbox. Als Nächstes, weil ⌃↩ heute löschen kann.
-- [ ] **14.137** Wer ein Bookmark rückwärts verschiebt, erfährt es überall vorher, auch mit VoiceOver.
+- [x] **14.137** Wer ein Bookmark rückwärts verschiebt, erfährt es überall vorher, auch mit VoiceOver.
 - [ ] **14.138** Das Fenster Projects zeigt seine Dialoge im richtigen Moment: nicht über den Einstellungen, sofort nach
   einem Drop aus dem Finder, nicht im Hintergrund.
 - [ ] **14.139** Eine geänderte jj-Einstellung kommt in jedem Fenster an, auch wenn sie außerhalb von Zanshin geändert

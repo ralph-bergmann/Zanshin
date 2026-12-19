@@ -3,7 +3,7 @@ title: 'While a dialog is open, clicks, VoiceOver and the menu bar no longer rea
 type: bugfix
 ticket: 135
 created: '2026-12-19'
-status: built
+status: done
 baseline_revision: '55fa33b7a1d2c850bbdcf3fb7c3225600a4d6a49'
 route: full
 route_source: auto
