@@ -305,6 +305,9 @@ Stories und in den Notes des Epics.
   verlieren ihr zweites, namenloses Element.
 - [x] **14.59** Ein direktes `flutter test` schreibt nicht mehr in die echte jj-Config. Am besten vor dem nächsten
   großen Loop, weil jeder Lauf dort Ordner hinterlässt.
+- [ ] **14.150** Untersuchen (Spike): Kann ein Test die ganze App in echten Fenstern starten und bedienen? Dann könnte er
+  einen Teil von `docs/app-check.md` übernehmen. Nicht eilig. Nicht im `/story-loop`, weil sich dabei Fenster auf Ralphs
+  Bildschirm öffnen.
 
 ### Block 5: Umbauten ohne Verhaltensänderung
 
