@@ -25,6 +25,8 @@ warnings: [oversized]
 deferred:
   - summary: 'VoiceOver probably does not hear the notices that rely on a live region alone (Semantics liveRegion: true, 16 places in app/lib: graph error card, stale and out-of-date notices, Settings pages, Push window, Projects window, inspector and others). Two of them are the warnings about unsigned commits in the ref popovers for tags, which also hold the first confirm: an early ↩ then does nothing and says nothing.'
     evidence: 'Flutter 5a1b24f9ad9: engine/src/flutter/shell/platform/common/accessibility_bridge.cc, which builds the macOS accessibility tree, never reads the live-region flag. The other way is SemanticsService.sendAnnouncement, which app/lib uses in five places; the next item doubts that one too. Read in the source, not checked by ear.'
+    resolved: >-
+      2026-12-19 — handed on (14.149): item 7, such a notice is announced.
   - summary: >-
       VoiceOver may hear none of the app's announcements: the drag's warning, the copied ID, and now the warning and
       the picked row in the ref popovers.
@@ -34,6 +36,9 @@ deferred:
     location: >-
       app/lib: graph_canvas.dart:794, graph_backwards_line.dart, graph_move_sheet.dart, project_files.dart:45, copy_id.dart:259
     severity: high (unverified)
+    resolved: >-
+      2026-12-19 — handed on (14.148): item 2. A trial in a copy of the app showed that "Copied" reaches macOS once the
+      announcement is posted on a real window.
   - summary: >-
       A ref popover keeps jj's answers while it is open, also when the repository moves on, so a warning can be missing
       or untrue at the confirm.
@@ -68,6 +73,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_move_sheet.dart, graph_backwards_line.dart
     severity: medium (unverified)
+    resolved: >-
+      2026-12-19 — handed on (14.149): a note there, which Ralph settles by ear.
 ---
 
 <intent-contract>

@@ -274,6 +274,10 @@ Stories und in den Notes des Epics.
   wurde.
 - [ ] **14.147** Ein Popover für Bookmark oder Tag schließt sich, wenn sein Change verschwunden ist, statt auf einen alten
   Commit zu wirken.
+- [ ] **14.148** VoiceOver erreicht alle Fenster von Zanshin. Heute bekommt es nur die drei Fensterknöpfe. Dazu kommen
+  Ansagen an, und offene Menüs und Popovers sind erreichbar.
+- [ ] **14.149** Was VoiceOver vorliest, versteht man auch, ohne den Bildschirm zu sehen: ein Satz pro Karte, neue und
+  gelöschte Zeilen im Diff, die Auswahl per Pfeiltasten, Suchfeld, Dateien, Umschalter und Hinweise. Braucht 14.148.
 - [ ] **14.140** Kleine Schönheitsfehler: blasse Commit-IDs, der Mauszeiger auf kopierbaren IDs, eine Trennlinie zu viel
   im Ignore-Dialog, dazu Reste im Design-System. Nur optisch, nicht eilig.
 - [ ] **14.141** Dateien mit Code, der aus jj übertragen ist, nennen beide Lizenzen und die Herkunft. Nicht eilig, aber
