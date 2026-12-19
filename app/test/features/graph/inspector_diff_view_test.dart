@@ -11,6 +11,7 @@ import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsNode;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:zanshin/src/features/graph/diff_selection_content.dart' show DiffSelectionContent;
 import 'package:zanshin/src/features/graph/diff_selection_scope.dart' show emptyLineStandIn;
 import 'package:zanshin/src/features/graph/diff_text_lead.dart' show DiffTextLead;
@@ -6520,7 +6521,8 @@ void main() {
         _line('    9    9|${long('both below')}'),
       ]);
 
-      /// Shows [diff] as [view] says: [anew], or in the view that is there.
+      /// Shows [diff] as [view] says: [anew], or in the view that is there. [inUndoTimeline] gives it its lines' height
+      /// and the app's `MaterialApp`, whose overlay and texts the selection's own right-click menu needs.
       Future<void> show(
         WidgetTester tester,
         _ClickView view,
@@ -6528,21 +6530,22 @@ void main() {
         FileDiff? ignoring,
         DiffLineMenu? lineMenu,
         bool anew = true,
+        bool inUndoTimeline = false,
       }) async {
         if (anew) {
           await tester.pumpWidget(const SizedBox.shrink());
         }
-        await tester.pumpWidget(
-          _ZoomedDiff(
-            diff: diff,
-            ignoring: ignoring,
-            lineMenu: lineMenu,
-            layout: view.layout,
-            scrollTogether: view.together,
-            partPicked: view.gutter ? (_) => false : null,
-            zoom: view.zoom,
-          ),
+        final Widget zoomed = _ZoomedDiff(
+          diff: diff,
+          ignoring: ignoring,
+          lineMenu: lineMenu,
+          layout: view.layout,
+          scrollTogether: view.together,
+          partPicked: view.gutter ? (_) => false : null,
+          zoom: view.zoom,
+          bounded: !inUndoTimeline,
         );
+        await tester.pumpWidget(inUndoTimeline ? MaterialApp(home: zoomed) : zoomed);
         await tester.pump();
       }
 
@@ -6566,6 +6569,20 @@ void main() {
         final String? copied = await copy(tester);
         await tester.pump(const Duration(seconds: 1));
         return copied;
+      }
+
+      /// A right-click at [at], held past the press timeout: a line menu takes a shorter click, and the selection never
+      /// sees it.
+      Future<void> rightClick(WidgetTester tester, Offset at) async {
+        final TestGesture mouse = await tester.startGesture(
+          at,
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryButton,
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        await mouse.up();
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
       }
 
       testWidgets(
@@ -6934,8 +6951,8 @@ void main() {
       );
 
       testWidgets(
-        'a held right-click in a selection or where no word shows keeps the selection, one on a word of another line '
-        'selects only that word (every layout, each side)',
+        'a held right-click in a selection or where no word shows keeps the selection, one on a word or the number of '
+        'another line selects only the word (every layout, each side)',
         (tester) async {
           final failures = <String>[];
           final FileDiff diff = diffOf(<HunkLine>[
@@ -6959,6 +6976,7 @@ void main() {
                 'a number, scrolled',
                 'no line',
                 'another line',
+                'another line, its number',
                 if (sides) 'another line, other side',
               ]) {
                 await show(
@@ -6988,25 +7006,58 @@ void main() {
                   'no line' when sides => tester.getRect(_rowOf('gone', view.layout)).centerRight - const Offset(20, 0),
                   'no line' => tester.getRect(find.byType(DiffSelectionContent)).bottomCenter + const Offset(0, 20),
                   'another line' => tester.getCenter(on('outside')),
+                  'another line, its number' => tester.getCenter(on('9')),
                   'another line, other side' => tester.getCenter(on('outside', other: true)),
                   _ => third.center,
                 };
-                // Held past the press timeout: the line menu takes a shorter click, and the selection never sees it.
-                final TestGesture mouse = await tester.startGesture(
-                  at,
-                  kind: PointerDeviceKind.mouse,
-                  buttons: kSecondaryButton,
-                );
-                await tester.pump(const Duration(milliseconds: 150));
-                await mouse.up();
-                await mouse.removePointer();
-                await tester.pumpAndSettle();
+                await rightClick(tester, at);
                 await tester.sendKeyEvent(LogicalKeyboardKey.escape);
                 await tester.pumpAndSettle();
                 final String? copied = await copy(tester);
                 if (copied != (where.startsWith('another') ? 'outside' : selected)) {
                   failures.add('$view, right: $right, on $where: "$copied"');
                 }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'without a line menu and with nothing selected, a right-click on a word or its line\'s number offers Copy for '
+        'the word; where no word shows, the menu opens without Copy and nothing is selected (every layout)',
+        (tester) async {
+          final failures = <String>[];
+          final FileDiff diff = diffOf(<HunkLine>[
+            _line('    7    7|first words'),
+            _line('-   1     |gone'),
+            _line('    8    8|${long('last')}'),
+          ]);
+          for (final view in views) {
+            for (final where in <String>[
+              'a word',
+              'a number',
+              'a number, its text out of view',
+              if (view.layout == DiffLayoutSetting.sideBySide) 'an empty cell',
+            ]) {
+              await show(tester, view, diff, inUndoTimeline: true);
+              final Rect text = tester.getRect(find.text('first words').first);
+              if (where.contains('out of view')) {
+                await scroll(tester, text.width / view.zoom + 20);
+              }
+              await rightClick(tester, switch (where) {
+                'a word' => text.centerLeft + const Offset(4, 0),
+                'an empty cell' => tester.getRect(_rowOf('gone', view.layout)).centerRight - const Offset(20, 0),
+                _ => tester.getCenter(find.text('7').first),
+              });
+              final bool offersCopy = find.text('Copy').evaluate().isNotEmpty;
+              final bool opens = find.text('Select All').evaluate().isNotEmpty;
+              final String? copied = await copy(tester);
+              final bool onWord = where == 'a word' || where == 'a number';
+              if (!opens || offersCopy != onWord || copied != (onWord ? 'first' : null)) {
+                failures.add('$view, on $where: the menu opens: $opens, with Copy: $offersCopy, "$copied"');
               }
             }
           }
@@ -7060,7 +7111,7 @@ void main() {
 
       testWidgets(
         'beside a short conflict header between two long lines, a triple click selects the header, a double click '
-        'right of it its last word (every layout)',
+        'what one on its last or first character selects (every layout)',
         (tester) async {
           const content = '<<<<<<< a side';
           final failures = <String>[];
@@ -7081,7 +7132,7 @@ void main() {
               final at = Offset(x, text.center.dy);
               final String? line = await copyAfter(tester, at, 3);
               final String? word = await copyAfter(tester, at, 2);
-              if (line != content || (x > text.right && word != 'side')) {
+              if (line != content || word != (x > text.right ? 'side' : '<')) {
                 failures.add('$view, at $x: line "$line", word "$word"');
               }
             }
@@ -7165,7 +7216,8 @@ void main() {
       );
 
       testWidgets(
-        'a line selected by a triple click stays selected when the diff gets one more line (every layout, each cell)',
+        'a line in full view, selected by a triple click, stays selected when the diff gets one more line (every '
+        'layout, each cell)',
         (tester) async {
           final failures = <String>[];
           final lines = <HunkLine>[
@@ -7195,7 +7247,8 @@ void main() {
       );
 
       testWidgets(
-        'a double click on the mode note selects the word under it, a triple click the note (every layout)',
+        'a double click on the mode note selects the word under it, right of the note its last word, a triple click the '
+        'note (every layout)',
         (tester) async {
           final failures = <String>[];
           for (final view in views) {
@@ -7213,12 +7266,22 @@ void main() {
             final RenderParagraph paragraph = tester.renderObject(
               find.descendant(of: find.text(note), matching: find.byType(RichText)),
             );
-            for (final String expected in note.split(' ')) {
-              final int start = note.indexOf(expected);
+            Rect rectOf(String word) {
+              final int start = note.indexOf(word);
               final TextBox box = paragraph
-                  .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + expected.length))
+                  .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + word.length))
                   .first;
-              final Offset at = paragraph.localToGlobal(box.toRect().center);
+              return MatrixUtils.transformRect(paragraph.getTransformTo(null), box.toRect());
+            }
+
+            final Rect last = rectOf('changed');
+            final double edge = tester.getRect(find.byType(DiffSelectionContent)).right;
+            for (final (String expected, Offset at) in <(String, Offset)>[
+              for (final String word in note.split(' ')) (word, rectOf(word).center),
+              // In the note's box, and in the padding right of it.
+              ('changed', last.centerRight + const Offset(30, 0)),
+              ('changed', Offset(edge - 4, last.center.dy)),
+            ]) {
               final String? word = await copyAfter(tester, at, 2);
               final String? line = await copyAfter(tester, at, 3);
               if (word != expected || line != note) {

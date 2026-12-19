@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, project-rules, design-and-wording]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - .claude/skills/story-loop/run-rules.md
   - _bmad-output/project-context.md
@@ -52,6 +52,20 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart, `_selected`, `updateLastSelectionEdgeLocation`,
       `didChangeSelectables`
+    severity: medium
+  - summary: >-
+      In the diff, a press on the horizontal scroll bar clears the selection, so a line selected by a triple click is no
+      longer selected after one drags the bar to see it.
+    evidence: |-
+      Found in the visual check of the follow-up review and measured with a temporary widget test on 2026-12-19: a
+      triple click selects the line `short`, then the bar is dragged by 30 px, with a mouse and with a touch. The diff
+      scrolls, and the selection is gone. The code before this ticket does the same; there ⌘C even emptied the
+      clipboard. Moving the diff itself keeps the selection (seen in the catalogue, with a touch). On the Mac a scroll
+      bar never changes the selection.
+      Likely cause, read in the code and not measured: the scroll bar lies inside the `SelectionArea`, so the press on
+      it is also a click on the diff.
+    location: >-
+      app/lib/src/features/graph/inspector_diff_view.dart, `_DiffSelection`, around the diff's `ZsScrollArea`
     severity: medium
 ---
 
@@ -136,14 +150,16 @@ The fix follows the Design Notes. It differs from them, or adds to them, in thes
 - **A right-click where no word shows** (no line, an empty line, or a number beside a text out of view) keeps the selection. Only a collapsed selection collapses again at the click. A double click's first click has collapsed it already, so a double click there still selects nothing.
 - **A click that does not change the text under it** leaves the edges and the start side alone, so a right-click in a selection keeps its side.
 - **⌘C without selected text** leaves the clipboard alone, also after a drag that selects no character. The copy checks the texts that are left on the start side, not the delegate's status: side by side the hidden side can make that uncollapsed.
+- **A line click goes to the line's text as it is.** Flutter clamps the point to the text by itself, so only a word click is moved into the text's shown part.
 - **The card says "gap row"** for the fold row too, as `DiffHunk.prompt.md` does.
 - **The test helper `click`** moved up to the group "Story 10.52: …", so the new tests can use it. The neighbouring tests are unchanged.
 
 Cases that pass on today's code (BUG-08), seen in the run without the fix:
 
-- A held right-click: 44 of 78 cases pass. On a text inside a selection, on a word of another line, and side by side on an empty cell, all pass. On a number all fail. (A quick right-click on a line never reaches the delegate: the line menu takes it.)
+- A held right-click: 54 of 88 cases pass. On a text inside a selection, on a word or the number of another line, and side by side on an empty cell, all pass. On a number in the selection all fail. (A quick right-click on a line never reaches the delegate: the line menu takes it.)
+- A right-click without a line menu and with nothing selected: 12 of 22 cases pass, all on a word and on the number of a line that shows. On the number of a line out of view the menu opens without Copy, and ⌘C then gives "". On an empty cell no menu opens.
 - A drag that goes on from a double click beside a line just scrolled out of view copies no hidden character: all 10 cases.
-- The mode note: 14 of 18 cases pass. The 4 on "changed" side by side fail (see above).
+- The mode note: 18 of 30 cases pass. The 12 on "changed" and right of it, side by side, fail (see above).
 - The part gutter beside a left line selects in that line: all 4 cases. Beside an empty left cell the 4 cases fail.
 - A triple click on an empty line's blank, or at the left end of its slot, gives no text of a neighbour. At the right end of the slot it gives the long line above (unified, and the left cell). The double click at each of these places emptied the clipboard, so every case fails for that.
 - A triple click on the marker row side by side gives the line for the two long lines, and unified for the first one at 125 %. In each of these cases another click fails.
@@ -205,12 +221,64 @@ Cases that pass on today's code (BUG-08), seen in the run without the fix:
   - `[low]` `[patch]` (design-and-wording) The doc comment of `_UnifiedRow` still gives the old rule — corrected.
   - `[low]` `[patch]` (design-and-wording) The design system's readme has no Sync line — added.
 
+### 2026-12-19 — Review pass (follow-up)
+
+"Probe" is again a temporary widget test that ran on the new and on the old delegate. It is not in the commit.
+
+- verdicts: 41 findings — high 0, medium 6, low 26, false 9, maybe-false 0
+- findings:
+  - `[low]` `[patch]` (blind-hunter) "The first word shown" is wrong for an indented line — probe: a double click on the number of `    foo(bar);` selects the four blanks, on the old code too. The card now says so.
+  - `[low]` `[patch]` (blind-hunter) A right-click on the number or beside the text of another line replaces a selection, and the card says it stays — true, and the same on the old code. The card now has the rule, and the right-click test the case.
+  - `[false]` `[reject]` (blind-hunter) ⌘C after a triple click on an empty line puts "" on the clipboard — the intent asks for it: "An empty line still copies as an empty line".
+  - `[low]` `[patch]` (blind-hunter) A word wider than its slot keeps hidden characters, and two texts deny it — the behaviour is as before (carried: rejected in the first pass). The card and the doc comment of `DiffTextLead` now speak of the edge beside the pointer only.
+  - `[low]` `[reject]` (blind-hunter) A double click beside a text selects nothing when the slot's edge cuts a word's first or last character — carried: it needs that one character at the edge, and the fix adds a search for the next word.
+  - `[false]` `[reject]` (blind-hunter) `_lineAt` can fall back to the text of another line — every row with a lead registers a text of its own, an empty line its stand-in. Only the unified marker row has none, and there the line above is wanted.
+  - `[low]` `[patch]` (blind-hunter) `_noteAt` has no test for a click beside the note, and returns any text at that height — the mode-note test now clicks right of the note, in its box and in the padding. No other text stands without a lead.
+  - `[low]` `[reject]` (blind-hunter) `_lineAt` runs the hit test twice — once per click, so nobody notices. Merging the two needs another return value.
+  - `[medium]` `[patch]` (blind-hunter) No test right-clicks in a diff without a line menu or in an unbounded one, and Copy in Flutter's menu may do nothing — test added. It finds Copy only where a word gets selected. After a drag side by side that selects no character, the menu can still offer a Copy that does nothing (read in the code). That is rare and not worth a branch.
+  - `[low]` `[patch]` (blind-hunter) The design documents do not say what ⌘C does without a selection — added to the card.
+  - `[low]` `[patch]` (blind-hunter) The known limits do not show in the code, and one test's title claims more than it tests — the title now says "a line in full view". The limits are in `deferred`.
+  - `[low]` `[patch]` (blind-hunter) The conflict-header test does not look at the word of a click left of the text — it now expects `<`.
+  - `[medium]` `[defer]` (edge-case-hunter) A long left line selected by a triple click is cut when lines are added — carried: second deferred entry.
+  - `[medium]` `[defer]` (edge-case-hunter) The stored edges of a right line can name the left side — carried: second deferred entry.
+  - `[low]` `[reject]` (edge-case-hunter) A right-click on the other side's word, level with the selection, does not select that word — carried: the same on the old code, and Copy gives what is highlighted.
+  - `[low]` `[reject]` (edge-case-hunter) When the pointer moves from a word to an empty cell between the presses of one series of clicks, the word stays selected — probe: "first" stays; the old code gave "first words". It needs a quick move to another cell within the double-click time, and the fix adds a parameter.
+  - `[low]` `[reject]` (edge-case-hunter) A word that is cut at both edges keeps its hidden end — carried: it needs a word wider than the slot.
+  - `[low]` `[reject]` (edge-case-hunter) Beside a fully shown Hebrew or Arabic text a double click selects nothing — probe: nothing on both sides; the old code gave a word of the neighbour line or "". Rare in code, and the fix adds a guard for the writing direction.
+  - `[low]` `[reject]` (edge-case-hunter) A line with a form feed or a carriage return inside is selected only in part — carried: rare files, the same before.
+  - `[low]` `[patch]` (edge-case-hunter) On an indented line the card's "first word" is the indentation — the same as the blind hunter's finding.
+  - `[false]` `[reject]` (edge-case-hunter) After `foo();` the last word is `;`, not a word — the Design Notes define "last word" as Flutter's word at the line's end, and the card gives this example.
+  - `[medium]` `[patch]` (verification-gap) No test right-clicks with nothing selected, or without a line menu — the new menu test does both. With `_selectNothing` reduced to its `return`, it fails in 10 of 22 cases: no menu opens.
+  - `[false]` `[reject]` (verification-gap) No test pins a line break at the start or the end of a copy — probe, in all six views on both codes: a drag from right of a line, or to the start of the next line, copies no line break. Flutter drops a text without a selected character at both ends.
+  - `[low]` `[patch]` (verification-gap) No test clicks beside the mode note — added, as above. Its first form could not fail when `_noteAt` takes only clicks on the note's box; a click in the padding now does.
+  - `[low]` `[patch]` (verification-gap) The comment of `_selectNothing` is wrong for a double click with ⇧ — probe: the first click extends the selection, and it stays, on the old code too. The comment now says so.
+  - `[false]` `[reject]` (intent-alignment) What some drags copy has changed — carried: the old code copied "" there, measured again.
+  - `[low]` `[patch]` (intent-alignment) Clicks beside a conflict header changed — carried: they selected the neighbour line, which the ticket forbids. The test now also checks the word left of the text.
+  - `[false]` `[reject]` (intent-alignment) A right-click where no word shows keeps the selection, which the intent does not ask for — nor does it forbid it, and without this a right-click would lose a selection that stayed before. The card states the rule.
+  - `[false]` `[reject]` (intent-alignment) "Last word" is read as the last segment, and trailing blanks have no test — probe: after `foo  ` the two blanks. The Design Notes say the same: what a double click on the last character selects.
+  - `[false]` `[reject]` (intent-alignment) Right of a text that is out of view, a double click selects nothing instead of the last word — the Approach says so: "no word of it shows, nothing is selected".
+  - `[medium]` `[patch]` (intent-alignment) A right-click with nothing selected is not tested — the new menu test.
+  - `[medium]` `[patch]` (intent-alignment) The right-click is tested only with a line menu — the new menu test.
+  - `[low]` `[patch]` (intent-alignment) The unbounded diff of the Undo Timeline is not tested — the new menu test shows the diff that way.
+  - `[low]` `[reject]` (intent-alignment) The window zoom is tested only at 100 % and 125 % — the delegate computes in global coordinates, and the older tests of this group run at more zooms.
+  - `[low]` `[reject]` (intent-alignment) The fold row is clicked only at its centre — carried: the same branch as the gap row, which is clicked at two places.
+  - `[low]` `[reject]` (intent-alignment) The card does not mention the marker row, the conflict header and the mode note — carried: the first belongs to its line's row or cell, a header is a line, and the note is plain text.
+  - `[false]` `[reject]` (intent-alignment) The diff does not show whether BUG-07 and BUG-08 hold — carried: the proof is under Witnesses and in the Implementation Notes.
+  - `[low]` `[patch]` (project-rules) The card and the comment of `DiffTextLead` promise that no hidden character is selected, which is not true for a word wider than its cell — both corrected.
+  - `[low]` `[patch]` (design-and-wording) On an indented line the number selects the indentation, not the first word — card corrected.
+  - `[low]` `[patch]` (design-and-wording) Right of a text that runs on out of view, a double click goes by the last character shown, not by the line's last one — card corrected.
+  - `[low]` `[patch]` (design-and-wording) "A right-click where no word shows keeps the selection" is wrong on a number beside a text that shows — card corrected.
+
+Found in this pass without a reviewer:
+- The check of the witnesses changed the delegate in 16 ways, one at a time. Two changes failed no test. One was the click beside the mode note, see above. The other was the point of a line click: the code moved it into the line's text, which Flutter does by itself. That code is removed.
+- The visual check showed that a press on the diff's scroll bar clears the selection, as before this ticket: third deferred entry.
+
 ## Design Notes
 
 - **Where to hook in:** override `handleSelectWord` and `handleSelectParagraph` in the delegate. There the texts are sorted and the geometry is updated afterwards. Both find the line's text, dispatch the event to it, and then do what Flutter's `_handleSelectBoundary` does: only if the text's geometry changed, clear every other text and set both selection indices. Then call `didReceiveSelectionBoundaryEvents()` and set `startsLeft` by `_rights`. If the geometry did not change, do none of this: a selection over several lines stays as it is when the user right-clicks in it.
 - **The line of a click:** on a lead, the last text of the lead's side whose middle lies above the lead's bottom edge. That is its own text, and for a unified marker row the line above. On no lead, the text of that side whose rect holds the point's height (the mode note), else none. Unified there is one side only.
 - **Part gutter, side by side:** it has no lead, but unified it belongs to the line's row. A click there goes to the left cell beside it, so both layouts act alike. An empty left cell gives nothing.
-- **Nothing to select:** no line, or a word click on a line none of whose text lies in the shown span (an empty line included). The selection then collapses at the click, as a single click does. So a drag that goes on from it still selects. An uncollapsed selection stays: only a right-click meets one, because a double click's first click has collapsed it.
+- **Nothing to select:** no line, or a word click on a line none of whose text lies in the shown span (an empty line included). The selection then collapses at the click, as a single click does. So a drag that goes on from it still selects. An uncollapsed selection stays, for a right-click: a double click's first click has collapsed it, unless ⇧ extended it.
 - **Copy of a collapsed selection:** Flutter would write an empty string over the clipboard. "Nothing is selected" must leave the clipboard alone, so `getSelectedContent` returns null when every text left on the start side is empty. The delegate's status does not tell: side by side the hidden side can make it uncollapsed. A selected empty line holds its stand-in.
 - **Cutting the hidden part of a word:** the cutting edge must lie at the height of the line's text, not of the click. A cell is taller than its text when a marker row stands in it or beside it.
 - **"Last word"** is Flutter's word at the line's end: what a double click on the last character selects. After `foo();` that can be a punctuation mark.
@@ -247,7 +315,17 @@ Cases that pass on today's code (BUG-08), seen in the run without the fix:
 - `cargo make test-app test/widgetbook/ds_manifest_parity_test.dart`: pass.
 - Manual check in the catalogue again, with the themes swapped: pass. `word-marks`, dark: three clicks right of line 11 mark that line. `pinned-numbers-scrolled-right`, light: after three clicks on the number of line 2, scrolling back shows that line marked and no other.
 
-**Witnesses:** of the 16 new tests, run with `diff_selection_scope.dart` as at the baseline, 15 fail (193 pass). They stand in the group "a double or triple click selects only in the line under it". In brackets: failing cases of all cases.
+**Outcomes (2026-12-19, follow-up review):**
+- `cargo make test-app test/features/graph/inspector_diff_view_test.dart`: 209 pass (192 before, 17 new).
+- `cargo make test-app test/features/graph`: 2034 pass.
+- `cargo make --allow-private test-dart-analyze`: no finding. A first run had one, in the new test; it is fixed.
+- `dart format --set-exit-if-changed lib/src/features/graph test/features/graph`: no change.
+- `cargo make test-app test/widgetbook/ds_manifest_parity_test.dart`: pass.
+- Manual check in the catalogue: pass.
+  - `word-marks`, light: right of line 11 of the second file, three clicks mark the line and two its last word, `;`.
+  - `pinned-numbers-scrolled-right`, dark: after three clicks on the number of line 2, moving the diff back shows that line marked and no other. After two clicks nothing is marked. Dragging the scroll bar instead clears the selection, as it does after a click on a text that shows: third deferred entry.
+
+**Witnesses:** of the 17 new tests, run with `diff_selection_scope.dart` as at the baseline, 16 fail (193 pass). They stand in the group "a double or triple click selects only in the line under it". In brackets: failing cases of all cases. "Without …" names a change of the new code that makes the test fail.
 - "side by side, a triple click right of a short right line beside a long left one selects the right line" (4 of 4): Copy gives null.
 - "right of a short line between two long ones, a triple click selects the line, a double click its last word" (44 of 44): the triple click gives the long line above, in the right cell "".
 - "right of a short changed line between two long ones, a triple click selects the line, unified its old and its new one, a double click its last word" (20 of 20): the same.
@@ -257,13 +335,16 @@ Cases that pass on today's code (BUG-08), seen in the run without the fix:
 - "a triple click on an empty line selects that line, a double click nothing" (66 of 66): at the right end the long line above; the double click gives "".
 - "on the marker row under a line without its newline, a triple click selects the line, a double click its last word or, left of the text, the shown part of its first word" (16 of 16): the triple click gives "above …" or "between …", the double click text of two lines.
 - "side by side, a drag that goes on from a double click on an empty cell selects text of its side from the press" (8 of 8): the selection starts at "words" of another line.
-- "a held right-click in a selection or where no word shows keeps the selection, one on a word of another line selects only that word" (34 of 78): on a number 10 and scrolled 10, on an empty line 4, unified on no line 2, side by side in a selection pressed right of the first line 8. With the delegate before the review's fixes 18 fail: on no line 10, pressed right of the first line 8.
-- "a selection without text puts nothing on the clipboard" (16 of 16): "". With the delegate before the review's fixes 8 fail, the two drags side by side.
-- "beside a short conflict header between two long lines, a triple click selects the header, a double click right of it its last word" (18 of 24): the long line above. Left of the text it passes.
+- "a held right-click in a selection or where no word shows keeps the selection, one on a word or the number of another line selects only the word" (34 of 88): on a number 10 and scrolled 10, on an empty line 4, unified on no line 2, side by side in a selection pressed right of the first line 8. With the delegate before the first review's fixes 18 fail: on no line 10, pressed right of the first line 8. It also fails without the early return of `_selectNothing` (20) and without the one of `_selected` (40).
+- "without a line menu and with nothing selected, a right-click on a word or its line's number offers Copy for the word; where no word shows, the menu opens without Copy and nothing is selected" (10 of 22): on the number of a line out of view ⌘C gives "" (6), on an empty cell no menu opens (4). Without the collapse in `_selectNothing` the same 10 fail: no menu opens. Without the selection indices in `_selected` the 12 others fail: no menu opens on a word.
+- "a selection without text puts nothing on the clipboard" (16 of 16): "". With the delegate before the first review's fixes 8 fail, the two drags side by side.
+- "beside a short conflict header between two long lines, a triple click selects the header, a double click what one on its last or first character selects" (18 of 24): the long line above. Left of the text it passes.
 - "a drag that goes on from a double click beside a line just scrolled out of view selects none of its hidden characters" (0 of 10). With `at = click` in `_selectNothing` all 10 fail: the copy starts with the hidden "b".
 - "a drag to the next line that goes on from right of a short line starts in that line" (20 of 20): it starts in the long line above, in the right cell at "next".
-- "a line selected by a triple click stays selected when the diff gets one more line" (4 of 22): the removed line side by side gives "new two". Without `didReceiveSelectionBoundaryEvents()` in `_selected` all 22 fail: Copy gives null.
-- "a double click on the mode note selects the word under it, a triple click the note" (4 of 18): "" on "changed", side by side.
+- "a line in full view, selected by a triple click, stays selected when the diff gets one more line" (4 of 22): the removed line side by side gives "new two". Without `didReceiveSelectionBoundaryEvents()` in `_selected` all 22 fail: Copy gives null.
+- "a double click on the mode note selects the word under it, right of the note its last word, a triple click the note" (12 of 30): "" on "changed" and at the two places right of it, side by side. When `_noteAt` takes only clicks on the note's own box, the 6 in the padding fail.
+
+The other changed lines of the delegate have tests that fail without them, too, seen one by one: the side after a click (`startsLeft`), the click's height in `handleSelectWord`, the cut of a hidden word part and its way past the stored edges, the part gutter, the other texts that a click clears, the copy without text.
 
 ## Auto Run Result
 
@@ -277,11 +358,25 @@ Status: built
 **Files changed:**
 - `app/lib/src/features/graph/diff_selection_scope.dart`: the fix.
 - `app/lib/src/features/graph/diff_text_lead.dart`, `app/lib/src/features/graph/inspector_diff_hunk.dart`: doc comments only.
-- `app/test/features/graph/inspector_diff_view_test.dart`: 16 new tests.
+- `app/test/features/graph/inspector_diff_view_test.dart`: 17 new tests.
 - `_bmad-output/implementation-artifacts/design_system/components/content/DiffView.prompt.md`: the point "Selecting".
 - `_bmad-output/implementation-artifacts/design_system/readme.md`: a line under "Sync".
 
-**Review.** 46 findings from six reviewers.
+**Follow-up review.** 41 findings from six reviewers. The behaviour did not change in this pass.
+- Patched: 20 findings in 9 entries, one of them medium and eight low.
+  - Medium: no test right-clicked with nothing selected or without a line menu, as in the Undo Timeline. The new test does, with the diff at its lines' height. The code was right.
+  - Low: the card on indented lines, cut words, right-clicks and ⌘C; the comments of `DiffTextLead` and `_selectNothing`; clicks beside the mode note; the first word of a conflict header; a right-click on another line's number; one test title.
+  - The check of the witnesses added one thing: needless code in the line click, removed.
+- Deferred: 2 findings, both carried, in the entry about lines that are added after a click. One new entry comes from the visual check, not from a reviewer: a press on the diff's scroll bar clears the selection, as before this ticket.
+- Rejected: 19 findings. Their reasons, one by one:
+  - Rejected before and still the same, seven: a word cut at its first or last character; a word cut at both edges; a right-click on the other side's word; a form feed or carriage return inside a line; the fold row clicked only at its centre; the card without the marker row, the header and the note; what some drags copy.
+  - The hit test runs twice per click: nobody notices.
+  - A quick move from a word to an empty cell between two presses keeps the word: rare, and the fix adds a parameter.
+  - A double click beside a Hebrew or Arabic text selects nothing: rare in code, and the fix adds a guard.
+  - Only two zooms: the delegate computes in global coordinates.
+  - False, eight: an empty line copies as an empty line because the ticket says so; every line has a text of its own, so a click cannot reach another line's; `;` is the last word by definition; trailing blanks are the last word in the same way; no copy starts or ends with a stray line break (measured); a right-click may keep the selection; right of a hidden text nothing is selected by the Approach; the proofs for BUG-07 and BUG-08 are in this plan.
+
+**First review.** 46 findings from six reviewers.
 - Patched: 28 findings in 12 entries, five of them medium and seven low. Medium: a right-click on an empty cell lost the selection; a right-click could flip the side; an empty copy side by side; the right-click test proved nothing on a line; no test added a line after a click. Low: the card, the Sync line, two comments, the tests for the conflict header, for drags that go on, and for the offsets and the last word.
 - Deferred: 5 findings in 2 entries, both medium: a triple click whose third press moves, and a click's selection after lines are added.
 - Rejected: 13 findings. Their reasons, one by one:
@@ -293,16 +388,16 @@ Status: built
   - The fold row is clicked only at its centre: the same branch as the gap row, which is clicked at two places.
   - False, six: ⌘C does reach the diff in the tests; a click is no selection; the old code did not copy a line break either; the tests are no mere guards; the ticket must not be edited; the check is in this plan.
 
-**Follow-up review recommended:** true. This pass patched no high entry and five medium ones. The risk: no reviewer has read the rules for right-clicks in their final form (`_selectNothing` keeps an uncollapsed selection, `_selected` returns early). And no new test right-clicks in a diff without a line menu, such as the one in the Undo Timeline, where Flutter shows its own menu.
+**Follow-up review recommended:** false. The follow-up review patched no high entry, one medium and eight low ones.
 
-**Verification.** All targeted checks pass after the fixes: 208 tests in the diff's file, 2033 in `test/features/graph`, the design system's parity test, no analyzer finding, formatting clean. The full gate was not run; the loop runs it at its end. Outcomes and witnesses are above.
+**Verification.** All targeted checks pass after the fixes: 209 tests in the diff's file, 2034 in `test/features/graph`, the design system's parity test, no analyzer finding, formatting clean. The full gate was not run; the loop runs it at its end. Outcomes and witnesses are above.
 
-**Visual check:** done, light and dark. Use cases to look at again:
+**Visual check:** done in each pass, light and dark. Use cases to look at again:
 - `graph/inspector-diff/word-marks`: click right of a short line, such as line 11 of the second file. Three clicks mark the line, two its last word.
-- `graph/inspector-diff/pinned-numbers-scrolled-right`: three clicks on the number 2, then scroll to the left: line 2 is marked. Two clicks there mark nothing.
+- `graph/inspector-diff/pinned-numbers-scrolled-right`: three clicks on the number 2, then scroll to the left with the trackpad or ⇧ + wheel, not with the scroll bar: line 2 is marked. Two clicks there mark nothing.
 
 **Only in the whole app:**
 - Side by side with the sides scrolled apart, real mouse clicks, and the right-click with the line menu.
 - The Undo Timeline's diff, whose right-click menu is Flutter's own.
 
-**Residual risks.** The two deferred entries. The design system changed, so the loop must publish it.
+**Residual risks.** The three deferred entries. The design system changed, so the loop must publish it.

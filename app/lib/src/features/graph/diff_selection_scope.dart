@@ -299,10 +299,8 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     if (text == null) {
       return _selectNothing(click);
     }
-    final Rect rect = _rectOf(text);
-    final at = Offset(clampDouble(click.dx, rect.left, rect.right), _heightIn(rect, click));
     final SelectionGeometry before = text.value;
-    dispatchSelectionEventToChild(text, SelectParagraphSelectionEvent(globalPosition: at, absorb: event.absorb));
+    dispatchSelectionEventToChild(text, event);
     return _selected(text, before);
   }
 
@@ -496,7 +494,8 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 
   /// Collapses the selection at [click], so a drag that goes on from there selects from the click. An uncollapsed one
-  /// stays: the click is then a right-click, which sends a word click too; a double click's first click collapses it.
+  /// stays, for a right-click, which sends a word click too: a double click's first click has collapsed it, unless ⇧
+  /// extended it.
   SelectionResult _selectNothing(Offset click) {
     if (value.status == SelectionStatus.uncollapsed) {
       return SelectionResult.end;
