@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, project-rules, design-and-wording]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - .claude/skills/story-loop/run-rules.md
   - _bmad-output/project-context.md
@@ -39,6 +39,15 @@ deferred:
     location: >-
       _bmad-output/initiative-zanshin/tickets/epic-findings-of-the-code-review-of-2026-11-30/tickets/tickets.toml:846
     severity: low
+  - summary: >-
+      When the code font or its size changes while text is selected in a diff, the selection jumps to other characters or goes away, and Copy gives the wrong text or none.
+    evidence: |-
+      Measured with a temporary widget test on 2026-12-19, in every layout: `CodeStyleScope` goes from 11 to 14 points and the lines stay the same. A line selected by a triple click is no longer selected. A drag from `first words` to `last words` copied `rst words/middle/last` before and `i/mi/` or `i/mid/` after, where `/` is a line break. The code before this run does the same: no line changes, so it is no part of the two items.
+      Cause: Flutter gives every text a selection container of its own, which sends its old points to the text again when the style changes. The delegate of the diff hears nothing of it, because `_LineRegistrar` compares only the text and the side.
+      Fix, tried and taken back: a `style` in `_Line`, set to `CodeStyleScope.of(context)` in `diffLineRegistrarOf`. The texts then register anew, and the delegate puts the ends back at their characters. The temporary test passed with it in every layout, and so did all tests of the group "a double or triple click selects only in the line under it".
+    location: >-
+      app/lib/src/features/graph/diff_selection_scope.dart, `_Line`, `diffLineRegistrarOf`
+    severity: medium
 ---
 
 <intent-contract>
@@ -177,6 +186,51 @@ The code differs from the Design Notes in these points:
   - `[low]` `[patch]` (design-and-wording) The card says the same characters stay selected, but only the two ends are kept — card and log entry corrected.
 - found while verifying, reported by no lens: `[medium]` `[patch]` after a drag from a line above into the middle of a right-to-left text, the copy holds other characters once a line came above (`st words\n דהו` becomes `st words\nאבג`, all six views). Each edge's text now gets back its whole range, and the check compares it.
 
+### 2026-12-19 — Review pass (follow-up)
+- verdicts: 40 findings — high 0, medium 6, low 22, false 12, maybe-false 0
+- findings:
+  - `[false]` `[reject]` (blind-hunter) One line of mixed writing directions between the ends drops the whole selection — measured in all six views with twelve such texts (right-to-left at the start, in the middle and at the end, zero-width characters, a byte order mark, a direction override) after ⌘A and after a drag down and up: the selection never went.
+  - `[low]` `[patch]` (blind-hunter) `diffLineAfter` finds a line beside a change although an equal one stands there, against its comment and the card — real, and the code is right: both lines hold the same characters. Comment and card corrected.
+  - `[low]` `[reject]` (blind-hunter) When the line goes in which a held drag started, the auto-scroll goes on — measured: it scrolls as long as the pointer is held past the edge and ends with the release. Nothing is selected, and the next triple click and the next drag select right. It needs a change of that one line during a held drag.
+  - `[low]` `[reject]` (blind-hunter) The frame that shows the new lines is painted before the ends are back — true for one frame. Flutter updates a selection after the frame as well, so the code before did the same.
+  - `[low]` `[reject]` (blind-hunter) A test requires that some selections in a mixed text go — on purpose: it proves that the cases reach the check. When Flutter takes a range without points, the `shortcut:` comment goes, and this line with it.
+  - `[medium]` `[patch]` (blind-hunter) A drag that ends over the other cell is tested in one direction only — as the verification-gap finding about the start edge.
+  - `[low]` `[reject]` (blind-hunter) The closed menu, the horizontal bar and touch are tested only through the app — the gate runs the app's tests after every change of `zanshin_ui`, so a break there does not pass.
+  - `[medium]` `[defer]` (blind-hunter) "The bar's alone" does not name that a press on a bar takes the focus of a text field — carried: deferred in the first pass.
+  - `[low]` `[patch]` (blind-hunter) The card leaves out cases in which the selection goes — true for a text of both writing directions; card corrected. A switch of the layout or of the whitespace mode shows another diff, for which the card promises nothing.
+  - `[false]` `[reject]` (blind-hunter) The card's bullet "Selecting" is too long — names no harm.
+  - `[false]` `[reject]` (blind-hunter) Without `SelectionContainer.disabled`, a hunk in a plain `SelectionArea` would let one select its numbers — no such place exists: the app shows every hunk below a `DiffSelectionScope`, and the catalogue's one hunk has no `SelectionArea` around it.
+  - `[false]` `[reject]` (blind-hunter) `_paragraphIn` takes the first of several paragraphs — only the fixed mode note reaches the scope as a `JjMessageText`, and it is one paragraph. The finding says so itself.
+  - `[false]` `[reject]` (blind-hunter) The side of a text has two sources, `_lines` and the place of its start — they cannot disagree: `_textStart` adds the scroll of the side that `_isRight` names, so a left text always starts before the middle and a right one after it.
+  - `[false]` `[reject]` (blind-hunter) `diff_line_selection.dart` and `diff_selection_scope.dart` import each other — carried: no rule forbids it and no harm is named.
+  - `[low]` `[reject]` (edge-case-hunter) The start line goes during a held drag: nothing is selected until the release, and the auto-scroll goes on — as the blind hunter's finding.
+  - `[low]` `[reject]` (edge-case-hunter) A word or line drag that is held while the lines change forgets its first word — carried: a fix would have to replay Flutter's private state of the word.
+  - `[medium]` `[defer]` (edge-case-hunter) A change of the code font or its size moves the selection to other characters — measured, and the same on the code before this run. No line changes then, so it is no part of the two items.
+  - `[false]` `[reject]` (edge-case-hunter) A line between the ends that takes no exact range clears the selection — as the blind hunter's first finding, measured.
+  - `[low]` `[reject]` (edge-case-hunter) A line break at the end of the copy goes when the lines change — measured: only when the last move of the drag is the one that takes the pointer to the start of the next line. One more move, and Flutter drops the line break itself, without any change of the lines.
+  - `[false]` `[reject]` (edge-case-hunter) A selected removed line goes and an added line with the same text comes: the selection moves to it — the contract says that the text decides the line. With the kind as well, a context line that becomes a removed one would lose its selection.
+  - `[low]` `[reject]` (edge-case-hunter) A press in the outer 2 px of a bar's ends reaches the content — real, and older than this change. The thumb starts behind these 2 px, so one hardly presses there.
+  - `[low]` `[patch]` (edge-case-hunter) The card promises that nothing is selected when another line has the same text — as the blind hunter's second finding.
+  - `[low]` `[patch]` (edge-case-hunter) A selection in a text of both writing directions can go although both lines are there — a limit that the code names and the card did not; card corrected.
+  - `[medium]` `[patch]` (verification-gap) Side by side, no test has a start edge on the other side's cell — real: with the step left out for the start, all tests passed. Test extended to both ends, both sides, down and up.
+  - `[medium]` `[patch]` (verification-gap) No test moves the pointer on after the line went in which a held drag started — real: with the stored points kept, all tests passed and another line was selected. Test added.
+  - `[medium]` `[patch]` (verification-gap) Two older tests say that a reload sends the edges again, and one no longer checks a stored point after the right side scrolled — real. Comments corrected, and the test now also drags from a press held while the right side scrolls.
+  - `[low]` `[reject]` (verification-gap) A line break at the end of the copy goes when the lines change — as the edge-case hunter's finding.
+  - `[low]` `[reject]` (intent-alignment) A text that occurs several times between two changes loses its selection — carried: the contract says so, and no diff algorithm in Dart.
+  - `[false]` `[reject]` (intent-alignment) A selected word goes when another part of its line changes — the contract keeps an edge by its line, and the line with that text is gone.
+  - `[false]` `[reject]` (intent-alignment) A fully selected block copies in another order when it gets one more row — carried: the rule of `DiffChangeRow`.
+  - `[low]` `[patch]` (intent-alignment) A selection in a text of both writing directions can go — as the edge-case hunter's finding; card corrected.
+  - `[false]` `[reject]` (intent-alignment) Three rules do not stand in the intent (ends that changed places, lines between the ends, the closed menu) — each follows from it: a wrong selection is worse than none, the ends stay at their characters, and the menu closes as before. All three are in the cards and have tests.
+  - `[low]` `[reject]` (intent-alignment) In the Undo Timeline a write of jj's config takes the diff off the screen while it is read again, and a switch of the whitespace mode builds it anew, so the selection is gone — real and as before: nothing is selected then, so nothing wrong is copied.
+  - `[false]` `[reject]` (intent-alignment) No test of the two items has a line menu around the diff — measured: with one around every diff of the group, but for those of the Undo Timeline, which has none, all tests pass.
+  - `[low]` `[reject]` (intent-alignment) A gap that opens in part or closes, and the folds at ignored whitespace, are not tested with a selection — for the selection they are lines that come or go above it, which the tests cover.
+  - `[low]` `[reject]` (intent-alignment) The bars are tested on one axis here and on the other there — carried: one widget serves every bar without a case per axis.
+  - `[low]` `[patch]` (project-rules) The card names three cases in which nothing is selected, and the code has a fourth: a text of both writing directions — card corrected.
+  - `[low]` `[patch]` (design-and-wording) The card says "anywhere on its row", but the gutter of a scroll bar lies over the rows and takes the press — card corrected.
+  - `[low]` `[patch]` (design-and-wording) The card says that nothing is selected when another line with the same text could be it, but a line beside a change stays — card corrected.
+  - `[low]` `[patch]` (design-and-wording) The card leaves out that a selection in a text of both writing directions can go — card corrected.
+- found while verifying, reported by no lens: `[medium]` `[patch]` after a drag up, the lines between the ends are put back from their end to their start, and no test needed that. With them put back the other way, all tests passed, and a ⇧-click on such a line kept the wrong part of it (`mid` instead of `dle`). Test added.
+
 ## Design Notes
 
 **`DiffLineSelection`** wraps every selectable text of the diff: `text` (the shown text, the note's text for the mode note), `right`, `change` (the record of `_copiedAs`, else null), `child`. A `StatelessWidget` that puts a `SelectionRegistrarScope` with a `_LineRegistrar(delegate, context)` around `child`; without a scope it is `child`. Two `_LineRegistrar`s of one element and delegate are equal, so a rebuild does not register the text anew. `DiffSelectionContent` then needs no registrar. `_CellSelectionStyle` keeps only its style.
@@ -211,7 +265,13 @@ The code differs from the Design Notes in these points:
 **Manual checks:**
 - In the catalogue, light and dark, `graph/inspector-diff/pinned-numbers-scrolled-right`: three clicks on the number of line 2, then drag the scroll bar to the left: line 2 is marked and no other. The same in `graph/inspector-diff/word-marks` with a line that shows. The pictures look as before.
 
-**Results after the review's fixes (2026-12-19), on the final code:**
+**Results of the follow-up review (2026-12-19), on the final code.** Of the code, it changed only tests and one doc comment:
+- `cargo make test-app` for `test/features/graph`: 2067 passed, `inspector_diff_view_test.dart` with 237 among them. `test/features/undo_timeline`: 104 passed. `ds_manifest_parity_test.dart`: 1 passed.
+- `flutter test` in `packages/zanshin_ui`: 686 passed.
+- `test-dart-analyze` and `test-ui-analyze`: 0 findings. `dart format`: no change.
+- The manual check was not repeated: nothing that the app draws or does has changed since the pictures below.
+
+**Results after the first review's fixes (2026-12-19):**
 - `cargo make test-app` for `test/features/graph`: 2065 passed, all rows of the matrix among them. `test/features/undo_timeline`: 104 passed.
 - The other features with a scroll area: `settings` 257, `projects` 599, `shell` 195, `sync` 757, `home` 184, `notifications` 78 and `bookmarks` 92 passed. `test/widgetbook`, `ds_manifest_parity_test.dart` among it: 696 passed.
 - `flutter test` in `packages/zanshin_ui`: 686 passed.
@@ -224,7 +284,7 @@ The code differs from the Design Notes in these points:
 - `test-dart-analyze` and `test-ui-analyze`: 0 findings. `dart format`: no change.
 - Manual check, light and dark: in `pinned-numbers-scrolled-right`, line 2 is marked after the drag and no other. In `word-marks`, the line clicked three times is marked and no other. That use case has no scroll bar, since its lines fit. `controls/scrollarea/state-matrix` looks as before.
 
-**Witnesses.** The new tests in `inspector_diff_view_test.dart`, run on the code before the change. Each one fails in `expectNone` (line 6482: `Expected: empty`), with these entries:
+**Witnesses.** The new tests in `inspector_diff_view_test.dart`, run on the code before the change. Each one fails in `expectNone` (`Expected: empty`), with these entries:
 
 | Test (group "a double or triple click selects only in the line under it") | Without the change |
 |---|---|
@@ -235,7 +295,9 @@ The code differs from the Design Notes in these points:
 | unified, a removed, an added and a changed row stay selected when a line comes above them, and copy as before | parts of other lines (`abov`, `betw`) |
 | a line stays selected when a gap above it opens | `open` instead of `last` |
 | a selection dragged over several lines, down or up, keeps both its edges at their characters … | other lines |
-| side by side, a left selection that a drag ended over the right cell keeps its last line when the sides pair anew | the text starts with `new` |
+| side by side, a selection keeps its first and its last line when the sides pair anew, also where its drag started right of a short line or ended over the other cell … | `w`, `one` and `two` instead of `e`, `two` and `three`; from right of the first line `one` and `two` instead of `two` and `thr` |
+| a drag held while the line it started in goes selects nothing as the pointer moves on … | `second words` and `thi`, and both lines are marked |
+| once a line came above a selection dragged down or up, a ⇧-click on a line between its ends moves the end there and keeps the start … | down `w`, `first words` and `mid` instead of `rst words` and `mid`; up nothing instead of `dle` and `thi` |
 | a drag held while a line comes above goes on from the character it started at | `ove…` or `first words…` instead of `rst words…` |
 | the open right-click menu stays, and its Copy copies the same line | the menu is closed |
 | the word or line selected by a click stays selected in a text written from right to left, with a tab, … | `abo` or `above`, the line above |
@@ -252,19 +314,32 @@ The tests for the review's fixes, run on the code as it was at the review. They 
 | a drag held past the bottom edge while a line comes above scrolls on from the character it started at | Flutter's assertion `currentSelectionStartIndex < selectables.length` (`selectable_region.dart:3352`) in every view, each side |
 | a press on a bar, with either button, closes the open right-click menu | the menu is still open in every view |
 
-These tests passed without a fix and are guards:
+The follow-up review ran the tests of this group again on the code from before this run: every test of the first table failed. It also took single steps out of the code, one at a time, and ran the group each time. Each step has a test that fails without it:
 
-- "in a text of both writing directions, or with a zero-width space inside, …": the check of one end per text caught these cases already. Without any check it fails with `ab\u{200B}` instead of `ab`.
-- "the open right-click menu closes when the selected line is gone"
-- "a word or line selected by a click stays selected while the part gutter goes and comes back with the new lines"
-- "a ⇧-click selects from the character clicked before a line came above, and ⌘A takes in a line that comes in the middle"
-- "unified, selected changed rows copy by the block they are in now, …"
-- "a selection holds what lies between its ends now: …"
-- the new `expect(before, isNotNull)` in "… stays selected in a text written from right to left, with a tab, …"
+| Step taken out | Test that fails |
+|---|---|
+| the start edge moves on to the copy's side (`_holdEdges`) | "side by side, a selection keeps its first and its last line …": `one`, `two` and `thr` instead of `two` and `thr`. The test was extended for it |
+| the end edge does so | the same test, from a drag up |
+| the stored points go when an end's line is gone (`handleClearSelection` in `_putEdges`) | "a drag held while the line it started in goes …": `her`, `second words` and `thi`. New test |
+| the lines between the ends go back in the drag's direction (`_select`) | "once a line came above a selection dragged down or up, a ⇧-click …": `mid` instead of `dle`. New test |
+| a stored point moves with the scroll of its own side (`_shown`) | "side by side with the sides apart, a selection from left text right of the middle …" (another group): nothing instead of `klmn…`. It had lost this check, since a reload no longer sends the points again, and got a press held while the right side scrolls |
+| the other steps: `_changing`, the microtask, `pending`, the geometry while the edges are out, `startsLeft`, `_holdEdges` and `didReceiveSelectionBoundaryEvents` after the edges are back, `_held` from the last event, the point of an empty line, the whole range of an edge, the check of the range, the check of the ends' order, `layoutDidChange` after a clear, the recognizer and `removeAny` of a bar | one to 22 tests of the group |
+
+These tests passed on the code as it was at the first review and came with it as guards. The follow-up review saw each of them fail with the step in the last column taken out:
+
+| Guard | On the code before this run | Fails without |
+|---|---|---|
+| in a text of both writing directions, or with a zero-width space inside, … | fails | the check of the range: `ab\u{200B}` instead of `ab` |
+| the open right-click menu closes when the selected line is gone | passes | `layoutDidChange` after a clear |
+| a word or line selected by a click stays selected while the part gutter goes and comes back with the new lines | fails | `_holdEdges` after the edges are back; also `_held` from the last event |
+| a ⇧-click selects from the character clicked before a line came above, and ⌘A takes in a line that comes in the middle | fails | `didReceiveSelectionBoundaryEvents`; also `_changing` |
+| unified, selected changed rows copy by the block they are in now, … | passes | the copy's read of the block from the line's current widget, with the block kept from the registration instead |
+| a selection holds what lies between its ends now: … | fails | the microtask |
+| the new `expect(before, isNotNull)` in "… stays selected in a text written from right to left, with a tab, …" | the test fails | it guards the test against two empty copies; the test itself fails without the microtask |
 
 From the first pass:
 
-- Two new tests pass on the old code as well and only guard it: "where the content fits, a triple click on the gutter of the vertical bar selects the line there", and "… stays selected while only the marks of its changed words change". The second one failed (`null` in every view) on this change before `_held`.
+- Two new tests pass on the old code as well and only guard it. "Where the content fits, a triple click on the gutter of the vertical bar selects the line there" fails when an inactive bar takes the press. "… stays selected while only the marks of its changed words change" fails without `_held` from the last event.
 - `zs_scroll_area_test.dart`, "a click, a right-click and a drag stay the bar's: …": without the recognizer it fails at line 756, `Expected: empty`, `Actual: ['click', 'right-click', 'drag']`.
 - The five tests of `diffLineAfter` are for a new function, so they have no run without it.
 
@@ -274,7 +349,7 @@ Status: built
 
 **Summary:** Both items are real and fixed. A selection in a diff keeps its two ends at their characters when the diff's lines change, and a press on a scroll bar no longer reaches the selection.
 
-1. The selection of a double or triple click gets shorter, changes sides or disappears when lines are added or the number column gets wider: **fixed**. The cause was the one the item names. The delegate now keeps each end by the text of its line and the characters selected in it, finds the line again after the change, and selects the same characters. All measured cases of the item have a test that failed before, and so has the long left line, which the item had only read in the code. Where the line of an end is gone, where another line with the same text could be it, or where the lines of the two ends changed places, nothing is selected, and ⌘C leaves the clipboard alone.
+1. The selection of a double or triple click gets shorter, changes sides or disappears when lines are added or the number column gets wider: **fixed**. The cause was the one the item names. The delegate now keeps each end by the text of its line and the characters selected in it, finds the line again after the change, and selects the same characters. All measured cases of the item have a test that failed before, and so has the long left line, which the item had only read in the code. Nothing is selected, and ⌘C leaves the clipboard alone, where the line of an end is gone, where it lies between two changes and another line there has or had the same text, or where the lines of the two ends changed places.
 2. A press on the scroll bar clears the selection: **fixed**, in `ZsScrollArea` and so for every scroll area of the app. The cause was the one the item names: the bar lies inside the `SelectionArea`. Each bar now takes its press for itself, with the mouse and by touch, and closes an open right-click menu as any press outside a menu does.
 
 **Files changed:**
@@ -286,7 +361,19 @@ Status: built
 - `app/test/features/graph/inspector_diff_view_test.dart`, `diff_line_selection_test.dart` (was `diff_change_row_selection_test.dart`), `packages/zanshin_ui/test/controls/zs_scroll_area_test.dart` -- the tests
 - `_bmad-output/implementation-artifacts/design_system/`: `components/content/DiffView.prompt.md`, `components/controls/ScrollArea.prompt.md`, `readme.md` -- both rules and the log entry
 
-**Review:** 40 findings of six lenses, and one found while verifying them.
+The follow-up review changed three of them: tests in `inspector_diff_view_test.dart`, the comment of `diffLineAfter` in `diff_line_selection.dart`, and the bullet "Selecting" in `DiffView.prompt.md`. The app behaves as it did before that review.
+
+**Follow-up review, this pass:** 40 findings of six lenses, and one found while verifying them. None led to a change of the app's behaviour.
+
+- Patched: 6 entries.
+  - Medium, 4, all gaps in the tests: an end over the other side's cell, for both ends and directions; a held drag whose first line goes; a press held while the right side scrolls, with two stale comments; the direction of the lines between the ends after a drag up.
+  - Low, 2, both in the card, one also in the comment of `diffLineAfter`: which selections go, and that a scroll bar lies over the rows.
+- Deferred: 2 findings. One is new: when the code font or its size changes while text is selected in a diff, the selection moves to other characters or goes (medium, the same before this run; the entry names a small fix that worked when tried). The other was deferred in the first review: a press on a scroll bar takes the focus of a text field.
+- Rejected: 25 findings, with their reasons in the triage log.
+  - False, 12: lines of mixed writing directions between the ends, and a line menu around the diff, both measured; numbers that could be selected outside the scope; the mode note's paragraph; the two sources of a text's side; the import of two files in each other; an equal line of another kind; a word in an edited line; the copy of a block that grew; rules that the intent does not spell out; the length of the card's bullet.
+  - Low and not worth the fix, 13: a held drag whose start line goes scrolls on until the release; one frame without marks; a word drag held during a reload; the line break at the end of a copy, measured and lost in plain Flutter too; the outer 2 px of a bar; a text that occurs several times between two changes; the diff that the Undo Timeline takes off the screen; and tests of cases that take a tested path or that the gate runs elsewhere.
+
+**First review:** 40 findings of six lenses, and one found while verifying them.
 
 - Patched: 14 entries.
   - Medium, 7: other characters in the copy after a drag into a right-to-left text, with the check and tests for it; an edge that a held auto-scroll drag sends during the change; an empty line at 110 % zoom; the right-click menu that stayed open at a press on a bar; the `BuildContext` in the delegate; two missing tests (a plain click, and whole change rows).
@@ -296,7 +383,7 @@ Status: built
   - False, 11: the cost of a reload, measured; wider numbers without a new text, measured; the gap that a reload closes; the copy of a block that grew; the import of two files in each other; and six about the scope of the change or about this plan.
   - Low and not worth the fix, 7: tests of more bars and of cases that take a tested path; a drag by word that is held during a reload; a text that occurs several times between two changes in one reload.
 
-**Follow-up review:** recommended. Patched: 0 high, 7 medium, 7 low. The risk: four of the medium patches changed how the delegate puts the ends back (whole ranges, edges that wait, the point of an empty line, the box of a line), and nobody but their author and this run has read that code since. A held drag while the lines change is the case with the fewest tests.
+**Another follow-up review:** not recommended. This pass patched 0 high, 4 medium and 2 low entries, and none of them changed how the app behaves. The risk that the first review named is checked: the code that puts the ends back was read again, every step of it that was taken out made a test fail, and the held drag has the test it lacked.
 
 **Verification:** the checks and their outcomes are above. The full gate was not run (gate rule of the loop). The design system is not published; the loop does that after its gate.
 
@@ -305,7 +392,8 @@ Status: built
 - The app's own reload was not run. The tests change the diff of the mounted view, with the part gutter going and coming back as in the app.
 - A word in a line of mixed writing directions, or beside a zero-width space, may lose its selection when the lines change. It never becomes another one.
 - Side by side, a drag on the right side into a right-to-left line selects nothing in it, also without a change of the lines. Plain Flutter selects wrongly in such drags too. It was not run on the code from before this run.
-- After a drag up that ends exactly behind the last character of a line, the copy begins with an empty line. Once the lines change, that empty line is missing from the copy.
+- After a drag up that ends exactly behind the last character of a line, the copy begins with an empty line. Once the lines change, that empty line is missing from the copy. The same holds for the line break at the end of a copy, when the drag's last move took the pointer to the start of a line.
+- A change of the code font or its size while text is selected in a diff still moves the selection or clears it. It is deferred, see above.
 
 **For the loop, in the catalogue, light and dark:**
 - `graph/inspector-diff/pinned-numbers-scrolled-right`: click three times on the number of line 2, then drag the scroll bar to the left. Line 2 is marked and no other.

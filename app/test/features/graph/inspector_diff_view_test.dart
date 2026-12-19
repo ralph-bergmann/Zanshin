@@ -4012,13 +4012,32 @@ void main() {
             final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
             area.trailingHorizontalController!.jumpTo(40);
             await tester.pump();
-            // A reload that adds a line sends the selection's edges again.
+            // A reload that adds a line puts the selection back by its characters.
             await tester.pumpWidget(shown(changed(more: true)));
             await tester.pumpAndSettle();
             expect(
               await copy(tester),
               text.substring(10, end),
               reason: 'header: $header: after the right side scrolled',
+            );
+            // A drag that starts late sends its press again: the right side's scroll did not move the character pressed.
+            area.trailingHorizontalController!.jumpTo(0);
+            await tester.pump();
+            final TestGesture mouse = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+            await tester.pump();
+            area.trailingHorizontalController!.jumpTo(40);
+            await tester.pump();
+            for (final offset in const [20, 15, 10]) {
+              await mouse.moveTo(Offset(glyphOf(tester, line, offset).left + 1, y));
+              await tester.pump();
+            }
+            await mouse.up();
+            await mouse.removePointer();
+            await tester.pump();
+            expect(
+              await copy(tester),
+              text.substring(10, end),
+              reason: 'header: $header: pressed before the right side scrolled',
             );
             await tester.pumpWidget(const SizedBox.shrink());
           }
@@ -6146,7 +6165,7 @@ void main() {
               await tester.pumpAndSettle();
               expect(line.scroll.offset, 0, reason: what);
               expect(await copy(tester), content.substring(3, 8), reason: '$what: the text is back');
-              // A reload that adds a line sends the selection's edges again.
+              // A reload that adds a line puts the selection back by its characters.
               await tester.pumpWidget(shown(<HunkLine>[...lines, _line('    3    5|one more')]));
               await tester.pumpAndSettle();
               expect(await copy(tester), content.substring(3, 8), reason: '$what: a line more');
@@ -7936,27 +7955,71 @@ void main() {
         );
 
         testWidgets(
-          'side by side, a left selection that a drag ended over the right cell keeps its last line when the sides pair '
-          'anew',
+          'once a line came above a selection dragged down or up, a ⇧-click on a line between its ends moves the end '
+          'there and keeps the start (every layout, each side)',
           (tester) async {
             final failures = <String>[];
-            List<HunkLine> linesOf(List<String> old, List<String> now) => <HunkLine>[
+            const texts = <String>['first words', 'middle', 'third words'];
+            for (final view in views) {
+              for (var side = 0; side < (view.layout == DiffLayoutSetting.sideBySide ? 2 : 1); side++) {
+                for (final up in const [false, true]) {
+                  Offset at(String text, int offset) => beforeCharacter(tester, find.text(text).at(side), offset);
+                  await show(tester, view, diffOf(inBoth(texts)));
+                  await drag(
+                    tester,
+                    up ? at('third words', 3) : at('first words', 2),
+                    up ? at('first words', 2) : at('third words', 3),
+                  );
+                  await show(tester, view, diffOf(inBoth(const ['new', ...texts])), anew: false);
+                  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+                  await click(tester, at('middle', 3), 1);
+                  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+                  final String? copied = await copy(tester);
+                  if (copied != (up ? 'dle\nthi' : 'rst words\nmid')) {
+                    failures.add('$view, side $side, up: $up: "$copied"');
+                  }
+                }
+              }
+            }
+            expectNone(failures);
+          },
+          variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+        );
+
+        testWidgets(
+          'side by side, a selection keeps its first and its last line when the sides pair anew, also where its drag '
+          'started right of a short line or ended over the other cell (down and up, each side)',
+          (tester) async {
+            final failures = <String>[];
+            FileDiff pairs({required List<String> old, required List<String> now}) => diffOf(<HunkLine>[
               for (final (int i, String text) in old.indexed) _line('-   ${i + 1}     |$text'),
               for (final (int i, String text) in now.indexed) _line('+        ${i + 1}|$text'),
-            ];
+            ]);
+            const old = <String>['one', 'two', 'three', 'four'];
             const now = <String>['now one', 'now two', 'now three', 'now four'];
             for (final view in sideBySide) {
-              await show(tester, view, diffOf(linesOf(const ['one', 'two', 'three'], now)));
-              await drag(
-                tester,
-                beforeCharacter(tester, find.text('one'), 0) + const Offset(1, 0),
-                tester.getCenter(find.text('now three')),
-              );
-              expect(await copy(tester), 'one\ntwo\nthree', reason: '$view');
-              await show(tester, view, diffOf(linesOf(const ['new', 'one', 'two', 'three'], now)), anew: false);
-              final String? copied = await copy(tester);
-              if (copied != 'one\ntwo\nthree') {
-                failures.add('$view: "$copied"');
+              for (final right in const [false, true]) {
+                final (List<String> side, List<String> other) = right ? (now, old) : (old, now);
+                Offset on(String text) => tester.getCenter(find.text(text));
+                Offset rightOf(String text) => tester.getRect(find.text(text)).centerRight + const Offset(20, 0);
+                for (final (String how, ValueGetter<Offset> from, ValueGetter<Offset> to)
+                    in <(String, ValueGetter<Offset>, ValueGetter<Offset>)>[
+                      ('down from right of the first', () => rightOf(side[0]), () => on(side[2])),
+                      ('up to right of the first', () => on(side[2]), () => rightOf(side[0])),
+                      ('down to the other cell', () => on(side[0]), () => on(other[2])),
+                      ('up to the other cell', () => on(side[2]), () => on(other[0])),
+                    ]) {
+                  await show(tester, view, pairs(old: old, now: now));
+                  await drag(tester, from(), to());
+                  final String? before = await copy(tester);
+                  expect(before, contains(side[1]), reason: '$view, right: $right, $how');
+                  final more = <String>['new', ...side];
+                  await show(tester, view, pairs(old: right ? old : more, now: right ? more : now), anew: false);
+                  final String? copied = await copy(tester);
+                  if (copied != before) {
+                    failures.add('$view, right: $right, $how: "$copied" instead of "$before"');
+                  }
+                }
               }
             }
             expectNone(failures);
@@ -8042,6 +8105,46 @@ void main() {
                   if (copied != expected) {
                     failures.add('$view, side $side, from $from: "$copied"');
                   }
+                }
+              }
+            }
+            expectNone(failures);
+          },
+          variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+        );
+
+        testWidgets(
+          'a drag held while the line it started in goes selects nothing as the pointer moves on, and the clipboard '
+          'keeps its text (every layout, each side)',
+          (tester) async {
+            final failures = <String>[];
+            const rest = <String>['second words', 'third words', 'fourth words'];
+            for (final view in views) {
+              for (var side = 0; side < (view.layout == DiffLayoutSetting.sideBySide ? 2 : 1); side++) {
+                await show(tester, view, diffOf(inBoth(const ['first words', ...rest])));
+                Offset at(String text, int offset) => beforeCharacter(tester, find.text(text).at(side), offset);
+                final TestGesture mouse = await tester.startGesture(
+                  at('first words', 2),
+                  kind: PointerDeviceKind.mouse,
+                );
+                await tester.pump();
+                for (final offset in const [5, 4]) {
+                  await mouse.moveTo(at('second words', offset));
+                  await tester.pump();
+                }
+                expect(markedIn(tester, find.byType(Text)), isNotEmpty, reason: '$view, side $side');
+                await show(tester, view, diffOf(inBoth(const ['other', ...rest])), anew: false);
+                for (final offset in const [5, 3]) {
+                  await mouse.moveTo(at('third words', offset));
+                  await tester.pump();
+                }
+                await mouse.up();
+                await mouse.removePointer();
+                await tester.pump();
+                final String? copied = await copy(tester);
+                final List<int> marked = markedIn(tester, find.byType(Text));
+                if (copied != null || marked.isNotEmpty) {
+                  failures.add('$view, side $side: "$copied", marked $marked');
                 }
               }
             }

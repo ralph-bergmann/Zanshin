@@ -38,9 +38,9 @@ class DiffLineSelection extends StatelessWidget {
   );
 }
 
-/// Where the line at [line] in [before] stands in [now], the same lines after a change; null where it is gone or another
-/// line could be it. A line above the first change keeps its place, one below the last change its distance from the end,
-/// and one between them is the only one there with its text.
+/// Where the line at [line] in [before] stands in [now], the same lines after a change; null where the texts do not
+/// tell. A line above the first change keeps its place and one below the last change its distance from the end, also
+/// among lines with the same text. One between them is found when it is the only one there with its text, before and now.
 int? diffLineAfter(List<String> before, int line, List<String> now) {
   final int shorter = math.min(before.length, now.length);
   var above = 0;
