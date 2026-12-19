@@ -268,12 +268,11 @@ class ZsWellPainter extends CustomPainter {
 }
 
 /// The keys that open a text field's menu: ⌃↩ (the Mac's key for a context menu; AppKit binds ⌃ with the keypad's Enter
-/// to the same line break), the context-menu key and ⇧F10.
+/// to the same line break) and [zsMenuKeys].
 const _textMenuKeys = <SingleActivator>[
   SingleActivator(LogicalKeyboardKey.enter, control: true),
   SingleActivator(LogicalKeyboardKey.numpadEnter, control: true),
-  SingleActivator(LogicalKeyboardKey.contextMenu),
-  SingleActivator(LogicalKeyboardKey.f10, shift: true),
+  ...zsMenuKeys,
 ];
 
 /// Where a field's menu was last opened by key: the caret's bottom in the window, and the field's last right-click at

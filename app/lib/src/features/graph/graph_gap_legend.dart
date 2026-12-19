@@ -152,9 +152,11 @@ class _LegendControl extends ChangeNotifier {
     }
   }
 
-  /// Enter, numpad Enter and Space activate the chip.
+  /// Enter, numpad Enter and Space activate the chip; with ⌃ held they pass on.
   KeyEventResult onKey(FocusNode node, KeyEvent event) {
+    // AppKit turns an unhandled ⌃↩ into its context-menu command.
     if (event is KeyDownEvent &&
+        !HardwareKeyboard.instance.isControlPressed &&
         (event.logicalKey == LogicalKeyboardKey.enter ||
             event.logicalKey == LogicalKeyboardKey.numpadEnter ||
             event.logicalKey == LogicalKeyboardKey.space)) {

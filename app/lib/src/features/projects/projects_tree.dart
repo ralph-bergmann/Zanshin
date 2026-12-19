@@ -32,23 +32,24 @@ import 'tree_drop_placement.dart';
 /// `--accent-line` edge inside (DS tokens/contrast.css:26). A click selects (a group also toggles); a double-click
 /// opens a project; a click on the empty tree below the rows clears the selection (Story 11.15 item 1).
 ///
-/// **The row menu** (••• below the button, a right-click at the pointer; either selects the row): a project — Open,
-/// Reveal in Finder, Move to group › and Remove from list (Claude's proposal), Open and Reveal disabled for a missing
-/// project, Remove for the open one; a group — Rename… · Move to group › · — · Delete group (Story 11.15 item 3).
+/// **The row menu** (••• opens it below the button, a right-click at the pointer; the context-menu key and ⇧F10, with
+/// the row or its ••• focused, below the row; each selects the row): a project — Open, Reveal in Finder, Move to group
+/// › and Remove from list (Claude's proposal), Open and Reveal disabled for a missing project, Remove for the open one;
+/// a group — Rename… · Move to group › · — · Delete group.
 /// Move to group › lists Top level and every group by its path ("Work / Mobile"), sorted, radio-checked where the row
-/// is — a group's never itself or a group inside it — then — · New group… (item 6).
+/// is — a group's never itself or a group inside it — then — · New group….
 ///
 /// **Naming** (item 4; DS ProjectRow.prompt.md:17): New group's field and Rename…'s are one field (TextField sm in a
 /// 34 row, the folder before it). ↩ commits, Esc cancels; focus leaving keeps a rename and cancels
 /// a new group; an empty name cancels (a rename keeps its old name).
 ///
-/// **Keys** (decision 16.43; DS ProjectRow.prompt.md:11): one Tab stop — the selected row, else the first; focus that
+/// **Keys** (DS ProjectRow.prompt.md:11): one Tab stop — the selected row, else the first; focus that
 /// arrives selects its row. ↑ ↓ Home End move and select, → expands a group or steps into it, ← collapses one or steps
-/// to the parent, ↩ opens a project (a group toggles), typing selects the next row whose name starts with the letters
-/// typed within `--dur-typeahead`. Tab from the selected row reaches its ••• and no other. When the name field closes
-/// on ↩ or Esc, or a row (or its •••) leaves the tree holding focus, focus goes back to the Tab stop without selecting
-/// it (a focused row that moves gets it back itself); while it stays there, it follows the selection (New group's
-/// group, selected once it exists).
+/// to the parent, ↩ opens a project (a group toggles; ⌃↩ is left to AppKit, which sends it as the context-menu key),
+/// typing selects the next row whose name starts with the letters typed within `--dur-typeahead`. Tab from the selected
+/// row reaches its ••• and no other. When the name field closes on ↩ or Esc, or a row (or its •••) leaves the tree
+/// holding focus, focus goes back to the Tab stop without selecting it (a focused row that moves gets it back itself);
+/// while it stays there, it follows the selection (New group's group, selected once it exists).
 ///
 /// **Drops.** A row dragged onto another row, or a Finder folder dragged over one, lands where
 /// `tree_drop_placement.dart` places it — a group's middle half is inside it; for a dragged row an expanded group with children takes its whole lower
@@ -689,10 +690,20 @@ class ProjectsTreeController extends ChangeNotifier {
     menu.open(position: details.localPosition);
   }
 
-  /// The row keys; letters typed within [typeahead] extend the name being matched.
-  KeyEventResult _keys(FocusNode node, KeyEvent event, {required Duration typeahead}) {
+  /// The keys of [item]'s row and its •••: [zsMenuKeys] on either scroll the row into view and open its menu below it,
+  /// the others work on the row alone; letters typed within [typeahead] extend the name being matched.
+  KeyEventResult _keys(KeyEvent event, ProjectsItem item, {required Duration typeahead}) {
     if (event is KeyUpEvent) {
       return KeyEventResult.ignored;
+    }
+    if (zsMenuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
+      // A held key must not open the menu again after Esc.
+      if (event is KeyDownEvent) {
+        _host.select(item.id);
+        _reveal(_indexOf[item.id]!);
+        _menuFor(item.id).open();
+      }
+      return KeyEventResult.handled;
     }
     final int? current = _focusedRow;
     if (current == null) {
@@ -758,11 +769,16 @@ class ProjectsTreeController extends ChangeNotifier {
     return KeyEventResult.handled;
   }
 
-  /// ↩ toggles the [current] row's group or opens its project, once per press; null for any other key.
+  /// ↩ toggles the [current] row's group or opens its project, once per press, and passes on while ⌃ is held; null for
+  /// any other key.
   KeyEventResult? _enterKey(KeyEvent event, int current) {
     final LogicalKeyboardKey key = event.logicalKey;
     if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) {
       return null;
+    }
+    // AppKit turns an unhandled ⌃↩ into its context-menu command, which reaches the row as the context-menu key.
+    if (HardwareKeyboard.instance.isControlPressed) {
+      return KeyEventResult.ignored;
     }
     if (event is KeyRepeatEvent) {
       return KeyEventResult.handled;
@@ -1531,7 +1547,7 @@ class _RowCore extends StatelessWidget {
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
-      onKeyEvent: (node, event) => controller._keys(node, event, typeahead: typeahead),
+      onKeyEvent: (_, event) => controller._keys(event, item, typeahead: typeahead),
       child: ZsControlCore(
         focusNode: focus,
         identifier: 'projects-row-$index',

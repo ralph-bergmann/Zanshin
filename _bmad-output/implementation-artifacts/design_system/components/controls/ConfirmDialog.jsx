@@ -22,13 +22,13 @@ export function ConfirmDialog({ title, children, cmd, choices, value, defaultVal
   const choose = (v) => { setOwn(v); onChoose && onChoose(v); };
   useSheetFocus(box, destructive || !confirms ? '[data-k="cancel"]' : '[data-k="ok"]');
   // ↩ runs the default button wherever the focus is (macOS): preventDefault keeps a focused native button from taking it.
-  // Space stays with the focused button. ⌘↩ / ⌃↩ confirm a destructive dialog. While busy ↩ does nothing.
+  // Space stays with the focused button. ⌘↩ confirms a destructive dialog; ⌃↩ is the Mac's context-menu key. While busy ↩ does nothing.
   const onKey = (e) => {
     if (e.key === "Escape") { e.preventDefault(); onCancel && onCancel(); }
-    else if (e.key === "Enter" && !e.altKey) {
+    else if (e.key === "Enter" && !e.altKey && !e.ctrlKey) {
       e.preventDefault();
       if (busy) return;
-      const run = e.metaKey || e.ctrlKey ? (destructive && confirms ? onConfirm : null) : (destructive || !confirms ? onCancel : onConfirm);
+      const run = e.metaKey ? (destructive && confirms ? onConfirm : null) : (destructive || !confirms ? onCancel : onConfirm);
       run && run();
     }
   };

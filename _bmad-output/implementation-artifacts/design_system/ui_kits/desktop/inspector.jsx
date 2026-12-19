@@ -38,7 +38,7 @@ const VIEWED = new Map();
 function ZKDescFields({ s, setS, b, setB, size = "lg", placeholder, onSubmit, onCancel, inputRef }) {
   const key = (e) => {
     if (e.key === "Escape" && onCancel) { e.preventDefault(); e.stopPropagation(); onCancel(); }
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey || e.target.tagName === "INPUT")) { e.preventDefault(); onSubmit(); }
+    if (e.key === "Enter" && !e.ctrlKey && (e.metaKey || e.target.tagName === "INPUT")) { e.preventDefault(); onSubmit(); }
   };
   return (
     <div className="zk-desc-fields" onKeyDown={key}>
@@ -279,7 +279,7 @@ function ZKInspector({ c, isWC, canSquash, diffMode, setDiffMode, editing, setEd
           <ZKDescribe c={c} onSave={(s, b) => { onDescribe(s, b); setEditing(false); }} onCancel={() => setEditing(false)}/>
         ) : (
           <div className={"zk-ins-title" + (mutable ? " is-editable" : "")} onClick={mutable ? () => setEditing(true) : undefined}
-            onKeyDown={mutable ? (e) => { if (e.key === "Enter") { e.preventDefault(); setEditing(true); } } : undefined}
+            onKeyDown={mutable ? (e) => { if (e.key === "Enter" && !e.ctrlKey) { e.preventDefault(); setEditing(true); } } : undefined}
             role={mutable ? "button" : undefined} tabIndex={mutable ? 0 : undefined} title={mutable ? "Describe — jj describe" : undefined}>
             <h2 className={"zk-ins-subj" + (undescribed ? " is-dim" : "")}>{undescribed ? (mutable ? "Describe this change…" : "(no description set)") : c.subject}{mutable && <Icon name="describe" size="sm" className="zk-ins-pen"/>}</h2>
             {c.description && <ZKDesc key={c.id} text={c.description}/>}

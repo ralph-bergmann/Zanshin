@@ -40,6 +40,29 @@ void main() {
     );
   });
 
+  testWidgets('destructive: ⌃↩ and ⌃⌘↩ are left unhandled and neither confirm nor cancel; ⌘↩ still confirms', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_dialog());
+    await tester.pump();
+    for (final held in const <List<LogicalKeyboardKey>>[
+      <LogicalKeyboardKey>[LogicalKeyboardKey.controlLeft],
+      <LogicalKeyboardKey>[LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.metaLeft],
+    ]) {
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      for (final LogicalKeyboardKey key in held.reversed) {
+        await tester.sendKeyUpEvent(key);
+      }
+      expect(_calls, isEmpty, reason: '$held');
+      expect(handled, isFalse, reason: 'AppKit turns only an unhandled ⌃↩ into its context-menu key');
+    }
+    await _cmdEnter(tester);
+    expect(_calls, <String>['confirm']);
+  });
+
   testWidgets('standard: the gold primary has focus and ↩ confirms; ⌘↩ is the destructive key only', (tester) async {
     await tester.pumpWidget(_dialog(tone: ZsConfirmTone.standard));
     await tester.pump();

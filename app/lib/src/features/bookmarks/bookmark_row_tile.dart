@@ -292,12 +292,6 @@ class _RowMenu extends StatelessWidget {
   }
 }
 
-/// The keyboard's right-click: the context-menu key, or ⇧F10 with no other modifier.
-const _menuKeys = <SingleActivator>[
-  SingleActivator(LogicalKeyboardKey.contextMenu),
-  SingleActivator(LogicalKeyboardKey.f10, shift: true),
-];
-
 /// What a [BookmarkRowTile] keeps beside its row: its focus and hover, and the right-click menu.
 class _RowTileController extends RowHoverFocus {
   _RowTileController() : super(debugLabel: 'bookmark row');
@@ -311,7 +305,7 @@ class _RowTileController extends RowHoverFocus {
     if (!focus.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
-    if (_menuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
+    if (zsMenuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
       rowMenu.open();
       return KeyEventResult.handled;
     }

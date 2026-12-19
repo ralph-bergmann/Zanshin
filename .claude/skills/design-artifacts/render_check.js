@@ -4,9 +4,9 @@
 // Renders Menu, PeekCard, CopyId, PushDialog, ChangeCard, a Select, a MenuButton and a SplitButton in a ConfirmDialog and in a
 // Dialog, and the desktop UI kit from the files as they are on disk, the components from _ds_bundle.js (so run bundle_check.js
 // first), and checks what they show: change ids with their unique prefix and /n, commit ids with theirs, what a click on an id
-// copies, ChangeCard's spoken label, the lists of the three controls, the kit's operations, that its Settings window has one
-// size on every tab and page, what its Config file page shows in the least window after a refused Save, and the rows of its
-// drop menu and the way there.
+// copies, ChangeCard's spoken label, the lists of the three controls, what ↩ with ⌃ and ⌘ does, the kit's operations, that
+// its Settings window has one size on every tab and page, what its Config file page shows in the least window after a refused
+// Save, and the rows of its drop menu and the way there.
 // The checks take three to five minutes and go on in the page. A call returns within 40 s: with the report, or with the line
 // that says to run `await DS_RENDER()` for the rest. Pasting the script again while the checks run starts nothing.
 // The report: one FAIL line per failed check (an exception or a console.error in a checked page is one too), then
@@ -426,6 +426,13 @@ const components = async () => {
     await press($(frame + "-title"));
     is(name + " in " + where + ": a press beside it closes only the list", [$$(".zs-menu").length, $$(frame).length, closed], [0, 1, 0]);
   });
+  await step("ConfirmDialog's keys", () => {
+    const did = [];
+    const enter = (more) => { const e = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...more }); $('.zs-alert [data-k="cancel"]').dispatchEvent(e); did.push(e.defaultPrevented ? "taken" : "passed on"); };
+    draw(Z.ConfirmDialog, { title: "Clear history?", onConfirm: () => did.push("confirm"), onCancel: () => did.push("cancel") });
+    enter({ ctrlKey: true }); enter({ ctrlKey: true, metaKey: true }); enter({ metaKey: true }); enter();
+    is("ConfirmDialog: ⌃↩, ⌃⌘↩, ⌘↩, ↩", did, ["passed on", "passed on", "confirm", "taken", "cancel", "taken"]);
+  });
 };
 
 const kit = async () => {
@@ -603,6 +610,8 @@ const kit = async () => {
     cid.click(); await wait(20); is("inspector: what is copied", got.text, "tnrkslqw/1");
     git.click(); await wait(20); is("inspector: the commit id", got.text, c.commit);
     is("inspector: the parent", marks($(".zk-ins-parents .zs-cid")), want(c.parents[0]));
+    key("Enter", $(".zk-ins-title"), { ctrlKey: true }); await wait(50);
+    is("inspector: ⌃↩ on the title opens no form", $$(".zk-desc-ft").length, 0);
     // a child of the divergent change: its parent has /n
     await menuOn(card(DIV)); await run("New change on top");
     const id = $(".zs-card.is-wc").dataset.change; all = [...all, id].filter((x) => card(x) || x !== D.wc);
@@ -610,6 +619,8 @@ const kit = async () => {
     is("inspector: the jump to it", $(".zk-ins-jump").title, "Select parent tnrkslqw/1");
     await menuOn(card(DIV)); await run("Describe");
     is("a command keeps the plain id", $(".zk-desc-ft code").textContent.startsWith("jj describe -r tnrkslqw -m"), true);
+    key("Enter", $(".zk-desc input"), { ctrlKey: true }); await wait(50);
+    is("the describe form: ⌃↩ saves nothing", $$(".zk-desc-ft").length, 1);
     key("Escape"); await wait(50); key("Escape"); await wait(100);
     key("Enter", card("kxwsnptm")); await wait(300);
     is("inspector: a merge without files is empty", $$(".zk-ins-flags > *").map((f) => f.textContent), ["Empty", "Merge"]);

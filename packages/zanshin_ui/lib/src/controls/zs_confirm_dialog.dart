@@ -345,15 +345,15 @@ class _ConfirmNodes {
   }
 }
 
-/// ⌘↩ (or ⌃↩) confirms a [destructive] [dialog] unless the confirmed action runs; without a confirm button it does
-/// nothing.
+/// ⌘↩ confirms a [destructive] [dialog] unless the confirmed action runs; without a confirm button it does nothing.
 KeyEventResult _confirmKey(KeyEvent event, {required bool destructive, required ZsConfirmDialog dialog}) {
   final LogicalKeyboardKey key = event.logicalKey;
   if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) {
     return KeyEventResult.ignored;
   }
   final HardwareKeyboard keyboard = HardwareKeyboard.instance;
-  if (!(keyboard.isMetaPressed || keyboard.isControlPressed)) {
+  // With ⌃ it stays unhandled: ⌃↩ is the Mac's context-menu key.
+  if (!keyboard.isMetaPressed || keyboard.isControlPressed) {
     return KeyEventResult.ignored;
   }
   final VoidCallback? confirm = dialog.onConfirm;

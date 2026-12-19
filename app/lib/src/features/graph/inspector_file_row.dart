@@ -285,7 +285,7 @@ class _FileRowBox extends StatelessWidget {
           : colors.flOn.withValues(alpha: 0),
       borderRadius: BorderRadius.circular(metrics.radiusMd),
     ),
-    // Always a decoration, so the ring coming and going keeps the row's checkbox (and its focus) in place.
+    // Always a decoration, so the ring coming and going keeps the row's checkbox in place.
     foregroundDecoration: BoxDecoration(
       border: row.ring ? Border.all(color: colors.accent, width: 1.5) : null,
       borderRadius: BorderRadius.circular(metrics.radiusMd),

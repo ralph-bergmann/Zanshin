@@ -6,8 +6,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import 'inspector_check_reveal.dart';
 
 /// One pick box: shown while its [InspectorCheckReveal] is revealed or its [value] is not `false` (picked or
-/// half-picked). Hidden, only its opacity changes: it keeps its size, focus, semantics and hit target, so no row shifts
-/// and VoiceOver and Tab still reach it. Outside any scope it always shows.
+/// half-picked). Hidden, only its opacity changes: it keeps its size, semantics and hit target, so no row shifts and
+/// VoiceOver still reaches it; so does Tab, except in the file list, whose boxes take no focus (`InspectorCheckGutter`).
+/// Outside any scope it always shows.
 class InspectorCheck extends StatelessWidget {
   /// The wrapper of [child], the box of [value].
   const InspectorCheck({required this.value, required this.child, super.key});

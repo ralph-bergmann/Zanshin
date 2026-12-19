@@ -10,6 +10,9 @@ const double inspectorCheckGutter = 22;
 
 /// A row's check column (design calm-study.css `.cs-gut`): 22 px at the row's left edge, the box centred and shown on
 /// demand.
+///
+/// The box takes no keyboard focus: the list around it is one Tab stop and its keys act on its current row, so a
+/// focused box would act on another row than its own. A click and VoiceOver's press toggle it, Space the current row's.
 class InspectorCheckGutter extends StatelessWidget {
   /// The column of the box of [value].
   const InspectorCheckGutter({
@@ -38,15 +41,17 @@ class InspectorCheckGutter extends StatelessWidget {
     child: Center(
       child: InspectorCheck(
         value: value,
-        child: ZsCheckbox(
-          value: value,
-          tristate: true,
-          onChanged: (_) => onPick?.call(),
-          label: label,
-          // The row's tooltip shows the path, only while the row cuts it (InspectorCutTooltip).
-          tooltip: false,
-          size: ZsCheckboxSize.sm,
-          identifier: identifier,
+        child: ExcludeFocus(
+          child: ZsCheckbox(
+            value: value,
+            tristate: true,
+            onChanged: (_) => onPick?.call(),
+            label: label,
+            // The row's tooltip shows the path, only while the row cuts it (InspectorCutTooltip).
+            tooltip: false,
+            size: ZsCheckboxSize.sm,
+            identifier: identifier,
+          ),
         ),
       ),
     ),

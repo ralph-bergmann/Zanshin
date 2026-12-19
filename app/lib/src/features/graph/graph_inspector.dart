@@ -4369,9 +4369,10 @@ const _parentPeekClose = Duration(milliseconds: 150);
 ///
 /// A click, ↩ or Space selects the parent ([GraphViewModel.goTo]: select, reveal, pulse, open a folded stack) and
 /// closes the peek. Resting on the id, or keyboard focus landing on it, opens the card peek ([GraphPeek]) of the parent
-/// after `--delay-peek`: a 2-line description, the distance line and Select parent in the hint's place. A right-click
-/// offers Copy change ID and Select parent. A Tab stop: VoiceOver reads "Parent ‹id›, ‹subject›. Press to select it.";
-/// Tab goes on into the peek: its change id, its commit id, Select parent.
+/// after `--delay-peek`: a 2-line description, the distance line and Select parent in the hint's place. A right-click,
+/// or the keyboard's ([zsMenuKeys]), offers Copy change ID and Select parent and closes the peek. A Tab stop: VoiceOver
+/// reads "Parent ‹id›, ‹subject›. Press to select it."; Tab goes on into the peek: its change id, its commit id, Select
+/// parent.
 // WHY: Flutter needs a State for the peek's AnimationController (vsync) and the link's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class _ParentLink extends StatefulWidget {
@@ -4528,7 +4529,7 @@ class _ParentLinkMenu extends StatelessWidget {
           // Before the peek's ids and button, which have no order of their own and follow as they are read.
           child: FocusTraversalOrder(
             order: const NumericFocusOrder(0),
-            child: _ParentLinkId(link: link, peek: peek, parent: parent, onSelect: onSelect),
+            child: _ParentLinkId(link: link, peek: peek, menu: menu, parent: parent, onSelect: onSelect),
           ),
         ),
       ),
@@ -4548,12 +4549,20 @@ void _copyFromMenu(BuildContext context, String text) => unawaited(() async {
   }
 }());
 
-/// The parent link's id itself: the Tab stop that selects the parent, its look by its states and the peek.
+/// The parent link's id itself: the Tab stop that selects the parent and opens the [menu] from the keyboard, its look
+/// by its states and the peek.
 class _ParentLinkId extends StatelessWidget {
-  const _ParentLinkId({required this.link, required this.peek, required this.parent, required this.onSelect});
+  const _ParentLinkId({
+    required this.link,
+    required this.peek,
+    required this.menu,
+    required this.parent,
+    required this.onSelect,
+  });
 
   final _ParentLink link;
   final _ParentPeekController peek;
+  final ZsMenuController menu;
   final int parent;
   final VoidCallback onSelect;
 
@@ -4564,11 +4573,18 @@ class _ParentLinkId extends StatelessWidget {
       link.id.short(),
       link.model.graph.content.of(link.layout, parent)?.subject,
     );
+    final openMenu = VoidCallbackIntent(menu.open);
     return ZsControlCore(
       identifier: link.identifier,
       focusNode: peek.idFocus,
       statesController: peek.states,
       onActivate: onSelect,
+      shortcuts: <ShortcutActivator, Intent>{
+        // A held key must not open the menu again after Esc.
+        for (final SingleActivator key in zsMenuKeys)
+          SingleActivator(key.trigger, shift: key.shift, includeRepeats: false): openMenu,
+      },
+      actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
       cursor: SystemMouseCursors.click,
       ring: ZsRingPlacement.outside,
       ringRadius: 3,
@@ -5059,13 +5075,7 @@ class _Chip extends StatelessWidget {
   );
 }
 
-/// The keyboard's right-click: the context-menu key, or ⇧F10 with no other modifier.
-const _menuKeys = <SingleActivator>[
-  SingleActivator(LogicalKeyboardKey.contextMenu),
-  SingleActivator(LogicalKeyboardKey.f10, shift: true),
-];
-
-/// [child] as a Tab stop whose [menu] opens from the keyboard's right-click ([_menuKeys]) and from VoiceOver's "Show
+/// [child] as a Tab stop whose [menu] opens from the keyboard's right-click ([zsMenuKeys]) and from VoiceOver's "Show
 /// menu", as a card's does; the ring sits outside at [ringRadius]. The child's own semantics stay what VoiceOver reads.
 class _MenuTabStop extends StatelessWidget {
   const _MenuTabStop({required this.menu, required this.ringRadius, required this.child});
@@ -5083,7 +5093,7 @@ class _MenuTabStop extends StatelessWidget {
       ring: ZsRingPlacement.outside,
       ringRadius: ringRadius,
       shortcuts: <ShortcutActivator, Intent>{
-        for (final SingleActivator key in _menuKeys) key: intent,
+        for (final SingleActivator key in zsMenuKeys) key: intent,
       },
       actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
       semantics: const SemanticsProperties(),
@@ -5660,10 +5670,10 @@ class _ChangesController extends ChangeNotifier {
     return KeyEventResult.handled;
   }
 
-  /// The keyboard's right-click ([_menuKeys]) opens [row]'s menu; null for another key. While the menu is open its keys
-  /// come here too, and a held key must not open it again after Esc.
+  /// The keyboard's right-click ([zsMenuKeys]) opens [row]'s menu; null for another key. While the menu is open its
+  /// keys come here too, and a held key must not open it again after Esc.
   KeyEventResult? _menuKey(KeyEvent event, InspectorListRow row, InspectorViewModel model) {
-    if (!_menuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
+    if (!zsMenuKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) {
       return null;
     }
     if (model.files == null) {

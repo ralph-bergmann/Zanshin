@@ -1837,6 +1837,69 @@ void main() {
       await unmount(tester);
     });
 
+    for (final (String name, List<LogicalKeyboardKey> keys) in const <(String, List<LogicalKeyboardKey>)>[
+      ('the context-menu key', <LogicalKeyboardKey>[LogicalKeyboardKey.contextMenu]),
+      ('⇧F10', <LogicalKeyboardKey>[LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f10]),
+    ]) {
+      testWidgets('$name on the link opens its menu below it and closes the peek, a held key once; Esc gives the focus '
+          'back', (tester) async {
+        await pump(tester);
+        final FocusNode id = Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first))
+          ..requestFocus();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(peek, findsOneWidget);
+
+        for (final key in keys) {
+          await tester.sendKeyDownEvent(key);
+        }
+        for (final LogicalKeyboardKey key in keys.reversed) {
+          await tester.sendKeyUpEvent(key);
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Copy change ID'), findsOneWidget);
+        expect(find.text('Select parent'), findsOneWidget, reason: "the menu's row alone: the peek and its button go");
+        expect(tester.getTopLeft(find.text('Copy change ID')).dy, greaterThan(tester.getRect(link).bottom));
+        expect(peek, findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Copy change ID'), findsNothing);
+        expect(id.hasPrimaryFocus, isTrue);
+        expect(graph.selected, _mutable);
+
+        for (final key in keys) {
+          await tester.sendKeyDownEvent(key);
+        }
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.sendKeyRepeatEvent(keys.last);
+        await tester.pump();
+        expect(find.text('Copy change ID'), findsNothing, reason: 'the key still held does not bring the menu back');
+        for (final LogicalKeyboardKey key in keys.reversed) {
+          await tester.sendKeyUpEvent(key);
+        }
+        await unmount(tester);
+      });
+    }
+
+    testWidgets('⌃↩ on the link is left unhandled and selects no parent', (tester) async {
+      await pump(tester);
+      Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(handled, isFalse);
+      expect(graph.selected, _mutable);
+      expect(find.text('Copy change ID'), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('no peek opens while the graph drags', (tester) async {
       await pump(tester);
       graph.drag.start(const GraphBookmarkDrag('main'), Offset.zero);
@@ -9754,29 +9817,43 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets("the context-menu key opens the current row's menu while a row's checkbox has the keyboard", (
-      tester,
-    ) async {
-      await pump(tester, files: files());
-      await settle(tester);
-      final Finder row = _fileRow('src/new.dart');
-      await tester.tap(row);
-      await settle(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-      final FocusNode box = FocusManager.instance.primaryFocus!;
-      expect(box.ancestors.map((node) => node.debugLabel), contains('inspector files'));
-      await press(tester, LogicalKeyboardKey.contextMenu);
-      expect(menu, findsOneWidget);
-      expect(tester.getTopLeft(menu), tester.getRect(row).bottomLeft);
-      await press(tester, LogicalKeyboardKey.contextMenu);
-      expect(menu, findsOneWidget, reason: 'pressed in the open menu it changes nothing');
-      await press(tester, LogicalKeyboardKey.escape);
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(menu, findsNothing);
-      expect(box.hasPrimaryFocus, isTrue, reason: 'Esc gives the keyboard back to the checkbox');
-      await unmount(tester);
-    });
+    for (final (DiffFileListSetting layout, List<LogicalKeyboardKey> way, String current)
+        in const <(DiffFileListSetting, List<LogicalKeyboardKey>, String)>[
+          (DiffFileListSetting.flat, <LogicalKeyboardKey>[], "a file's row"),
+          (DiffFileListSetting.tree, <LogicalKeyboardKey>[], "a file's row"),
+          (DiffFileListSetting.tree, <LogicalKeyboardKey>[LogicalKeyboardKey.arrowLeft], "a folder's row"),
+        ]) {
+      testWidgets(
+        'the ${layout.name} file list is one Tab stop: from $current Tab leaves it and one ⇧Tab is back on it',
+        (
+          tester,
+        ) async {
+          unawaited(settings.update((s) => s.copyWith.general(diffFileList: layout)));
+          await pump(tester, files: files());
+          await settle(tester);
+          await tester.tap(_fileRow('src/a.dart'));
+          await settle(tester);
+          for (final key in way) {
+            await press(tester, key);
+          }
+          final FocusNode list = FocusManager.instance.primaryFocus!;
+          expect(list.debugLabel, 'inspector files');
+          expect(list.descendants, isNotEmpty, reason: 'the checkboxes');
+          expect(
+            list.descendants.where((node) => node.canRequestFocus),
+            isEmpty,
+            reason: 'no checkbox takes the focus',
+          );
+          await tabWalk(tester, 1);
+          final FocusNode next = FocusManager.instance.primaryFocus!;
+          expect(<FocusNode>[next, ...next.ancestors], isNot(contains(list)), reason: 'Tab leaves the list');
+          expect(next.skipTraversal, isFalse, reason: 'it is on the next control');
+          await tabWalk(tester, 1, back: true);
+          expect(list.hasPrimaryFocus, isTrue, reason: '⇧Tab is back on the list');
+          await unmount(tester);
+        },
+      );
+    }
 
     testWidgets("the context-menu key on a folder opens the folder's menu, and the folder stays current", (
       tester,

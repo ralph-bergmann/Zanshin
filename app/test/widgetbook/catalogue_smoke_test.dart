@@ -448,10 +448,6 @@ void main() {
         'inspector-file-list',
         // The list of files.
         null,
-        'inspector-file-check',
-        'inspector-file-check',
-        'inspector-file-check',
-        'inspector-file-check',
         'inspector-split',
         'inspector-diff-layout',
         'inspector-viewed',

@@ -291,6 +291,37 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
+    testWidgets('⌃↩ and ⌃Space are left unhandled and neither close nor open the popover', (tester) async {
+      await _start(tester, respond: design);
+      final FocusNode focus = Focus.of(
+        tester.element(find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == 'graph-gap-legend')),
+      )..requestFocus();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(_m.durPop);
+      final Finder titleText = find.text(title);
+      expect(titleText, findsOneWidget);
+      Future<void> passedOn(Matcher legend, String reason) async {
+        for (final key in <LogicalKeyboardKey>[LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          final bool handled = await tester.sendKeyEvent(key);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(titleText, legend, reason: '${key.debugName}: $reason');
+          expect(handled, isFalse, reason: key.debugName);
+        }
+      }
+
+      await passedOn(findsOneWidget, 'it stays open');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(_m.durExit + const Duration(milliseconds: 1));
+      expect(titleText, findsNothing, reason: '↩ closes it');
+      await passedOn(findsNothing, 'it stays closed');
+      focus.unfocus();
+      await tester.pump(const Duration(seconds: 1));
+    });
+
     testWidgets('when the gaps go away the popover and a pending open go with them and do not come back', (
       tester,
     ) async {

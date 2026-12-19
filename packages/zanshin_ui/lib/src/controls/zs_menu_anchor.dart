@@ -4,11 +4,21 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'zs_control.dart';
 import 'zs_menu_panel.dart';
 import 'zs_overlay_tap_region.dart';
+
+/// The keyboard's right-click, which opens a control's menu: the context-menu key, or ⇧F10 with no other modifier.
+///
+/// ⌃↩ is not in the list: AppKit sends an unhandled one as the context-menu key (macOS 15 and later), so a handler must
+/// leave it unhandled.
+const zsMenuKeys = <SingleActivator>[
+  SingleActivator(LogicalKeyboardKey.contextMenu),
+  SingleActivator(LogicalKeyboardKey.f10, shift: true),
+];
 
 /// Builds a menu's anchor, typically a button that calls `controller.open`.
 typedef ZsMenuAnchorBuilder = Widget Function(BuildContext context, ZsMenuController controller);

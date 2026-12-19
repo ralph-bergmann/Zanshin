@@ -37,7 +37,8 @@ export 'src/controls/zs_menu_anchor.dart'
         ZsMenuItem,
         ZsMenuNote,
         ZsMenuRowWrap,
-        ZsMenuSeparator;
+        ZsMenuSeparator,
+        zsMenuKeys;
 export 'src/controls/zs_option_link.dart' show ZsOptionLink;
 export 'src/controls/zs_option_row.dart' show ZsOptionRow;
 export 'src/controls/zs_overlay_tap_group.dart' show ZsOverlayTapGroup;

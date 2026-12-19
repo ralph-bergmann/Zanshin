@@ -377,6 +377,128 @@ void main() {
       expect(find.text('OPEN'), findsOneWidget);
     });
 
+    for (final (String what, String name, List<LogicalKeyboardKey> way)
+        in const <(String, String, List<LogicalKeyboardKey>)>[
+          ("a project's row", 'top', <LogicalKeyboardKey>[LogicalKeyboardKey.end, LogicalKeyboardKey.arrowUp]),
+          ("a group's row", 'WORK', <LogicalKeyboardKey>[LogicalKeyboardKey.home]),
+          (
+            'a focused •••',
+            'top',
+            <LogicalKeyboardKey>[LogicalKeyboardKey.end, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.tab],
+          ),
+        ]) {
+      /// The content with the focus on [what], which the keys reach from the search.
+      Future<_Rig> focused(WidgetTester tester) async {
+        final rig = _Rig(tester);
+        await rig.pump();
+        await rig.focusSearch();
+        for (final key in <LogicalKeyboardKey>[LogicalKeyboardKey.arrowDown, ...way]) {
+          await rig.key(key);
+        }
+        expect(rig.focused, startsWith(what == 'a focused •••' ? 'projects more' : 'projects row'));
+        return rig;
+      }
+
+      testWidgets(
+        "$what: the context-menu key and ⇧F10 open the row's menu below the row and select the row, a held key "
+        'once; Esc gives the focus back',
+        (tester) async {
+          final _Rig rig = await focused(tester);
+          final String? opener = rig.focused;
+          final Finder row = rig.row(name);
+          final Finder menu = rig.id('projects-menu');
+          Future<void> shown(String reason) async {
+            await tester.pump();
+            await tester.pump(_m.durMenu);
+            expect(menu, findsOneWidget, reason: reason);
+            final Offset below = tester.getTopLeft(menu) - tester.getBottomLeft(row);
+            expect(below.dx, 0, reason: reason);
+            expect(below.dy, inInclusiveRange(0, 8), reason: '$reason: below the row');
+          }
+
+          Future<void> escape() async {
+            await rig.key(LogicalKeyboardKey.escape);
+            await tester.pump(_m.durExit);
+            await tester.pump();
+            expect(menu, findsNothing);
+            expect(rig.focused, opener);
+          }
+
+          for (final shift in <bool>[false, true]) {
+            // A click below the rows leaves the focus and clears the selection, so the key has a row to select.
+            await tester.tapAt(tester.getRect(rig.row('gone')).bottomCenter + const Offset(0, 30));
+            await tester.pump();
+            expect(tester.getSemantics(row), isSemantics(isSelected: false));
+            expect(rig.focused, opener);
+            if (shift) {
+              await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+            }
+            await rig.key(shift ? LogicalKeyboardKey.f10 : LogicalKeyboardKey.contextMenu);
+            if (shift) {
+              await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+            }
+            await shown(shift ? '⇧F10' : 'the context-menu key');
+            await escape();
+            expect(tester.getSemantics(row), isSemantics(isSelected: true));
+          }
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.contextMenu);
+          await shown('the key down');
+          await escape();
+          await tester.sendKeyRepeatEvent(LogicalKeyboardKey.contextMenu);
+          await tester.pump();
+          await tester.pump(_m.durMenu);
+          expect(menu, findsNothing, reason: 'the repeat after Esc does not bring the menu back');
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.contextMenu);
+        },
+      );
+
+      testWidgets('$what: ⌃↩ is left unhandled, for AppKit to turn into its context-menu key', (tester) async {
+        final _Rig rig = await focused(tester);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await rig.idle();
+        expect(rig.repos.log, isEmpty, reason: 'no project opens');
+        expect(find.text('MOBILE'), findsOneWidget, reason: 'no group toggles');
+        expect(rig.id('projects-menu'), findsNothing);
+        expect(handled, isFalse);
+      });
+    }
+
+    testWidgets('the context-menu key brings a row that was scrolled away back and opens its menu there', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await tester.runAsync(() async {
+        for (var i = 0; i < 20; i++) {
+          await rig.registry.add('${rig.home}/code/extra$i');
+        }
+      });
+      await tester.pump();
+      await rig.focusSearch();
+      await rig.key(LogicalKeyboardKey.arrowDown);
+      await rig.key(LogicalKeyboardKey.home);
+      final Finder row = rig.row('WORK');
+      final Rect tree = tester.getRect(rig.id('projects-tree'));
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(tree.center));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
+      await tester.pump();
+      expect(find.text('WORK'), findsNothing, reason: 'the row is out of view');
+      expect(rig.focused, 'projects row group:g1', reason: 'and keeps the focus');
+
+      await rig.key(LogicalKeyboardKey.contextMenu);
+      await tester.pump(_m.durMenu);
+      expect(rig.id('projects-menu'), findsOneWidget);
+      expect(find.text('WORK'), findsOneWidget, reason: 'the row is back in view');
+      expect(tester.getRect(row).top, greaterThanOrEqualTo(tree.top));
+      final Offset below = tester.getTopLeft(rig.id('projects-menu')) - tester.getBottomLeft(row);
+      expect(below.dx, 0);
+      expect(below.dy, inInclusiveRange(0, 8), reason: 'below the row');
+    });
+
     testWidgets('typing a prefix within --dur-typeahead selects the next row starting with it', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();

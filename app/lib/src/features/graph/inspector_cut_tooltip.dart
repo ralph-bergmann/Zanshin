@@ -17,7 +17,7 @@ typedef InspectorCutRowBuilder = Widget Function(BuildContext context, Inspector
 ///
 /// [builder] builds the row and gets a probe to wrap its label in; the probe reports after layout whether any text
 /// below it ran out of room. The row keeps one element subtree whether or not the tooltip wraps it: a drag starting
-/// from it or its checkbox's focus survives the tooltip coming and going.
+/// from it survives the tooltip coming and going.
 // WHY: whether the label is cut is known only after layout, so the row keeps it in a notifier its State owns and
 // disposes; the GlobalKey that moves the row in and out of the tooltip belongs to that State too.
 // ignore: extra_lints/avoid_stateful_widget
