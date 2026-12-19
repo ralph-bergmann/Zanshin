@@ -26,6 +26,8 @@ export interface DragGhostProps {
   target?: string;
   /** shown while no target is under the pointer: "Drop on a change" */
   hint?: string;
+  /** a sentence under the command, in the warn colour: what the drop does that the command does not say — "The bookmark leaves commits behind." */
+  warning?: string;
   className?: string;
   style?: React.CSSProperties;
 }

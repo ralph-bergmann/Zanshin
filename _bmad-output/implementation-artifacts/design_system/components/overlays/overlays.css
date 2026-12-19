@@ -63,10 +63,11 @@
 .zs-ghost-stat{display:flex;gap:6px;font:var(--fs-sm) var(--font-mono);flex-shrink:0}
 .zs-ghost-stat .a{color:var(--add)}.zs-ghost-stat .r{color:var(--rem)}
 /* the command a drop would run — the tooltip build (it is a label that follows the pointer): --tooltip-bg, --tooltip-border, --shadow-tooltip */
-.zs-ghost-cmd{display:flex;flex-direction:column;gap:3px;width:max-content;max-width:340px;margin-top:8px;padding:7px 10px;border-radius:var(--radius-chip);background:var(--tooltip-bg);border:1px solid var(--tooltip-border);font:var(--fs-id) var(--font-mono);color:var(--text-muted);box-shadow:var(--shadow-tooltip)}
+.zs-ghost-cmd{display:flex;flex-direction:column;gap:4px;width:max-content;max-width:340px;margin-top:8px;padding:7px 10px;border-radius:var(--radius-chip);background:var(--tooltip-bg);border:1px solid var(--tooltip-border);font:var(--fs-id) var(--font-mono);color:var(--text-muted);box-shadow:var(--shadow-tooltip)}
 .zs-ghost-cmd.is-on{color:var(--text);border-color:var(--accent-line)}
 .zs-ghost-cmd.is-words{font:var(--fs-sm) var(--font-sans)}
 .zs-ghost-alt{font:var(--fs-sm) var(--font-sans);color:var(--text-dim)}
+.zs-ghost-warn{font:var(--fs-sm) var(--font-sans);color:var(--warn)}
 
 /* Notifications — the bell's list (sync #43): the body of its pinned panel and, limited, of its callout */
 .zs-notifs{list-style:none;margin:0;padding:0 6px 6px}

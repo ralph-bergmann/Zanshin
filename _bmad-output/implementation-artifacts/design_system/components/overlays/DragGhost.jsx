@@ -7,8 +7,8 @@ import { zsProjectStatus } from "../content/ProjectRow.jsx";
 // DragGhost — what is in your hand while dragging. kind: change (id + subject) · bookmark (pill) · diff (file status + name or a count) ·
 // project / group (a row of the Projects tree: status dot or folder + label).
 // Below it: the jj command a plain drop would run (moon-bordered) — for a list move, target: where it goes, in words (moon-bordered) —
-// or a hint while nothing is targeted. Hidden once the DropMenu opens.
-export function DragGhost({ kind = "change", id = "", prefix, offset, subject, workingCopy = false, bookmark, rest, status = "M", label, added, removed, command, target, hint, className = "", style }) {
+// or a hint while nothing is targeted. Hidden once the DropMenu opens. warning: a line under them, what the drop does that they do not say.
+export function DragGhost({ kind = "change", id = "", prefix, offset, subject, workingCopy = false, bookmark, rest, status = "M", label, added, removed, command, target, hint, warning, className = "", style }) {
   let chip;
   if (kind === "project" || kind === "group") {
     const s = zsProjectStatus[status] || zsProjectStatus.clean;
@@ -46,7 +46,7 @@ export function DragGhost({ kind = "change", id = "", prefix, offset, subject, w
   return (
     <div className={("zs-ghost " + className).trim()} style={style} aria-hidden="true">
       {chip}
-      {(command || target || hint) && <div className={"zs-ghost-cmd" + (command ? " is-on" : target ? " is-on is-words" : "")}>{command || target ? <span>{command || target}</span> : <span className="zs-ghost-alt">{hint}</span>}</div>}
+      {(command || target || hint) && <div className={"zs-ghost-cmd" + (command ? " is-on" : target ? " is-on is-words" : "")}>{command || target ? <span>{command || target}</span> : <span className="zs-ghost-alt">{hint}</span>}{warning && <span className="zs-ghost-warn">{warning}</span>}</div>}
     </div>
   );
 }

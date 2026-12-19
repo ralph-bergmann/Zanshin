@@ -22,7 +22,7 @@ export interface PeekCardProps {
   files?: { a?: number; m?: number; d?: number };
   added?: number;
   removed?: number;
-  /** how to act: "Click: select · Double-click: jj edit · Drag: onto another change · Right-click: actions" (immutable: without the double-click) */
+  /** how to act: "Click: select · Double-click: jj edit" (immutable: without the double-click) */
   hint?: string;
   /** the parent peek: how far back the parent is — "3 days earlier · 17 changes between them in the graph" */
   distance?: string;

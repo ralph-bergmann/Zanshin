@@ -91,7 +91,7 @@ function zkDropActions(p, tid, cs) {
   if (p.kind === "bookmark") {
     if (tid === p.from) return [];
     const fwd = O.desc(cs, p.from).has(tid);
-    return [{ id: "bm", group: "move", icon: "bookmark", label: "Move " + short(p.name) + " here", hint: fwd ? "bookmark move" : undefined, note: fwd ? undefined : "backwards", cmd: `jj bookmark move ${p.name} --to ${b}` }];
+    return [{ id: "bm", group: "move", icon: "bookmark", label: "Move " + short(p.name) + " here", hint: fwd ? "bookmark move" : undefined, note: fwd ? undefined : "backwards", warning: fwd ? undefined : "The bookmark leaves commits behind.", cmd: `jj bookmark move ${p.name} --to ${b}` }];
   }
   if (p.kind === "diff") {
     if (tid === p.from || T.immutable) return [];
@@ -624,7 +624,7 @@ function ZKApp() {
             {...(drag.payload.kind === "change" ? (() => { const c = byId(drag.payload.id); return { kind: "change", ...window.zkCid(c), subject: c.subject, workingCopy: c.id === repo.wc }; })()
               : drag.payload.kind === "bookmark" ? (() => { const m = drag.payload.name.match(/[A-Z][A-Z0-9]+-\d+/); return { kind: "bookmark", bookmark: short(drag.payload.name), rest: m ? drag.payload.name.slice(m.index + m[0].length).replace(/^[_\-/.]+/, "") : "" }; })()
               : { kind: "diff", status: drag.payload.files.length === 1 ? drag.payload.files[0].status : null, label: drag.payload.label, added: drag.payload.a, removed: drag.payload.r })}
-            command={drag.menu ? undefined : dragAct && dragAct.cmd}
+            command={drag.menu ? undefined : dragAct && dragAct.cmd} warning={dragAct && dragAct.warning}
             hint={drag.menu ? undefined : drag.payload.kind === "change" ? "Drop on a change" : drag.payload.kind === "bookmark" ? "Drop on the change it should point to" : "Drop on the change it belongs to"}/>
         </div>
       )}

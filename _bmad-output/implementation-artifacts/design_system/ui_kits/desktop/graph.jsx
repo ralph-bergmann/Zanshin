@@ -52,7 +52,7 @@ const zkFileCounts = (files) => ({ a: files.filter((f) => f.status === "A").leng
 function ZKPeek({ n, isWC, style, hov }) {
   const st = zkCount(n.files || []);
   // an immutable change can't be edited: its hint leaves out the double-click, its eyebrow says why
-  const hint = (isWC ? "Working copy (@) · Click: select" : n.immutable ? "Click: select" : "Click: select · Double-click: jj edit") + " · Drag: onto another change · Right-click: actions";
+  const hint = isWC ? "Working copy (@) · Click: select" : n.immutable ? "Click: select" : "Click: select · Double-click: jj edit";
   return (
     <div className="zk-peek" style={style} {...hov}>
       <PeekCard {...window.zkCid(n)} commit={n.commit} commitPrefix={n.commitPrefix} subject={n.subject || "(no description set)"} description={n.description} author={n.author} date={n.date}
