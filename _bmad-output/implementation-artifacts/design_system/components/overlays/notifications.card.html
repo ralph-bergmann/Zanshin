@@ -29,7 +29,7 @@ body{margin:0}
   const diagram = '  |\n1 | glob:"feat/*" | glob:"fix/*" | bogus:"release/*"\n  | ' + " ".repeat(31) + "^---------------^\n  |\n";
   const Ref = ({ children }) => <span className="zs-notif-ref" role="button" tabIndex={0}>{children}</span>;
   const messages = [
-    { id: 6, tone: "error", text: <>{"Fetch failed — Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n"}<span className="zs-notif-dia">{diagram}</span>{"  = Invalid string pattern"}</>, when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
+    { id: 6, tone: "error", text: <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--fs-id)" }}>{"Invalid `remotes.origin.fetch-bookmarks`:  --> 1:32\n"}<span className="zs-notif-dia">{diagram}</span>{"  = Invalid string pattern"}</span>, when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
     { id: 5, text: <>Committed <ChangeId id="qkynoyuu" length={8} /> · “fix the peek position”</>, when: "5 min ago", isNew: true, actions: [{ label: "Undo", title: "jj undo" }] },
     { id: 4, tone: "warn", text: "Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark feat/onboarding is already up to date on upstream", when: "14 min ago" },
     { id: 3, tone: "warn", text: "Fetched from origin · 2 bookmarks changed", names: [<>bookmark: <Ref>feat/onboarding@origin</Ref> [new] untracked</>, <>bookmark: <Ref>main@origin</Ref> [updated] tracked</>, <>tag: <Ref>v1@origin</Ref> [new] untracked</>], after: <span className="zs-notif-warn">Failed to import some Git refs</span>, when: "40 min ago" },

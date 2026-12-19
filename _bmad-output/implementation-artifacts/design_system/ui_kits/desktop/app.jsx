@@ -104,8 +104,9 @@ function zkDropActions(p, tid, cs) {
   return [];
 }
 
+// git: git's words as a whole row of the bell's list. No <code>: that would stay semibold after the message was seen
 function ZKToastText({ text }) {
-  return <>{text.map((s, i) => typeof s === "string" ? <React.Fragment key={i}>{s}</React.Fragment> : s.id ? <ChangeId key={i} {...s} length={8}/> : <code key={i}>{s.mono}</code>)}</>;
+  return <>{text.map((s, i) => typeof s === "string" ? <React.Fragment key={i}>{s}</React.Fragment> : s.id ? <ChangeId key={i} {...s} length={8}/> : s.git ? <span key={i} style={{ fontFamily: "var(--font-mono)", fontSize: "var(--fs-id)" }}>{s.git}</span> : <code key={i}>{s.mono}</code>)}</>;
 }
 
 // one toast with its own time: it goes after --dur-toast-hold (the kit's toasts have one line); the pointer or focus on it pauses the time
@@ -119,7 +120,7 @@ function ZKToast({ onGone, ...toast }) {
 }
 // what the bell holds when the kit opens: a failure, a warning and a success of earlier
 const ZK_MSGS = [
-  { n: -1, tone: "error", text: ["Fetch failed — origin is unreachable"], when: "12 min ago", isNew: true },
+  { n: -1, tone: "error", text: [{ git: "fatal: unable to access 'https://example.com/a/b.git/': Could not resolve host: example.com" }], when: "12 min ago", isNew: true },
   { n: -2, tone: "warn", text: ["Pushed 3 bookmarks to origin · Skipped signing 6 immutable commits · Bookmark main is already up to date on upstream"], when: "1 h ago", isNew: true },
   { n: -3, text: ["Fetched from origin"], when: "1 h ago" },
 ];

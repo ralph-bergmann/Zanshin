@@ -8,7 +8,7 @@ The bell bottom left and its list: every message a toast showed, so a toast may 
 </Callout>
 
 <Notifications messages={[
-  { id: 2, tone: "error", text: <span style={{ fontFamily: "var(--font-mono)" }}>fatal: unable to access 'https://example.com/a/b.git/': Could not resolve host: example.com</span>, when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
+  { id: 2, tone: "error", text: <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--fs-id)" }}>fatal: unable to access 'https://example.com/a/b.git/': Could not resolve host: example.com</span>, when: "2 min ago", times: 3, isNew: true, actions: [{ label: "Retry", title: "jj git fetch" }] },
   { id: 1, text: "Pushed 2 bookmarks to origin", when: "14 min ago" },
   { id: 0, tone: "warn", text: "Fetched from origin · 1 bookmark changed", when: "1 h ago",
     names: [<>bookmark: <span className="zs-notif-ref" role="button" tabIndex={0} onClick={goToMain}>main@origin</span> [updated] tracked</>, "tag: v1@origin [deleted] untracked"], after: <span className="zs-notif-warn">Failed to import some Git refs</span> },
