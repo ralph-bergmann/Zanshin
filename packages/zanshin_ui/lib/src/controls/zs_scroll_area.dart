@@ -29,7 +29,9 @@ import 'zs_lerp_builder.dart';
 /// legacy scroller style ("Show scroll bars: Always") or [alwaysShowScrollBars] is set. With
 /// [trailingHorizontalController] the bottom bar is one bar in two parts, split at the middle: the left part scrolls
 /// [horizontalController], the right part the trailing one; the pointer in the gutter or a drag widens both. The wheel
-/// and the trackpad scroll over the gutter as they do over the content beside it.
+/// and the trackpad scroll over the gutter as they do over the content beside it. A press on a bar, with any button, is
+/// the bar's alone: no click, right-click or drag reaches the content or a gesture around the area. It closes an open
+/// right-click menu.
 ///
 /// **Track press.** One page (the viewport less 40 — the DS's Page Down) toward the press, or with "Jump to the spot
 /// that's clicked" the thumb centred on the press (story 11.11 item 2, r4out a11y KVS-14); ⌥ does the other; the
@@ -714,28 +716,30 @@ class _Bar extends StatelessWidget {
         onPointerMove: (event) => drag.move(event, controller, context.findRenderObject() as RenderBox?),
         onPointerUp: drag.up,
         onPointerCancel: drag.up,
-        child: ZsLerpBuilder<double>(
-          value: wide ? metrics.scrollWHover : metrics.scrollW,
-          lerp: (a, b, t) => a + (b - a) * t,
-          duration: motion.durNudge,
-          curve: motion.easeGlide,
-          builder: (context, width, _) => ZsLerpBuilder<_BarLook>(
-            value: look,
-            lerp: _lerpBar,
-            duration: visible ? motion.durHover : motion.durExitLg,
-            curve: motion.easeState,
-            builder: (context, look, _) => ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => CustomPaint(
-                size: Size.infinite,
-                painter: _BarPainter(
-                  axis: axis,
-                  controller: controller,
-                  look: look,
-                  thumbWidth: width,
-                  gutter: metrics.scrollGutter,
-                  radius: metrics.radiusChip,
-                  thumbOf: _thumb,
+        child: _PressTaker(
+          child: ZsLerpBuilder<double>(
+            value: wide ? metrics.scrollWHover : metrics.scrollW,
+            lerp: (a, b, t) => a + (b - a) * t,
+            duration: motion.durNudge,
+            curve: motion.easeGlide,
+            builder: (context, width, _) => ZsLerpBuilder<_BarLook>(
+              value: look,
+              lerp: _lerpBar,
+              duration: visible ? motion.durHover : motion.durExitLg,
+              curve: motion.easeState,
+              builder: (context, look, _) => ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => CustomPaint(
+                  size: Size.infinite,
+                  painter: _BarPainter(
+                    axis: axis,
+                    controller: controller,
+                    look: look,
+                    thumbWidth: width,
+                    gutter: metrics.scrollGutter,
+                    radius: metrics.radiusChip,
+                    thumbOf: _thumb,
+                  ),
                 ),
               ),
             ),
@@ -744,6 +748,25 @@ class _Bar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Wins every press on [child] at once. A [Listener] leaves the press to the gestures around it too: a text selection
+/// there would take a press on a bar for a click or a drag in the text.
+class _PressTaker extends StatelessWidget {
+  const _PressTaker({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    gestures: <Type, GestureRecognizerFactory>{
+      EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+        EagerGestureRecognizer.new,
+        (_) {},
+      ),
+    },
+    child: child,
+  );
 }
 
 /// The bar's position of [controller], once it has its dimensions.
@@ -787,6 +810,9 @@ class _BarDrag {
   /// A press at [event] on a bar of [box] over [controller]; on the track it jumps to the spot when [jumpToSpot] says so
   /// (⌥ does the other), else it pages.
   void down(PointerDownEvent event, ScrollController controller, RenderBox? box, {required bool jumpToSpot}) {
+    // On the Mac every press outside a menu closes it. A text selection closes its right-click menu in its own tap, and
+    // the bar keeps this press from it ([_PressTaker]).
+    ContextMenuController.removeAny();
     final ScrollPosition? position = _barPosition(controller);
     if (position == null ||
         box == null ||

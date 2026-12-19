@@ -2,7 +2,7 @@
 
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerScrollInertiaCancelEvent;
+import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerScrollInertiaCancelEvent, kSecondaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -724,6 +724,41 @@ void main() {
       expect((taps, hovers), (0, 0));
       expect(horizontal.offset, greaterThan(0), reason: 'the track press paged');
     });
+
+    testWidgets(
+      'a click, a right-click and a drag stay the bar\'s: a gesture around the area gets them on the content only, and on '
+      'the gutter while the content fits',
+      (tester) async {
+        for (final (double content, bool scrolls) in const [(1000, true), (100, false)]) {
+          final ScrollController controller = _controller();
+          final around = <String>[];
+          await tester.pumpWidget(
+            GestureDetector(
+              onTap: () => around.add('click'),
+              onSecondaryTap: () => around.add('right-click'),
+              onPanStart: (_) => around.add('drag'),
+              child: _area(controller, content: content),
+            ),
+          );
+          await tester.pump();
+          final Rect area = tester.getRect(find.byType(ZsScrollArea));
+          Future<List<String>> pressesAt(Offset at) async {
+            around.clear();
+            await tester.tapAt(at, kind: ui.PointerDeviceKind.mouse);
+            await tester.tapAt(at, kind: ui.PointerDeviceKind.mouse, buttons: kSecondaryButton);
+            await tester.dragFrom(at, const Offset(0, 50), kind: ui.PointerDeviceKind.mouse);
+            await tester.pumpAndSettle();
+            return around.toList();
+          }
+
+          const all = <String>['click', 'right-click', 'drag'];
+          final Offset gutter = area.topRight + const Offset(-7, 50);
+          expect(await pressesAt(gutter), scrolls ? isEmpty : all, reason: 'the gutter, content $content');
+          expect(controller.offset, scrolls ? greaterThan(0) : 0, reason: 'content $content');
+          expect(await pressesAt(area.topLeft + const Offset(50, 50)), all, reason: 'the content, $content');
+        }
+      },
+    );
   });
 
   testWidgets(

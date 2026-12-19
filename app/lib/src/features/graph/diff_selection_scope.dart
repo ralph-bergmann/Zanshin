@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:async' show scheduleMicrotask;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, clampDouble, listEquals;
@@ -9,10 +10,12 @@ import 'package:flutter/rendering.dart'
         BoxHitTestResult,
         ClearSelectionEvent,
         RenderMetaData,
+        RenderParagraph,
         SelectParagraphSelectionEvent,
         SelectWordSelectionEvent,
         Selectable,
         SelectedContent,
+        SelectedContentRange,
         SelectionEdgeUpdateEvent,
         SelectionEvent,
         SelectionEventType,
@@ -22,17 +25,18 @@ import 'package:flutter/rendering.dart'
         SelectionStatus;
 import 'package:flutter/widgets.dart';
 
-import 'diff_change_row_selection.dart' show DiffRowContent, diffRowsText;
+import 'diff_line_selection.dart';
 import 'diff_text_lead.dart';
 
-/// The diff's text selection between the `SelectionArea` and the diff's scroll views (Story 10.52): a
-/// [SelectionContainer] whose delegate takes the lines below a `DiffSelectionContent` directly, so the scroll views'
-/// own selection handlers never run, and auto-scrolls [controllers] while a selection drag is held past an edge.
+/// The diff's text selection between the `SelectionArea` and the diff's scroll views: a [SelectionContainer] whose
+/// delegate takes the lines below a `DiffSelectionContent` directly, so the scroll views' own selection handlers never
+/// run, and auto-scrolls [controllers] while a selection drag is held past an edge.
 ///
 /// Why: Flutter's scroll selection delegate adds the scroll offset in local units and takes it off again in global
 /// ones (`scrollable.dart` `_ScrollableSelectionContainerDelegate`); under the window zoom's scale k a drag then lands
 /// (k − 1) × the offset below the pointer. Here every line maps the pointer through its own live transform, and the
-/// two selection edges are kept in the content's coordinates, so a scroll moves them with the lines.
+/// two selection edges are kept in the content's coordinates, so a scroll moves them with the lines. When the lines
+/// themselves change, each edge is kept at its line and character instead ([diffLineAfter]).
 // WHY: Flutter needs a State for the selection delegate it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class DiffSelectionScope extends StatefulWidget {
@@ -118,18 +122,30 @@ class _DiffSelectionScopeState extends State<DiffSelectionScope> {
   );
 }
 
-/// The registrar and the content key of the [DiffSelectionScope] above [context], for a `DiffSelectionContent`, the
-/// registrar of the right side's texts, and whether the selection started on the left side (null for no selection);
-/// null outside a scope.
-({SelectionRegistrar registrar, SelectionRegistrar right, Key content, ValueListenable<bool?> startsLeft})?
-diffSelectionOf(BuildContext context) {
-  final _DiffSelectionDelegate? delegate = context.dependOnInheritedWidgetOfExactType<_DiffSelectionHost>()?.delegate;
-  return delegate == null
-      ? null
-      : (registrar: delegate, right: delegate.right, content: delegate.content, startsLeft: delegate.startsLeft);
+/// The content key of the [DiffSelectionScope] above [context], for a `DiffSelectionContent`, and whether the selection
+/// started on the left side (null for no selection); null outside a scope.
+({Key content, ValueListenable<bool?> startsLeft})? diffSelectionOf(BuildContext context) {
+  final _DiffSelectionDelegate? delegate = _delegateOf(context);
+  return delegate == null ? null : (content: delegate.content, startsLeft: delegate.startsLeft);
 }
 
-/// Hands a [DiffSelectionScope]'s delegate to the `DiffSelectionContent` below it.
+/// The registrar for [text], which the [DiffLineSelection] above [context] shows on the [right] or the left side; null
+/// outside a [DiffSelectionScope].
+SelectionRegistrar? diffLineRegistrarOf(BuildContext context, {required String text, required bool right}) {
+  final _DiffSelectionDelegate? delegate = _delegateOf(context);
+  return delegate == null
+      ? null
+      : _LineRegistrar(delegate, (
+          text: text,
+          right: right,
+          box: context.findAncestorRenderObjectOfType<RenderMetaData>()!,
+        ));
+}
+
+_DiffSelectionDelegate? _delegateOf(BuildContext context) =>
+    context.dependOnInheritedWidgetOfExactType<_DiffSelectionHost>()?.delegate;
+
+/// Hands a [DiffSelectionScope]'s delegate to the `DiffSelectionContent` and every [DiffLineSelection] below it.
 class _DiffSelectionHost extends InheritedWidget {
   const _DiffSelectionHost({required this.delegate, required super.child});
 
@@ -141,6 +157,21 @@ class _DiffSelectionHost extends InheritedWidget {
 
 /// Whether a selected fragment goes into the copy.
 typedef _Kept = bool Function(Selectable selectable);
+
+/// What a [DiffLineSelection] says of its text: what the text shows, and its side. The `box` around the text carries its
+/// [DiffChangeRow], which tells how it copies.
+typedef _Line = ({String text, bool right, RenderMetaData box});
+
+/// The text of a selection edge and what is selected in it. The edge's own character is not enough: a drag from above
+/// selects a text written from right to left from its end.
+typedef _EdgeText = ({Selectable text, SelectedContentRange range});
+
+/// A selection edge while the diff's lines change: its line's place among `lines`, the texts of its side, and what is
+/// selected there. `lines` still has the lines that go; the new ones are in it only when no line goes.
+typedef _Edge = ({List<String> lines, int line, bool right, SelectedContentRange range});
+
+/// A selection edge among the registered texts: the text's index and what is selected there.
+typedef _Place = ({int index, SelectedContentRange range});
 
 /// What an empty code line shows: an empty text registers no selectable, so a copy across it would drop the line.
 /// A zero-width space keeps the line's height and width, and the copy turns it back into an empty line.
@@ -160,10 +191,19 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   /// selection.
   final startsLeft = ValueNotifier<bool?>(null);
 
-  /// The registrar of the right side's texts: they register here, marked as right.
-  late final SelectionRegistrar right = _RightRegistrar(this);
+  /// Every registered text's line.
+  final _lines = <Selectable, _Line>{};
 
-  final _rights = <Selectable>{};
+  /// The texts of the selection's edges since the last event; null without a selection. When the lines change, a text may
+  /// have lost its own edges before the first [remove].
+  ({_EdgeText? start, _EdgeText? end})? _held;
+
+  /// The selection's edges and the side it started on, between [_liftEdges] and [_putEdges]; an edge is null when its
+  /// text had none.
+  ({_Edge? start, _Edge? end, bool? startsLeft})? _lifted;
+
+  /// Whether a text came or went since the last [didChangeSelectables]: another one follows.
+  var _changing = false;
 
   /// The horizontal scroll the text follows inside the content.
   late ScrollController textScroll;
@@ -232,6 +272,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   void clearInternalSelectionState() {
     _start = null;
     _end = null;
+    _lifted = null;
     startsLeft.value = null;
     super.clearInternalSelectionState();
   }
@@ -243,14 +284,49 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 
   @override
+  void add(Selectable selectable) {
+    _changing = true;
+    super.add(selectable);
+  }
+
+  // A line with another text registers it anew ([_LineRegistrar]), so the first text to go tells of the change while
+  // every line still holds its old one.
+  @override
+  void remove(Selectable selectable) {
+    _changing = true;
+    _liftEdges();
+    _lines.remove(selectable);
+    super.remove(selectable);
+  }
+
+  // Flutter would send the edges to the points where they lay before. The lines moved, so other characters stand there.
+  // Every text has a container of its own, which takes its new characters in the same frame, maybe after this one: the
+  // microtask runs after all of them.
+  @override
   void didChangeSelectables() {
-    _edgesWhereShown();
+    _changing = false;
+    _liftEdges();
+    if (_lifted == null) {
+      _edgesWhereShown();
+    } else {
+      scheduleMicrotask(_putEdges);
+    }
     super.didChangeSelectables();
   }
 
+  // With its edges out, the selection would look empty for a moment, which closes its right-click menu.
+  @override
+  SelectionGeometry getSelectionGeometry() => _lifted == null ? super.getSelectionGeometry() : value;
+
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
+    // A drag held past an edge sends its edge between [_liftEdges] and [_putEdges], where its text has no index: pending
+    // makes the SelectableRegion send it again next frame, when the edges are back.
+    if (_lifted != null && event is SelectionEdgeUpdateEvent) {
+      return SelectionResult.pending;
+    }
     final SelectionResult result = _dispatchShown(_atPressed(event));
+    _holdEdges();
     if (event is ClearSelectionEvent) {
       _stopScrolling();
     }
@@ -314,7 +390,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     final contents = <SelectedContent>[
       for (final Selectable selectable in selectables)
         if (kept?.call(selectable) ?? true)
-          if (selectable.getSelectedContent() case final SelectedContent content) content,
+          if (_contentOf(selectable) case final SelectedContent content) content,
     ];
     return contents.every((content) => content.plainText.isEmpty)
         ? null
@@ -364,6 +440,180 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     startsLeft.dispose();
   }
 
+  /// Whether [text] stands on the right side.
+  bool _isRight(Selectable text) => _lines[text]!.right;
+
+  /// [text]'s selected text, with its sides for a change row; null for none.
+  SelectedContent? _contentOf(Selectable text) {
+    final SelectedContent? content = text.getSelectedContent();
+    final SelectedContentRange? range = text.getSelection();
+    final change = _lines[text]!.box.metaData as DiffChangeRow?;
+    if (content == null || range == null || change == null) {
+      return content;
+    }
+    return DiffRowContent(
+      plainText: content.plainText,
+      block: change.block,
+      oldSide: change.oldSide,
+      newSide: change.newSide,
+      whole: (range.endOffset - range.startOffset).abs() == text.contentLength,
+    );
+  }
+
+  /// Keeps the texts of the edges in [_held].
+  void _holdEdges() {
+    final int start = currentSelectionStartIndex;
+    final int end = currentSelectionEndIndex;
+    if (start < 0 || end < 0) {
+      _held = null;
+      return;
+    }
+    final bool? startedLeft = startsLeft.value;
+    final bool right = startedLeft == null ? _isRight(selectables[start]) : !startedLeft;
+    _held = (
+      start: _edgeTextAt(start, toward: end, right: right),
+      end: _edgeTextAt(end, toward: start, right: right),
+    );
+  }
+
+  /// The text of the edge at [index]; null where nothing is selected in it. Side by side the edge may lie on the other
+  /// side than the copy, whose lines move on their own: then it is the next text [toward] the other edge on the copy's
+  /// side, the [right] or the left one.
+  _EdgeText? _edgeTextAt(int index, {required int toward, required bool right}) {
+    final step = toward < index ? -1 : 1;
+    var at = index;
+    while (at != toward && _isRight(selectables[at]) != right) {
+      at += step;
+    }
+    final Selectable text = selectables[_isRight(selectables[at]) == right ? at : index];
+    final SelectedContentRange? range = text.getSelection();
+    return range == null ? null : (text: text, range: range);
+  }
+
+  /// Takes the edges out of the selection with their lines, before the texts change; [_putEdges] puts them back. Without
+  /// edges, as when they are out already, it does nothing.
+  void _liftEdges() {
+    final ({_EdgeText? start, _EdgeText? end})? held = _held;
+    if (held == null) {
+      return;
+    }
+    _held = null;
+    _lifted = (start: _edgeOf(held.start), end: _edgeOf(held.end), startsLeft: startsLeft.value);
+    super.clearInternalSelectionState();
+    currentSelectionStartIndex = currentSelectionEndIndex = -1;
+  }
+
+  /// [held] with its line among those of its side.
+  _Edge? _edgeOf(_EdgeText? held) {
+    if (held == null) {
+      return null;
+    }
+    final (:Selectable text, :SelectedContentRange range) = held;
+    final List<Selectable> side = _textsOn(right: _isRight(text));
+    return (lines: _shownBy(side), line: side.indexOf(text), right: _isRight(text), range: range);
+  }
+
+  /// The texts on the [right] or the left side, in order.
+  List<Selectable> _textsOn({required bool right}) => selectables.where((text) => _isRight(text) == right).toList();
+
+  /// What [texts] show.
+  List<String> _shownBy(List<Selectable> texts) => <String>[for (final text in texts) _lines[text]!.text];
+
+  /// Puts the [_lifted] edges back where their lines stand now, once no text comes or goes anymore. Where one's line is
+  /// gone, or the two changed places, nothing is selected: no selection is better than a wrong one.
+  void _putEdges() {
+    final ({_Edge? start, _Edge? end, bool? startsLeft})? lifted = _lifted;
+    if (lifted == null || _changing) {
+      return;
+    }
+    final _Edge? start = lifted.start;
+    final _Edge? end = lifted.end;
+    final _Place? from = start == null ? null : _placeOf(start);
+    final _Place? to = end == null ? null : _placeOf(end);
+    if (start == null ||
+        end == null ||
+        from == null ||
+        to == null ||
+        (to.index - from.index).sign != (end.line - start.line).sign ||
+        !_select(from, to)) {
+      handleClearSelection(const ClearSelectionEvent());
+      layoutDidChange();
+      return;
+    }
+    _lifted = null;
+    currentSelectionStartIndex = from.index;
+    currentSelectionEndIndex = to.index;
+    layoutDidChange();
+    didReceiveSelectionBoundaryEvents();
+    // The edges' points have just decided the side anew, and a point may lie on the other one.
+    startsLeft.value = lifted.startsLeft;
+    _holdEdges();
+  }
+
+  /// Where [edge] lies now; null when its line is gone.
+  _Place? _placeOf(_Edge edge) {
+    final List<Selectable> side = _textsOn(right: edge.right);
+    final int? line = diffLineAfter(edge.lines, edge.line, _shownBy(side));
+    return line == null ? null : (index: selectables.indexOf(side[line]), range: edge.range);
+  }
+
+  /// Selects the texts from [start] to [end], which may lie above it, and no other one; whether each one took exactly
+  /// what it should.
+  bool _select(_Place start, _Place end) {
+    final bool up = end.index < start.index;
+    final int first = math.min(start.index, end.index);
+    final int last = math.max(start.index, end.index);
+    for (final Selectable text in selectables.take(first).followedBy(selectables.skip(last + 1))) {
+      text.dispatchSelectionEvent(const ClearSelectionEvent());
+    }
+    return _selectIn(selectables[start.index], start.range) &&
+        _selectIn(selectables[end.index], end.range) &&
+        selectables.take(last).skip(first + 1).every((text) {
+          final int length = text.contentLength;
+          return _selectIn(text, SelectedContentRange(startOffset: up ? length : 0, endOffset: up ? 0 : length));
+        });
+  }
+
+  /// Selects [range] in [text]; whether it took exactly that. The events go to the text alone: the delegate would look
+  /// for other texts at their points.
+  bool _selectIn(Selectable text, SelectedContentRange range) {
+    text
+      ..dispatchSelectionEvent(SelectionEdgeUpdateEvent.forStart(globalPosition: _pointAt(text, range.startOffset)))
+      ..dispatchSelectionEvent(SelectionEdgeUpdateEvent.forEnd(globalPosition: _pointAt(text, range.endOffset)));
+    return text.getSelection() == range;
+  }
+
+  /// The global point where [text] takes an edge at its character [offset]: for the first one a little left of it, and
+  /// for the end of a text without a width a little right of it, since an empty line shows its start and its end at one
+  /// place; for another end beside the last character, which a text written from right to left shows on its left.
+  // shortcut: where two writing directions meet, or beside a zero-width space, two characters share a point, so the
+  // selection may go; set the range without points once Flutter's Selectable can.
+  Offset _pointAt(Selectable text, int offset) {
+    final RenderParagraph paragraph = _paragraphIn(_lines[text]!.box)!;
+    final atEnd = offset == text.contentLength;
+    final position = TextPosition(
+      offset: offset,
+      affinity: atEnd ? TextAffinity.upstream : TextAffinity.downstream,
+    );
+    final double beside = offset == 0
+        ? -1
+        : atEnd && paragraph.textSize.width == 0
+        ? 1
+        : 0;
+    final Offset caret = paragraph.getOffsetForCaret(position, Rect.zero);
+    return paragraph.localToGlobal(caret.translate(beside, paragraph.getFullHeightForCaret(position) / 2));
+  }
+
+  /// The first paragraph at or below [object].
+  RenderParagraph? _paragraphIn(RenderObject object) {
+    if (object is RenderParagraph) {
+      return object;
+    }
+    RenderParagraph? found;
+    object.visitChildren((child) => found ??= _paragraphIn(child));
+    return found;
+  }
+
   /// Side by side, whether a fragment sits on the side where the selection started; null otherwise. A right text starts
   /// past the content's middle, a left one before it, wherever the text has scrolled. The press decides the side.
   _Kept? _onStartSide() {
@@ -393,7 +643,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   /// Where [selectable]'s text starts in the content, wherever the text has scrolled.
   double _textStart(RenderBox box, Selectable selectable) =>
       box.globalToLocal(MatrixUtils.transformPoint(selectable.getTransformTo(null), Offset.zero)).dx +
-      (_rights.contains(selectable) ? _rightOffset : _textOffset);
+      (_isRight(selectable) ? _rightOffset : _textOffset);
 
   /// [global] in [box], on its side ([_onLeftSide]), shifted by that side's text offset.
   ({Offset at, bool right}) _onSide(Offset global, RenderBox box) {
@@ -489,7 +739,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     didReceiveSelectionBoundaryEvents();
     // The start edge now lies at the selection's first character, which may be scrolled out of view on the other side:
     // the text decides the side.
-    startsLeft.value = !_rights.contains(text);
+    startsLeft.value = !_isRight(text);
     return SelectionResult.end;
   }
 
@@ -529,7 +779,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     // Unified, the marker of a missing newline has a row of its own below its line's: it finds the line above.
     final double bottom = cell.localToGlobal(Offset(0, cell.size.height)).dy;
     final Selectable? text = selectables.reversed
-        .where((text) => _rights.contains(text) == right && _rectOf(text).center.dy < bottom)
+        .where((text) => _isRight(text) == right && _rectOf(text).center.dy < bottom)
         .firstOrNull;
     return text == null ? null : (text: text, span: span);
   }
@@ -538,7 +788,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   ({Selectable text, ({double from, double to}) span})? _noteAt(double y) {
     for (final Selectable text in selectables) {
       final Rect rect = _rectOf(text);
-      if (!_rights.contains(text) && _holds(rect, y)) {
+      if (!_isRight(text) && _holds(rect, y)) {
         return (text: text, span: (from: rect.left, to: rect.right));
       }
     }
@@ -673,23 +923,29 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 }
 
-/// Registers the right side's texts with [_delegate], which marks them as right.
-class _RightRegistrar implements SelectionRegistrar {
-  _RightRegistrar(this._delegate);
+/// Registers the text of [_line] with [_delegate]. Equal for the same line with the same text, so a rebuild registers the
+/// text anew only when it changed: the text's own container would stay registered and tell nothing.
+@immutable
+class _LineRegistrar implements SelectionRegistrar {
+  const _LineRegistrar(this._delegate, this._line);
 
   final _DiffSelectionDelegate _delegate;
+  final _Line _line;
+
+  @override
+  int get hashCode => Object.hash(_delegate, _line);
+
+  @override
+  bool operator ==(Object other) => other is _LineRegistrar && other._delegate == _delegate && other._line == _line;
 
   @override
   void add(Selectable selectable) {
-    _delegate._rights.add(selectable);
+    _delegate._lines[selectable] = _line;
     _delegate.add(selectable);
   }
 
   @override
-  void remove(Selectable selectable) {
-    _delegate._rights.remove(selectable);
-    _delegate.remove(selectable);
-  }
+  void remove(Selectable selectable) => _delegate.remove(selectable);
 }
 
 /// The copy of the selected [contents], one line after the other; consecutive whole change rows of one block copy

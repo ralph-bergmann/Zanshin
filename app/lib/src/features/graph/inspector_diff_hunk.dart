@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show DragStartDetails, PanGestureRecognizer, PointerDeviceKind, kPrecisePointerHitSlop;
-import 'package:flutter/rendering.dart' show SelectionRegistrar;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting;
@@ -13,7 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
-import 'diff_change_row_selection.dart';
+import 'diff_line_selection.dart';
 import 'diff_selection_scope.dart' show diffSelectionOf, emptyLineStandIn;
 import 'diff_side_text_viewport.dart';
 import 'diff_text_lead.dart';
@@ -497,14 +496,12 @@ class _LineNumber extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: pin.numberWidth,
-    child: SelectionContainer.disabled(
-      child: Text(
-        '${number ?? ''}'.padLeft(pin.digits),
-        softWrap: false,
-        textAlign: TextAlign.right,
-        overflow: TextOverflow.clip,
-        style: code.copyWith(color: ink),
-      ),
+    child: Text(
+      '${number ?? ''}'.padLeft(pin.digits),
+      softWrap: false,
+      textAlign: TextAlign.right,
+      overflow: TextOverflow.clip,
+      style: code.copyWith(color: ink),
     ),
   );
 }
@@ -556,37 +553,35 @@ class _GapText extends StatelessWidget {
     final String? text = fold ? strings.inspectorFoldText(count) : null;
     final showIdentifier = fold ? 'inspector-fold-show' : 'inspector-gap-show';
     final String label = gap.open ? strings.inspectorGapHide : strings.inspectorGapShow;
-    return SelectionContainer.disabled(
-      child: Padding(
-        padding: const EdgeInsets.only(left: 18, right: 12),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 10,
-          children: <Widget>[
-            Flexible(
-              child: Text(
-                text ?? (gap.open ? strings.inspectorGapOpen(count) : strings.inspectorGapClosed(count)),
-                key: const ValueKey<String>('inspector-gap-text'),
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5, color: colors.textFaint),
-              ),
+    return Padding(
+      padding: const EdgeInsets.only(left: 18, right: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 10,
+        children: <Widget>[
+          Flexible(
+            child: Text(
+              text ?? (gap.open ? strings.inspectorGapOpen(count) : strings.inspectorGapClosed(count)),
+              key: const ValueKey<String>('inspector-gap-text'),
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5, color: colors.textFaint),
             ),
-            if (gap.hideable)
-              _OnDemand(
-                child: ZsTooltip(
-                  message: gap.open ? strings.inspectorGapHideTooltip : strings.inspectorFoldShowTooltip,
-                  child: InspectorFlatButton(
-                    identifier: gap.open ? 'inspector-gap-hide' : showIdentifier,
-                    label: gap.open ? strings.inspectorGapHideLabel(count) : strings.inspectorGapShowLabel(count),
-                    radius: 999,
-                    onPressed: () => view.onGapToggled?.call(gap.key),
-                    builder: (status) => _GapPill(label: label, hovered: status.hovered),
-                  ),
+          ),
+          if (gap.hideable)
+            _OnDemand(
+              child: ZsTooltip(
+                message: gap.open ? strings.inspectorGapHideTooltip : strings.inspectorFoldShowTooltip,
+                child: InspectorFlatButton(
+                  identifier: gap.open ? 'inspector-gap-hide' : showIdentifier,
+                  label: gap.open ? strings.inspectorGapHideLabel(count) : strings.inspectorGapShowLabel(count),
+                  radius: 999,
+                  onPressed: () => view.onGapToggled?.call(gap.key),
+                  builder: (status) => _GapPill(label: label, hovered: status.hovered),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -657,39 +652,37 @@ class _GapArrows extends StatelessWidget {
     final bool busy = view.reading.contains(gap.key);
     final int count = gap.count;
     return _OnDemand(
-      child: SelectionContainer.disabled(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: count <= diffGapStep
-              ? <Widget>[
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: count <= diffGapStep
+            ? <Widget>[
+                _GapArrow(
+                  icon: ZI.updown,
+                  label: strings.inspectorUnchangedShow(count),
+                  identifier: 'inspector-unchanged-show',
+                  busy: busy,
+                  expand: () => onExpand(gap, DiffGapExpand.all),
+                ),
+              ]
+            : <Widget>[
+                if (!gap.top)
                   _GapArrow(
-                    icon: ZI.updown,
-                    label: strings.inspectorUnchangedShow(count),
-                    identifier: 'inspector-unchanged-show',
+                    icon: ZI.chevronDown,
+                    label: strings.inspectorUnchangedShowBelow(diffGapStep),
+                    identifier: 'inspector-unchanged-down',
                     busy: busy,
-                    expand: () => onExpand(gap, DiffGapExpand.all),
+                    expand: () => onExpand(gap, DiffGapExpand.down),
                   ),
-                ]
-              : <Widget>[
-                  if (!gap.top)
-                    _GapArrow(
-                      icon: ZI.chevronDown,
-                      label: strings.inspectorUnchangedShowBelow(diffGapStep),
-                      identifier: 'inspector-unchanged-down',
-                      busy: busy,
-                      expand: () => onExpand(gap, DiffGapExpand.down),
-                    ),
-                  if (!gap.bottom)
-                    _GapArrow(
-                      icon: ZI.chevronUp,
-                      label: strings.inspectorUnchangedShowAbove(diffGapStep),
-                      identifier: 'inspector-unchanged-up',
-                      busy: busy,
-                      expand: () => onExpand(gap, DiffGapExpand.up),
-                    ),
-                ],
-        ),
+                if (!gap.bottom)
+                  _GapArrow(
+                    icon: ZI.chevronUp,
+                    label: strings.inspectorUnchangedShowAbove(diffGapStep),
+                    identifier: 'inspector-unchanged-up',
+                    busy: busy,
+                    expand: () => onExpand(gap, DiffGapExpand.up),
+                  ),
+              ],
       ),
     );
   }
@@ -751,45 +744,43 @@ class _UnchangedText extends StatelessWidget {
     final DiffGapExpandCallback? onExpand = view.onExpand;
     final bool busy = view.reading.contains(gap.key);
     final TextStyle style = ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5);
-    return SelectionContainer.disabled(
-      child: Padding(
-        padding: const EdgeInsets.only(left: 18, right: 12),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 10,
-          children: <Widget>[
-            Flexible(
-              child: Text(
-                strings.inspectorUnchangedLines(gap.count),
-                key: const ValueKey<String>('inspector-unchanged-text'),
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: style.copyWith(color: colors.textFaint),
-              ),
+    return Padding(
+      padding: const EdgeInsets.only(left: 18, right: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 10,
+        children: <Widget>[
+          Flexible(
+            child: Text(
+              strings.inspectorUnchangedLines(gap.count),
+              key: const ValueKey<String>('inspector-unchanged-text'),
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style.copyWith(color: colors.textFaint),
             ),
-            if (onExpand != null && gap.count > diffGapStep)
-              _OnDemand(
-                child: InspectorFlatButton(
-                  identifier: 'inspector-unchanged-all',
-                  label: strings.inspectorUnchangedShowAll,
-                  radius: 5,
-                  onPressed: busy ? _idle : () => onExpand(gap, DiffGapExpand.all),
-                  builder: (status) => Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
-                    decoration: BoxDecoration(
-                      color: status.hovered ? colors.flOn : colors.flOn.withValues(alpha: 0),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      strings.inspectorUnchangedShowAll,
-                      softWrap: false,
-                      style: style.copyWith(color: status.hovered ? colors.text : colors.textDim),
-                    ),
+          ),
+          if (onExpand != null && gap.count > diffGapStep)
+            _OnDemand(
+              child: InspectorFlatButton(
+                identifier: 'inspector-unchanged-all',
+                label: strings.inspectorUnchangedShowAll,
+                radius: 5,
+                onPressed: busy ? _idle : () => onExpand(gap, DiffGapExpand.all),
+                builder: (status) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  decoration: BoxDecoration(
+                    color: status.hovered ? colors.flOn : colors.flOn.withValues(alpha: 0),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    strings.inspectorUnchangedShowAll,
+                    softWrap: false,
+                    style: style.copyWith(color: status.hovered ? colors.text : colors.textDim),
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -900,10 +891,11 @@ class _UnifiedRowList extends _RowList {
       return;
     }
     final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
-    Widget text = _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks);
-    if (_copiedAs(line) case (:final block, :final oldSide, :final newSide)) {
-      text = DiffChangeRowSelection(block: block, oldSide: oldSide, newSide: newSide, child: text);
-    }
+    final text = DiffLineSelection(
+      text: diffLineText(line),
+      change: _copiedAs(line),
+      child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+    );
     add(
       part,
       (grip) => _MenuOn(
@@ -934,7 +926,7 @@ class _UnifiedRowList extends _RowList {
 
   /// A change [line]'s block, counted with it, and its sides, as its row copies; null for any other line, which ends the
   /// block.
-  ({DiffRowBlock block, String oldSide, String newSide})? _copiedAs(HunkLine line) {
+  DiffChangeRow? _copiedAs(HunkLine line) {
     if (line.kind case HunkLineKind.removed || HunkLineKind.added || HunkLineKind.changed) {
       final (:String oldSide, :String newSide) = diffSides(line);
       final DiffRowBlock block = _block ??= DiffRowBlock();
@@ -966,7 +958,10 @@ class _UnifiedHeaderRow extends StatelessWidget {
         child: _TextSlot(
           pin: view.pin,
           left: true,
-          child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+          child: DiffLineSelection(
+            text: diffLineText(line),
+            child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+          ),
         ),
       ),
     ),
@@ -1416,7 +1411,11 @@ class _SideCellLine extends StatelessWidget {
             left: leftText,
             child: _CellSelectionStyle(
               left: leftText,
-              child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
+              child: DiffLineSelection(
+                text: diffLineText(line),
+                right: !leftText,
+                child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
+              ),
             ),
           ),
         ),
@@ -1443,8 +1442,7 @@ class _TextSlot extends StatelessWidget {
 }
 
 /// A side-by-side cell's text on the [left] or right side: it hides its selection while the selection started on the
-/// other side, since the copy holds only the side it started on. A right text registers as right, so the selection
-/// maps it with the right side's scroll.
+/// other side, since the copy holds only the side it started on.
 class _CellSelectionStyle extends StatelessWidget {
   const _CellSelectionStyle({required this.left, required this.child});
 
@@ -1453,13 +1451,12 @@ class _CellSelectionStyle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ({SelectionRegistrar registrar, SelectionRegistrar right, Key content, ValueListenable<bool?> startsLeft})?
-    scope = diffSelectionOf(context);
+    final ({Key content, ValueListenable<bool?> startsLeft})? scope = diffSelectionOf(context);
     if (scope == null) {
       return child;
     }
     // The same widget shape either way, so the text and its selection stay when the side changes.
-    final Widget styled = ValueListenableBuilder<bool?>(
+    return ValueListenableBuilder<bool?>(
       valueListenable: scope.startsLeft,
       builder: (context, startedLeft, child) => DefaultSelectionStyle.merge(
         selectionColor: startedLeft == null || startedLeft == left
@@ -1469,7 +1466,6 @@ class _CellSelectionStyle extends StatelessWidget {
       ),
       child: child,
     );
-    return left ? styled : SelectionRegistrarScope(registrar: scope.right, child: styled);
   }
 }
 
@@ -1647,17 +1643,15 @@ class _LineText extends StatelessWidget {
   }
 }
 
-/// The marker line under a line without its newline: faint code, outside the selection like the sigils.
+/// The marker line under a line without its newline: faint code, no text of the file, so not in a `DiffLineSelection`.
 class _NoNewline extends StatelessWidget {
   const _NoNewline();
 
   @override
-  Widget build(BuildContext context) => SelectionContainer.disabled(
-    child: Text(
-      noNewlineMarker,
-      softWrap: false,
-      style: CodeStyleScope.of(context).copyWith(color: ZsColors.of(context).textFaint),
-    ),
+  Widget build(BuildContext context) => Text(
+    noNewlineMarker,
+    softWrap: false,
+    style: CodeStyleScope.of(context).copyWith(color: ZsColors.of(context).textFaint),
   );
 }
 

@@ -14,6 +14,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
+import 'diff_line_selection.dart' show DiffLineSelection;
 import 'diff_selection_content.dart';
 import 'diff_selection_scope.dart';
 import 'diff_side_scrolls.dart';
@@ -242,10 +243,13 @@ class _DiffNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-    child: JjMessageText(
-      text,
-      key: const ValueKey<String>('inspector-diff-note'),
-      style: ZsType.code.copyWith(color: ZsColors.of(context).textDim),
+    child: DiffLineSelection(
+      text: text,
+      child: JjMessageText(
+        text,
+        key: const ValueKey<String>('inspector-diff-note'),
+        style: ZsType.code.copyWith(color: ZsColors.of(context).textDim),
+      ),
     ),
   );
 }
