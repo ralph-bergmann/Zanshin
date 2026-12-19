@@ -16,8 +16,10 @@ import 'package:flutter/rendering.dart'
         SelectionEdgeUpdateEvent,
         SelectionEvent,
         SelectionEventType,
+        SelectionGeometry,
         SelectionRegistrar,
-        SelectionResult;
+        SelectionResult,
+        SelectionStatus;
 import 'package:flutter/widgets.dart';
 
 import 'diff_change_row_selection.dart' show DiffRowContent, diffRowsText;
@@ -249,16 +251,6 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
     final SelectionResult result = _dispatchShown(_atPressed(event));
-    // Flutter moves the start edge to the selected word or line's first character, which may be scrolled out of view
-    // on the other side: the text the click selected decides the side.
-    final RenderBox? box = _box;
-    final int start = currentSelectionStartIndex;
-    if ((event is SelectWordSelectionEvent || event is SelectParagraphSelectionEvent) &&
-        box != null &&
-        start >= 0 &&
-        start < selectables.length) {
-      startsLeft.value = _textStart(box, selectables[start]) < box.size.width / 2;
-    }
     if (event is ClearSelectionEvent) {
       _stopScrolling();
     }
@@ -269,9 +261,55 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     return result;
   }
 
+  // A word or line click goes to the text of the line under it alone: Flutter would give it to the first text whose
+  // rect holds it, else to the nearest one, which beside a short or a hidden text is another line's. Beside the shown
+  // part of the text, a word click selects the first or last word shown, cut where the text is hidden on that side.
+  @override
+  SelectionResult handleSelectWord(SelectWordSelectionEvent event) {
+    final Offset click = event.globalPosition;
+    final ({Selectable text, ({double from, double to}) span})? line = _lineAt(click);
+    if (line == null) {
+      return _selectNothing(click);
+    }
+    final (:Selectable text, :({double from, double to}) span) = line;
+    final Rect rect = _rectOf(text);
+    final double from = math.max(rect.left, span.from);
+    final double to = math.min(rect.right, span.to);
+    if (from >= to) {
+      return _selectNothing(click);
+    }
+    final at = Offset(clampDouble(click.dx, from, to), _heightIn(rect, click));
+    final SelectionGeometry before = text.value;
+    dispatchSelectionEventToChild(text, SelectWordSelectionEvent(globalPosition: at));
+    if (at.dx != click.dx && text.value != before) {
+      // Straight to the text: the stored edges are still those of the selection before.
+      text.dispatchSelectionEvent(
+        at.dx > click.dx
+            ? SelectionEdgeUpdateEvent.forStart(globalPosition: at)
+            : SelectionEdgeUpdateEvent.forEnd(globalPosition: at),
+      );
+    }
+    return _selected(text, before);
+  }
+
+  @override
+  SelectionResult handleSelectParagraph(SelectParagraphSelectionEvent event) {
+    final Offset click = event.globalPosition;
+    final Selectable? text = _lineAt(click)?.text;
+    if (text == null) {
+      return _selectNothing(click);
+    }
+    final Rect rect = _rectOf(text);
+    final at = Offset(clampDouble(click.dx, rect.left, rect.right), _heightIn(rect, click));
+    final SelectionGeometry before = text.value;
+    dispatchSelectionEventToChild(text, SelectParagraphSelectionEvent(globalPosition: at, absorb: event.absorb));
+    return _selected(text, before);
+  }
+
   // Every line is its own fragment, so the lines join with a line break. Side by side the two sides are different
   // code: the copy keeps the side where the selection started. Whole change rows of one block copy together, since jj
-  // may split one line over several of them.
+  // may split one line over several of them. Where no text is selected, as after a click, there is no copy: it would
+  // only empty the clipboard. A selected empty line holds its stand-in.
   @override
   SelectedContent? getSelectedContent() {
     final _Kept? kept = _onStartSide();
@@ -280,28 +318,25 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
         if (kept?.call(selectable) ?? true)
           if (selectable.getSelectedContent() case final SelectedContent content) content,
     ];
-    return contents.isEmpty ? null : SelectedContent(plainText: _copied(contents));
+    return contents.every((content) => content.plainText.isEmpty)
+        ? null
+        : SelectedContent(plainText: _copied(contents));
   }
 
-  // Side by side, a left line longer than its cell runs on under the right cell, clipped, and Flutter gives an edge or
-  // a click to the first text whose rect holds it. Past the left text's cell, a word or line click goes on to the right
-  // cell's text. An edge stops at the left cell's last character shown while the selection keeps the left side;
-  // otherwise it lies past the left text's end, as past a short left line, and the right cell's text gets it.
+  // Side by side, a left line longer than its cell runs on under the right cell, clipped, and Flutter gives an edge to
+  // the first text whose rect holds it. Past the left text's cell, an edge stops at the left cell's last character
+  // shown while the selection keeps the left side; otherwise it lies past the left text's end, as past a short left
+  // line, and the right cell's text gets it.
   @override
   SelectionResult dispatchSelectionEventToChild(Selectable selectable, SelectionEvent event) {
-    final Offset? at = switch (event) {
-      SelectionEdgeUpdateEvent(:final Offset globalPosition) ||
-      SelectWordSelectionEvent(:final Offset globalPosition) ||
-      SelectParagraphSelectionEvent(:final Offset globalPosition) => globalPosition,
-      _ => null,
-    };
     final RenderBox? box = _box;
-    if (at == null || !sides || box == null || !_pastLeftText(box, selectable, at)) {
+    if (event is! SelectionEdgeUpdateEvent ||
+        !sides ||
+        box == null ||
+        !_pastLeftText(box, selectable, event.globalPosition)) {
       return super.dispatchSelectionEventToChild(selectable, event);
     }
-    if (event is! SelectionEdgeUpdateEvent) {
-      return SelectionResult.next;
-    }
+    final Offset at = event.globalPosition;
     final Offset to =
         (event.type == SelectionEventType.endEdgeUpdate && (startsLeft.value ?? false)
             ? _leftShownEnd(box, selectable, at)
@@ -427,43 +462,104 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 
   /// At [at]'s height, just right of [selectable]'s text.
-  Offset _pastEnd(Selectable selectable, Offset at) {
-    final Rect text = MatrixUtils.transformRect(
-      selectable.getTransformTo(null),
-      selectable.boundingBoxes.fold(Rect.zero, (all, rect) => all.expandToInclude(rect)),
-    );
-    return Offset(text.right + 1, at.dy);
+  Offset _pastEnd(Selectable selectable, Offset at) => Offset(_rectOf(selectable).right + 1, at.dy);
+
+  /// [selectable]'s text in global coordinates, its hidden part included.
+  Rect _rectOf(Selectable selectable) => MatrixUtils.transformRect(
+    selectable.getTransformTo(null),
+    selectable.boundingBoxes.fold(Rect.zero, (all, rect) => all.expandToInclude(rect)),
+  );
+
+  /// Whether [y] lies in [rect]'s height.
+  bool _holds(Rect rect, double y) => y >= rect.top && y < rect.bottom;
+
+  /// [click]'s height in [rect], a text that may be lower than its cell: else [rect]'s middle.
+  double _heightIn(Rect rect, Offset click) => _holds(rect, click.dy) ? click.dy : rect.center.dy;
+
+  /// Makes [text] the only one selected after a click in it changed its selection from [before]. An unchanged one was
+  /// selected already, maybe with other lines: a right-click there keeps them, their edges and their side.
+  SelectionResult _selected(Selectable text, SelectionGeometry before) {
+    if (text.value == before) {
+      return SelectionResult.end;
+    }
+    for (final Selectable other in selectables) {
+      if (other != text) {
+        dispatchSelectionEventToChild(other, const ClearSelectionEvent());
+      }
+    }
+    currentSelectionStartIndex = currentSelectionEndIndex = selectables.indexOf(text);
+    didReceiveSelectionBoundaryEvents();
+    // The start edge now lies at the selection's first character, which may be scrolled out of view on the other side:
+    // the text decides the side.
+    startsLeft.value = !_rights.contains(text);
+    return SelectionResult.end;
   }
 
-  /// Dispatches [event]; an edge, a word click or a line click on a [DiffTextLead] outside the span where its line's text
-  /// shows lands on the span's nearest edge, at the first or last character shown: outside the span the text is hidden,
-  /// or there is none (the gap while the scroll is past its left end).
+  /// Collapses the selection at [click], so a drag that goes on from there selects from the click. An uncollapsed one
+  /// stays: the click is then a right-click, which sends a word click too; a double click's first click collapses it.
+  SelectionResult _selectNothing(Offset click) {
+    if (value.status == SelectionStatus.uncollapsed) {
+      return SelectionResult.end;
+    }
+    final Offset at = _shownAt(click) ?? click;
+    handleClearSelection(const ClearSelectionEvent());
+    handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent.forStart(globalPosition: at));
+    handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent.forEnd(globalPosition: at));
+    return SelectionResult.end;
+  }
+
+  /// The text of the line whose row or cell lies under [global], and the span where it shows; null on no line, as on an
+  /// empty cell, a gap row or below the last line.
+  ({Selectable text, ({double from, double to}) span})? _lineAt(Offset global) {
+    final RenderBox? box = _box;
+    if (box == null) {
+      return null;
+    }
+    final onCell = _leadAt(box, global) != null;
+    // The part gutter belongs to the left cell beside it, which reaches the content's middle.
+    final cellAt = onCell ? global : Offset(box.localToGlobal(Offset(box.size.width / 2 - 1, 0)).dx, global.dy);
+    final RenderMetaData? cell = _leadAt(box, cellAt)?.target;
+    final ({double from, double to})? span = _spanAt(cellAt);
+    if (cell == null || span == null) {
+      return _noteAt(global.dy);
+    }
+    final bool right = sides && _onLeftSide(global) == false;
+    if (right && !onCell) {
+      return null;
+    }
+    // Unified, the marker of a missing newline has a row of its own below its line's: it finds the line above.
+    final double bottom = cell.localToGlobal(Offset(0, cell.size.height)).dy;
+    final Selectable? text = selectables.reversed
+        .where((text) => _rights.contains(text) == right && _rectOf(text).center.dy < bottom)
+        .firstOrNull;
+    return text == null ? null : (text: text, span: span);
+  }
+
+  /// The mode note, which stands above the lines in no cell, at the height [y]; null elsewhere.
+  ({Selectable text, ({double from, double to}) span})? _noteAt(double y) {
+    for (final Selectable text in selectables) {
+      final Rect rect = _rectOf(text);
+      if (!_rights.contains(text) && _holds(rect, y)) {
+        return (text: text, span: (from: rect.left, to: rect.right));
+      }
+    }
+    return null;
+  }
+
+  /// Dispatches [event]; an edge on a [DiffTextLead] outside the span where its line's text shows lands on the span's
+  /// nearest edge, at the first or last character shown: outside the span the text is hidden, or there is none (the gap
+  /// while the scroll is past its left end).
   SelectionResult _dispatchShown(SelectionEvent event) {
-    final Offset? at = switch (event) {
-      SelectionEdgeUpdateEvent(:final Offset globalPosition) ||
-      SelectWordSelectionEvent(:final Offset globalPosition) ||
-      SelectParagraphSelectionEvent(:final Offset globalPosition) => _shownAt(globalPosition),
-      _ => null,
-    };
+    final Offset? at = event is SelectionEdgeUpdateEvent ? _shownAt(event.globalPosition) : null;
     if (at == null) {
       return super.dispatchSelectionEvent(event);
     }
-    // On the first or last character shown, the line's own text takes a line click. Side by side, a long left line's
-    // text covers the right cell's blank and would pass a click there on to no text.
-    if (event is SelectParagraphSelectionEvent) {
-      return super.dispatchSelectionEvent(SelectParagraphSelectionEvent(globalPosition: at, absorb: event.absorb));
-    }
     // A moved edge goes by character: a word around the shown edge may run on into the hidden text.
-    SelectionEvent edge({required bool start}) => start
-        ? SelectionEdgeUpdateEvent.forStart(globalPosition: at)
-        : SelectionEdgeUpdateEvent.forEnd(globalPosition: at);
-    if (event is SelectWordSelectionEvent) {
-      final SelectionResult word = super.dispatchSelectionEvent(SelectWordSelectionEvent(globalPosition: at));
-      // The word at the character shown starts (or ends) there.
-      super.dispatchSelectionEvent(edge(start: at.dx > event.globalPosition.dx));
-      return word;
-    }
-    return super.dispatchSelectionEvent(edge(start: event.type == SelectionEventType.startEdgeUpdate));
+    return super.dispatchSelectionEvent(
+      event.type == SelectionEventType.startEdgeUpdate
+          ? SelectionEdgeUpdateEvent.forStart(globalPosition: at)
+          : SelectionEdgeUpdateEvent.forEnd(globalPosition: at),
+    );
   }
 
   /// [global] moved into the span where the text of the [DiffTextLead] under it shows; null on no lead or in the span.
@@ -485,7 +581,7 @@ class _DiffSelectionDelegate extends StaticSelectionContainerDelegate {
     }
     final (:RenderMetaData target, :DiffTextLead lead) = found;
     // While its scroll is past its left end, the text starts right of the slot's left edge by the overscroll, rounded
-    // up: rounding errors must not put the edge left of the text, where a word click may miss it.
+    // up: rounding errors must not put a selection edge left of the text, where it goes to the line above.
     final double overscroll = math.max(0, -((_onLeftSide(global) ?? true) ? _textOffset : _rightOffset));
     final double from = target.localToGlobal(Offset(lead.inset + overscroll.ceilToDouble(), 0)).dx;
     // A slot narrower than its lead's inset and trailing shows nothing: the span is its left edge alone.

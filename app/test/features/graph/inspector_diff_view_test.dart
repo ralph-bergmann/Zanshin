@@ -12,6 +12,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/diff_selection_content.dart' show DiffSelectionContent;
+import 'package:zanshin/src/features/graph/diff_selection_scope.dart' show emptyLineStandIn;
 import 'package:zanshin/src/features/graph/diff_text_lead.dart' show DiffTextLead;
 import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
@@ -3527,6 +3528,15 @@ void main() {
       await tester.pump();
     }
 
+    Future<void> click(WidgetTester tester, Offset at, int times) async {
+      for (var i = 0; i < times; i++) {
+        final TestGesture mouse = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+        await mouse.up();
+        await mouse.removePointer();
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
     Future<String?> copy(WidgetTester tester) async {
       String? copied;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -3791,15 +3801,6 @@ void main() {
             : tester.getRect(find.ancestor(of: line, matching: find.byType(ClipRect)).first).left;
         expect(glyphOf(tester, line, 4).left, closeTo(shown, .01), reason: '$layout: the fifth character shows first');
         return (shown: shown, line: line, middle: glyphOf(tester, line, 4).center.dy);
-      }
-
-      Future<void> click(WidgetTester tester, Offset at, int times) async {
-        for (var i = 0; i < times; i++) {
-          final TestGesture mouse = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
-          await mouse.up();
-          await mouse.removePointer();
-          await tester.pump(const Duration(milliseconds: 50));
-        }
       }
 
       testWidgets(
@@ -6474,6 +6475,762 @@ void main() {
         variant: TargetPlatformVariant.only(TargetPlatform.macOS),
       );
     });
+
+    group('a double or triple click selects only in the line under it', () {
+      /// Every case of a test runs, and its failure names all [failures]; the matcher alone cuts a long list.
+      void expectNone(List<String> failures) => expect(failures, isEmpty, reason: failures.join('\n'));
+
+      const views = <_ClickView>[
+        (layout: DiffLayoutSetting.unified, together: true, gutter: false, zoom: 1),
+        (layout: DiffLayoutSetting.unified, together: true, gutter: true, zoom: 1.25),
+        (layout: DiffLayoutSetting.sideBySide, together: true, gutter: false, zoom: 1),
+        (layout: DiffLayoutSetting.sideBySide, together: true, gutter: true, zoom: 1.25),
+        (layout: DiffLayoutSetting.sideBySide, together: false, gutter: false, zoom: 1.25),
+        (layout: DiffLayoutSetting.sideBySide, together: false, gutter: true, zoom: 1),
+      ];
+      final List<_ClickView> sideBySide = views.where((view) => view.layout == DiffLayoutSetting.sideBySide).toList();
+
+      String long(String name) => '$name ${'.' * 80}';
+
+      /// [lines] in one hunk with one part: old lines 1 to 3 and new lines 4 to 6.
+      FileDiff diffOf(List<HunkLine> lines) => _file(
+        hunks: <Hunk>[
+          Hunk(
+            before: (start: 0, end: 9),
+            after: (start: 0, end: 9),
+            symbol: null,
+            sections: const [HunkKey(oldStart: 0, oldCount: 3, newStart: 3, newCount: 3)],
+            removed: 3,
+            added: 3,
+            lines: lines,
+          ),
+        ],
+      );
+
+      /// Removed, added and context lines, [old], [added] and [both] each between two long ones.
+      FileDiff between(String old, String added, String both) => diffOf(<HunkLine>[
+        _line('-   1     |${long('old above')}'),
+        _line('-   2     |$old'),
+        _line('-   3     |${long('old below')}'),
+        _line('+        4|${long('new above')}'),
+        _line('+        5|$added'),
+        _line('+        6|${long('new below')}'),
+        _line('    7    7|${long('both above')}'),
+        _line('    8    8|$both'),
+        _line('    9    9|${long('both below')}'),
+      ]);
+
+      /// Shows [diff] as [view] says: [anew], or in the view that is there.
+      Future<void> show(
+        WidgetTester tester,
+        _ClickView view,
+        FileDiff diff, {
+        FileDiff? ignoring,
+        DiffLineMenu? lineMenu,
+        bool anew = true,
+      }) async {
+        if (anew) {
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+        await tester.pumpWidget(
+          _ZoomedDiff(
+            diff: diff,
+            ignoring: ignoring,
+            lineMenu: lineMenu,
+            layout: view.layout,
+            scrollTogether: view.together,
+            partPicked: view.gutter ? (_) => false : null,
+            zoom: view.zoom,
+          ),
+        );
+        await tester.pump();
+      }
+
+      /// Scrolls the text [by]; with the sides apart, the [right] or else the left side, and the other one 9 px more.
+      Future<void> scroll(WidgetTester tester, double by, {bool right = false}) async {
+        final ZsScrollArea area = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea));
+        final ScrollController? apart = area.trailingHorizontalController;
+        area.horizontalController!.jumpTo(apart != null && right ? by + 9 : by);
+        apart?.jumpTo(right ? by : by + 9);
+        await tester.pump();
+      }
+
+      Finder cellOf(Finder text) => find.ancestor(of: text, matching: find.byType(DiffTextLead)).first;
+
+      Rect slotOf(WidgetTester tester, Finder text) =>
+          tester.getRect(find.ancestor(of: text, matching: find.byType(ClipRect)).first);
+
+      /// The copy after [times] clicks at [at]; null where the clipboard keeps its text.
+      Future<String?> copyAfter(WidgetTester tester, Offset at, int times) async {
+        await click(tester, at, times);
+        final String? copied = await copy(tester);
+        await tester.pump(const Duration(seconds: 1));
+        return copied;
+      }
+
+      testWidgets(
+        'side by side, a triple click right of a short right line beside a long left one selects the right line',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in sideBySide) {
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[_line('-   1     |${long('old')}'), _line('+        4|short words')]),
+            );
+            final Finder short = find.text('short words');
+            final at = Offset(tester.getRect(cellOf(short)).right - 20, tester.getCenter(short).dy);
+            expect(at.dx, greaterThan(tester.getRect(short).right + 10), reason: '$view');
+            final String? copied = await copyAfter(tester, at, 3);
+            if (copied != 'short words') {
+              failures.add('$view: "$copied"');
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'right of a short line between two long ones, a triple click selects the line, a double click its last word '
+        '(every layout, each cell)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            await show(tester, view, between('old one', 'new two', 'both();'));
+            for (final (String content, String last) in const [
+              ('old one', 'one'),
+              ('new two', 'two'),
+              ('both();', ';'),
+            ]) {
+              final Finder texts = find.text(content);
+              for (var cell = 0; cell < texts.evaluate().length; cell++) {
+                final Finder text = texts.at(cell);
+                final Rect slot = slotOf(tester, text);
+                final double middle = tester.getCenter(text).dy;
+                // In the slot, and in the padding right of it.
+                for (final x in <double>[slot.right - 8, slot.right + 4]) {
+                  expect(x, greaterThan(tester.getRect(text).right + 10), reason: '$view, $content');
+                  final String? line = await copyAfter(tester, Offset(x, middle), 3);
+                  final String? word = await copyAfter(tester, Offset(x, middle), 2);
+                  if (line != content || word != last) {
+                    failures.add('$view, $content, cell $cell, at $x: line "$line", word "$word"');
+                  }
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'right of a short changed line between two long ones, a triple click selects the line, unified its old and its '
+        'new one, a double click its last word (every layout, each cell)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[
+                _line('    1    4|${long('above')}'),
+                _line('~   2    5|a [-old -]{+new +}end'),
+                _line('    3    6|${long('below')}'),
+              ]),
+            );
+            for (final (String content, String whole)
+                in view.layout == DiffLayoutSetting.unified
+                    ? const [('a old new end', 'a old end\na new end')]
+                    : const [('a old end', 'a old end'), ('a new end', 'a new end')]) {
+              final Finder text = find.text(content);
+              final Rect slot = slotOf(tester, text);
+              final double middle = tester.getCenter(text).dy;
+              for (final x in <double>[slot.right - 8, slot.right + 4]) {
+                final String? line = await copyAfter(tester, Offset(x, middle), 3);
+                final String? word = await copyAfter(tester, Offset(x, middle), 2);
+                if (line != whole || word != 'end') {
+                  failures.add('$view, $content, at $x: line "$line", word "$word"');
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'where a line\'s text is scrolled out of view, a triple click on its number or blank selects the line, a '
+        'double click nothing (every layout, each cell)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            await show(tester, view, between('ab', 'cd', 'ef'));
+            await scroll(tester, 60);
+            for (final (String content, String number) in const [('ab', '2'), ('cd', '5'), ('ef', '8')]) {
+              final Finder texts = find.text(content);
+              for (var cell = 0; cell < texts.evaluate().length; cell++) {
+                final Finder text = texts.at(cell);
+                final Rect slot = slotOf(tester, text);
+                expect(tester.getRect(text).right, lessThan(slot.left), reason: '$view, $content');
+                final double middle = tester.getCenter(text).dy;
+                final Offset onNumber = tester.getCenter(
+                  find.descendant(of: cellOf(text), matching: find.text(number)).first,
+                );
+                for (final (String where, double x) in <(String, double)>[
+                  ('number', onNumber.dx),
+                  ('blank before the slot', slot.left - 4),
+                  ('slot', slot.center.dx),
+                  ('padding', slot.right + 4),
+                ]) {
+                  final String? line = await copyAfter(tester, Offset(x, middle), 3);
+                  final String? word = await copyAfter(tester, Offset(x, middle), 2);
+                  if (line != content || word != null) {
+                    failures.add('$view, $content, cell $cell, $where: line "$line", word "$word"');
+                  }
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'side by side, a double and a triple click on an empty cell select nothing, and the clipboard keeps its text; '
+        'on the part gutter they select in the left cell beside it',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in sideBySide) {
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[
+                _line('-   1     |${long('old')}'),
+                _line('    7    7|between'),
+                _line('-   2     |gone'),
+                _line('    8    8|between'),
+                _line('+        4|${long('new')}'),
+                _line('    9    9|between'),
+                _line('+        5|come'),
+              ]),
+            );
+            for (final (String content, bool left) in <(String, bool)>[
+              (long('old'), true),
+              ('gone', true),
+              (long('new'), false),
+              ('come', false),
+            ]) {
+              final Finder text = find.text(content);
+              final Rect row = tester.getRect(_rowOf(content, view.layout));
+              final Rect cell = tester.getRect(cellOf(text));
+              final double gutter = view.gutter ? 32 * view.zoom : 0;
+              final ({double from, double to}) empty = left
+                  ? (from: cell.right, to: row.right)
+                  : (from: row.left + gutter, to: cell.left);
+              expect(empty.to - empty.from, greaterThan(100), reason: '$view, $content');
+              for (final x in <double>[empty.from + 4, (empty.from + empty.to) / 2, empty.to - 4]) {
+                for (final times in const [2, 3]) {
+                  final String? copied = await copyAfter(tester, Offset(x, cell.center.dy), times);
+                  if (copied != null) {
+                    failures.add('$view, beside ${content.substring(0, 4)}, at $x, $times clicks: "$copied"');
+                  }
+                }
+              }
+              if (view.gutter) {
+                final onGutter = Offset(row.left + 4, cell.center.dy);
+                final String? line = await copyAfter(tester, onGutter, 3);
+                final String? word = await copyAfter(tester, onGutter, 2);
+                if (line != (left ? content : null) || word != (left ? content.split(' ').first : null)) {
+                  failures.add('$view, gutter of ${content.substring(0, 4)}: line "$line", word "$word"');
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a double and a triple click on a fold row, a gap row or below the last line select nothing, and the clipboard '
+        'keeps its text (every layout)',
+        (tester) async {
+          FileDiff read(List<String> specs, {List<String> spaces = const <String>[]}) => FileDiff(
+            path: 'src/main.rs',
+            kind: FileChangeKind.modified,
+            fromPath: null,
+            binary: false,
+            modeChange: false,
+            sections: const <HunkKey>[HunkKey(oldStart: 1, oldCount: 1, newStart: 1, newCount: 1)],
+            hunks: <Hunk>[
+              Hunk(
+                before: (start: 0, end: 3),
+                after: (start: 0, end: 3),
+                symbol: null,
+                sections: const <HunkKey>[HunkKey(oldStart: 1, oldCount: 1, newStart: 1, newCount: 1)],
+                removed: 1,
+                added: 1,
+                lines: <HunkLine>[for (final String spec in specs) _line(spec)],
+              ),
+            ],
+            removed: 1,
+            added: 1,
+            fingerprint: spaces.isEmpty ? 'f' : 'w',
+            whitespaceLines: <HunkLine>[for (final String spec in spaces) _line(spec)],
+            leftLineCount: 20,
+          );
+          const spaces = '~   2    2|line x{+ +}';
+          final above = '    1    1|${long('above')}';
+          final below = '    3    3|${long('below')}';
+          final failures = <String>[];
+          for (final view in views) {
+            await show(
+              tester,
+              view,
+              read(<String>[above, spaces, below]),
+              ignoring: read(<String>[above, below], spaces: const <String>[spaces]),
+            );
+            final Rect content = tester.getRect(find.byType(DiffSelectionContent));
+            final Finder unchanged = find.byKey(const ValueKey<String>('inspector-unchanged-text'));
+            for (final (String where, Offset at) in <(String, Offset)>[
+              ('fold row', tester.getCenter(find.byKey(const ValueKey<String>('inspector-gap-text')))),
+              ('gap row', tester.getCenter(unchanged)),
+              ('gap row, right of its text', Offset(content.right - 10, tester.getCenter(unchanged).dy)),
+              ('below the last line', Offset(content.center.dx - 40, content.bottom + 20)),
+            ]) {
+              for (final times in const [2, 3]) {
+                final String? copied = await copyAfter(tester, at, times);
+                if (copied != null) {
+                  failures.add('$view, $where, $times clicks: "$copied"');
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a triple click on an empty line selects that line, a double click nothing (every layout, each cell)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            await show(tester, view, between('', '', ''));
+            final Finder texts = find.text(emptyLineStandIn);
+            expect(texts, findsNWidgets(view.layout == DiffLayoutSetting.unified ? 3 : 4), reason: '$view');
+            for (var cell = 0; cell < texts.evaluate().length; cell++) {
+              final Rect slot = slotOf(tester, texts.at(cell));
+              for (final x in <double>[slot.left - 14, slot.left + 4, slot.right - 4]) {
+                final at = Offset(x, slot.center.dy);
+                final String? line = await copyAfter(tester, at, 3);
+                final String? word = await copyAfter(tester, at, 2);
+                if (line != '' || word != null) {
+                  failures.add('$view, cell $cell, at $x: line "$line", word "$word"');
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'on the marker row under a line without its newline, a triple click selects the line, a double click its last '
+        'word or, left of the text, the shown part of its first word (every layout, each cell)',
+        (tester) async {
+          final failures = <String>[];
+          const letters = 'abcdefghijklmnopqrstuvwxyz';
+          for (final view in views) {
+            // Side by side, the last new line has its newline, so its cell is higher than its text.
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[
+                _line('    7    7|${long('above')}'),
+                _line('-   1     |$letters end', newline: false),
+                _line('+        4|${letters.toUpperCase()} END'),
+                _line('    8    8|${long('between')}'),
+                _line('+        5|new last', newline: false),
+              ]),
+            );
+            await scroll(tester, 0);
+            final markers = <Rect>[
+              for (var i = 0; i < 2; i++) tester.getRect(find.text(noNewlineMarker).at(i)),
+            ];
+            final sides = view.layout == DiffLayoutSetting.sideBySide;
+            for (final (String content, double height) in <(String, double)>[
+              ('$letters end', markers.first.center.dy),
+              if (sides) ('${letters.toUpperCase()} END', markers.first.center.dy),
+              ('new last', markers.last.center.dy),
+            ]) {
+              final Finder text = find.text(content);
+              final right = content != '$letters end';
+              await scroll(tester, 0, right: right);
+              final double glyph = tester.getRect(text).width / content.length;
+              final Rect slot = slotOf(tester, text);
+              expect(height, greaterThan(slot.bottom), reason: '$view, $content');
+              final String? line = await copyAfter(tester, Offset(slot.right + 4, height), 3);
+              // Two characters out of view at the left.
+              await scroll(tester, 2 * glyph / view.zoom, right: right);
+              final String? first = await copyAfter(tester, Offset(slot.left - 4, height), 2);
+              // The text's end in view.
+              await scroll(tester, 0, right: right);
+              final double past = math.max(0, tester.getRect(text).right - slot.right + glyph);
+              await scroll(tester, past / view.zoom, right: right);
+              final String? last = await copyAfter(tester, Offset(slot.right + 4, height), 2);
+              final List<String> words = content.split(' ');
+              if (line != content || first != words.first.substring(2) || last != words.last) {
+                failures.add('$view, $content: line "$line", first "$first", last "$last"');
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'side by side, a drag that goes on from a double click on an empty cell selects text of its side from the '
+        'press',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in sideBySide) {
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[
+                _line('    7    7|above'),
+                _line('-   1     |gone'),
+                _line('    8    8|middle words'),
+                _line('+        4|come'),
+                _line('    9    9|below words'),
+              ]),
+            );
+            for (final (String beside, Finder to, String expected) in <(String, Finder, String)>[
+              ('gone', find.text('below words').last, 'middle words\ncome\nbelow words'),
+              ('come', find.text('below words').first, 'below words'),
+            ]) {
+              final Rect row = tester.getRect(_rowOf(beside, view.layout));
+              final Rect cell = tester.getRect(cellOf(find.text(beside)));
+              final press = Offset(beside == 'gone' ? (cell.right + row.right) / 2 : cell.left - 60, cell.center.dy);
+              await click(tester, press, 1);
+              await drag(tester, press, tester.getRect(to).centerRight - const Offset(2, 0));
+              final String? copied = await copy(tester);
+              await tester.pump(const Duration(seconds: 1));
+              if (copied != expected) {
+                failures.add('$view, from beside $beside: "$copied"');
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a held right-click in a selection or where no word shows keeps the selection, one on a word of another line '
+        'selects only that word (every layout, each side)',
+        (tester) async {
+          final failures = <String>[];
+          final FileDiff diff = diffOf(<HunkLine>[
+            _line('    5    5|first'),
+            _line('-   1     |gone'),
+            _line('    6    6|'),
+            _line('    7    7|third'),
+            _line('    8    8|${long('last')}'),
+            _line('    9    9|outside'),
+          ]);
+          for (final view in views) {
+            final sides = view.layout == DiffLayoutSetting.sideBySide;
+            for (final right in <bool>[false, if (sides) true]) {
+              Finder on(String text, {bool other = false}) =>
+                  right != other ? find.text(text).last : find.text(text).first;
+              for (final where in <String>[
+                'a text',
+                'a text, pressed right of the first line',
+                'an empty line',
+                'a number',
+                'a number, scrolled',
+                'no line',
+                'another line',
+                if (sides) 'another line, other side',
+              ]) {
+                await show(
+                  tester,
+                  view,
+                  diff,
+                  lineMenu: (_, _) => const <ZsMenuEntry>[ZsMenuItem(label: 'Line row')],
+                );
+                final bool past = where.contains('pressed');
+                final Rect first = tester.getRect(on('first'));
+                final Rect third = tester.getRect(on('third'));
+                await drag(
+                  tester,
+                  past ? first.centerRight + const Offset(20, 0) : first.centerLeft + const Offset(1, 0),
+                  third.centerRight + const Offset(4, 0),
+                );
+                final String? selected = await copy(tester);
+                final body = '${right ? '' : 'gone\n'}\nthird';
+                expect(selected, past ? endsWith(body) : 'first\n$body', reason: '$view, right: $right, $where');
+                await tester.pump(const Duration(seconds: 1));
+                if (where.contains('scrolled')) {
+                  await scroll(tester, third.width / 'third'.length * 3 / view.zoom, right: right);
+                }
+                final Offset at = switch (where) {
+                  'an empty line' => slotOf(tester, on(emptyLineStandIn)).center,
+                  'a number' || 'a number, scrolled' => tester.getCenter(on('7')),
+                  'no line' when sides => tester.getRect(_rowOf('gone', view.layout)).centerRight - const Offset(20, 0),
+                  'no line' => tester.getRect(find.byType(DiffSelectionContent)).bottomCenter + const Offset(0, 20),
+                  'another line' => tester.getCenter(on('outside')),
+                  'another line, other side' => tester.getCenter(on('outside', other: true)),
+                  _ => third.center,
+                };
+                // Held past the press timeout: the line menu takes a shorter click, and the selection never sees it.
+                final TestGesture mouse = await tester.startGesture(
+                  at,
+                  kind: PointerDeviceKind.mouse,
+                  buttons: kSecondaryButton,
+                );
+                await tester.pump(const Duration(milliseconds: 150));
+                await mouse.up();
+                await mouse.removePointer();
+                await tester.pumpAndSettle();
+                await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+                await tester.pumpAndSettle();
+                final String? copied = await copy(tester);
+                if (copied != (where.startsWith('another') ? 'outside' : selected)) {
+                  failures.add('$view, right: $right, on $where: "$copied"');
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a selection without text puts nothing on the clipboard: a click on a text, a drag from a line\'s end to the '
+        'next line\'s start, and side by side one from right of a left line into the right cell (every layout)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[_line('    7    7|first'), _line('    8    8|second')]),
+            );
+            final Rect first = tester.getRect(find.text('first').first);
+            final Rect second = tester.getRect(find.text('second').first);
+            for (final (String what, Offset from, Offset to) in <(String, Offset, Offset)>[
+              ('click', first.center, first.center),
+              ('line end to line start', first.centerRight + const Offset(2, 0), second.centerLeft),
+              if (view.layout == DiffLayoutSetting.sideBySide)
+                (
+                  'left to right cell',
+                  first.centerRight + const Offset(20, 0),
+                  tester.getRect(find.text('first').last).centerRight,
+                ),
+            ]) {
+              // In one move, as a fast pointer sends it.
+              final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+              await tester.pump();
+              await mouse.moveTo(to);
+              await tester.pump();
+              await mouse.up();
+              await mouse.removePointer();
+              await tester.pump();
+              final String? copied = await copy(tester);
+              await tester.pump(const Duration(seconds: 1));
+              if (copied != null) {
+                failures.add('$view, $what: "$copied"');
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'beside a short conflict header between two long lines, a triple click selects the header, a double click '
+        'right of it its last word (every layout)',
+        (tester) async {
+          const content = '<<<<<<< a side';
+          final failures = <String>[];
+          for (final view in views) {
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[
+                _line('    7    7|${long('above')}'),
+                _line('#         |$content'),
+                _line('    8    8|${long('below')}'),
+              ]),
+            );
+            final Rect text = tester.getRect(find.text(content));
+            final Rect cell = tester.getRect(cellOf(find.text(content)));
+            for (final x in <double>[text.left - 5, cell.center.dx - 6, cell.center.dx + 6, cell.right - 4]) {
+              expect(x < text.left || x > text.right, isTrue, reason: '$view: $x lies beside the text');
+              final at = Offset(x, text.center.dy);
+              final String? line = await copyAfter(tester, at, 3);
+              final String? word = await copyAfter(tester, at, 2);
+              if (line != content || (x > text.right && word != 'side')) {
+                failures.add('$view, at $x: line "$line", word "$word"');
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a drag that goes on from a double click beside a line just scrolled out of view selects none of its hidden '
+        'characters (every layout, each side)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            for (final right in <bool>[false, if (view.layout == DiffLayoutSetting.sideBySide) true]) {
+              await show(
+                tester,
+                view,
+                diffOf(<HunkLine>[
+                  _line('    7    7|${long('above')}'),
+                  _line('    8    8|ab'),
+                  _line('    9    9|next words'),
+                ]),
+              );
+              Finder on(String text) => right ? find.text(text).last : find.text(text).first;
+              await scroll(tester, 0, right: right);
+              final Rect slot = slotOf(tester, on('ab'));
+              final double glyph = tester.getRect(on('ab')).width / 2;
+              await scroll(tester, (tester.getRect(on('ab')).right - slot.left + 1) / view.zoom, right: right);
+              expect(tester.getRect(on('ab')).right, closeTo(slot.left - 1, .01), reason: '$view');
+              // Over the left half of the hidden `b`, in the 8 px blank: a drag from the number selects nothing.
+              final press = Offset(slot.left - 1 - .55 * glyph, slot.center.dy);
+              await click(tester, press, 1);
+              await drag(tester, press, tester.getRect(on('next words')).centerRight - const Offset(2, 0));
+              final String? copied = await copy(tester);
+              if (copied != 'next words') {
+                failures.add('$view, right: $right: "$copied"');
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a drag to the next line that goes on from right of a short line starts in that line: by word from a double '
+        'click, by line from a triple click (every layout, each side)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            await show(
+              tester,
+              view,
+              diffOf(<HunkLine>[
+                _line('    7    7|${long('above')}'),
+                _line('    8    8|short one'),
+                _line('    9    9|next words'),
+              ]),
+            );
+            for (final right in <bool>[false, if (view.layout == DiffLayoutSetting.sideBySide) true]) {
+              Finder on(String text) => right ? find.text(text).last : find.text(text).first;
+              final Rect short = tester.getRect(on('short one'));
+              final press = Offset(slotOf(tester, on('short one')).right - 4, short.center.dy);
+              final Offset to = tester.getRect(on('next words')).centerLeft + const Offset(10, 0);
+              for (final (int times, String expected) in const [(2, 'one\nnext'), (3, 'short one\nnext words')]) {
+                await click(tester, press, times - 1);
+                await drag(tester, press, to);
+                final String? copied = await copy(tester);
+                await tester.pump(const Duration(seconds: 1));
+                if (copied != expected) {
+                  failures.add('$view, right: $right, $times clicks: "$copied"');
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a line selected by a triple click stays selected when the diff gets one more line (every layout, each cell)',
+        (tester) async {
+          final failures = <String>[];
+          final lines = <HunkLine>[
+            _line('-   1     |old one'),
+            _line('+        4|new two'),
+            _line('    7    7|in both'),
+          ];
+          for (final view in views) {
+            for (final content in const ['old one', 'new two', 'in both']) {
+              final cells = content == 'in both' && view.layout == DiffLayoutSetting.sideBySide ? 2 : 1;
+              for (var cell = 0; cell < cells; cell++) {
+                await show(tester, view, diffOf(lines));
+                final Finder text = find.text(content).at(cell);
+                await click(tester, Offset(slotOf(tester, text).right - 4, tester.getCenter(text).dy), 3);
+                await show(tester, view, diffOf(<HunkLine>[...lines, _line('    8    8|more')]), anew: false);
+                expect(find.text('more'), findsWidgets, reason: '$view');
+                final String? copied = await copy(tester);
+                if (copied != content) {
+                  failures.add('$view, $content, cell $cell: "$copied"');
+                }
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+
+      testWidgets(
+        'a double click on the mode note selects the word under it, a triple click the note (every layout)',
+        (tester) async {
+          final failures = <String>[];
+          for (final view in views) {
+            await show(
+              tester,
+              view,
+              _file(
+                modeChange: true,
+                hunks: <Hunk>[
+                  _hunk(<HunkLine>[_line('    7    7|${long('first')}')]),
+                ],
+              ),
+            );
+            const note = 'Executable bit changed';
+            final RenderParagraph paragraph = tester.renderObject(
+              find.descendant(of: find.text(note), matching: find.byType(RichText)),
+            );
+            for (final String expected in note.split(' ')) {
+              final int start = note.indexOf(expected);
+              final TextBox box = paragraph
+                  .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + expected.length))
+                  .first;
+              final Offset at = paragraph.localToGlobal(box.toRect().center);
+              final String? word = await copyAfter(tester, at, 2);
+              final String? line = await copyAfter(tester, at, 3);
+              if (word != expected || line != note) {
+                failures.add('$view, on $expected at ${at.dx}: word "$word", line "$line"');
+              }
+            }
+          }
+          expectNone(failures);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+    });
   });
 }
 
@@ -6889,6 +7646,9 @@ Finder _rowOf(String text, DiffLayoutSetting layout) => find
 bool _lit(WidgetTester tester, String text, [DiffLayoutSetting layout = DiffLayoutSetting.unified]) =>
     (_stripOf(tester, _rowOf(text, layout))?.pick.a ?? 0) > 0;
 
+/// How a [_ZoomedDiff] stands: its layout, whether the sides scroll together, with the part gutter or not, its zoom.
+typedef _ClickView = ({DiffLayoutSetting layout, bool together, bool gutter, double zoom});
+
 /// [diff] in a view [width] wide (420), 300 high when [bounded] (else in a vertical scroll, as the operation view), in a window
 /// zoomed by [zoom] (Story 10.52).
 class _ZoomedDiff extends StatelessWidget {
@@ -6901,6 +7661,7 @@ class _ZoomedDiff extends StatelessWidget {
     this.ignoring,
     this.scrollTogether = true,
     this.partPicked,
+    this.lineMenu,
     this.width = 420,
   });
 
@@ -6914,6 +7675,9 @@ class _ZoomedDiff extends StatelessWidget {
 
   /// The parts' picks; with them the rows lead with the part gutter.
   final HunkPartPicked? partPicked;
+
+  /// The lines' right-click menu, in place of the selection's own.
+  final DiffLineMenu? lineMenu;
 
   /// The read at `-w`, shown with whitespace ignored; null shows the exact lines.
   final FileDiff? ignoring;
@@ -6935,6 +7699,7 @@ class _ZoomedDiff extends StatelessWidget {
         scrollTogether: scrollTogether,
         partPicked: partPicked,
         onPartToggled: partPicked == null ? null : (_) {},
+        lineMenu: lineMenu,
       ),
     );
     // A window's app adds the text shortcuts (⌘C); the shell host alone has none.

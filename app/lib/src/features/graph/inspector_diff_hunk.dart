@@ -976,7 +976,7 @@ class _UnifiedHeaderRow extends StatelessWidget {
 /// A unified line row: the number group — 10 padding, the gutter while [gutters], the two number columns 8 apart, 8
 /// before the text — on the well colour plus the line's [fill], then the text's slot up to 10 before the row's end. The
 /// [grip] strip fills the group's 10 px padding. A selection edge or a word click outside the slot lands at its
-/// nearest character shown, as in a side-by-side cell.
+/// nearest character shown, as in a side-by-side cell; a word click selects nothing while none of the text shows.
 class _UnifiedRow extends StatelessWidget {
   const _UnifiedRow({
     required this.view,
