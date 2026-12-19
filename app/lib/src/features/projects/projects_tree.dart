@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/rendering.dart' show SemanticsProperties, TreeSliverIndentationType;
@@ -1746,6 +1747,11 @@ class _ProjectFace extends StatelessWidget {
     required this.more,
   });
 
+  /// How thick the fonts draw a line through the name (Inter) and the path (JetBrains Mono): `yStrikeoutSize` in the
+  /// font's `OS/2` table, at the text's size.
+  static const double _nameFontLine = 140 / 2048 * ZsType.fsBase;
+  static const double _pathFontLine = 50 / 1000 * ZsType.fsXs;
+
   final ProjectsProjectItem item;
   final int depth;
   final ZsControlStatus status;
@@ -1760,11 +1766,6 @@ class _ProjectFace extends StatelessWidget {
     final rung = ZsTextRung.of(colors, hovered: status.hovered, raised: status.selected || status.pressed);
     final ProjectEntry entry = item.entry;
     final bool missing = item.missing;
-    final strike = TextStyle(
-      decoration: missing ? TextDecoration.lineThrough : TextDecoration.none,
-      decorationThickness: .5,
-      decorationColor: rung.faint,
-    );
     final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsXs);
     return _RowBox(
       status: status,
@@ -1780,14 +1781,21 @@ class _ProjectFace extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 1,
                 children: <Widget>[
-                  _ProjectNameLine(entry: entry, open: open, missing: missing, rung: rung, strike: strike, mono: mono),
+                  _ProjectNameLine(
+                    entry: entry,
+                    open: open,
+                    missing: missing,
+                    rung: rung,
+                    strike: _strike(context, rung.faint, missing: missing, fontLine: _nameFontLine),
+                    mono: mono,
+                  ),
                   _ProjectPathLine(
                     entry: entry,
                     home: home,
                     now: now,
                     missing: missing,
                     rung: rung,
-                    strike: strike,
+                    strike: _strike(context, rung.faint, missing: missing, fontLine: _pathFontLine),
                     mono: mono,
                   ),
                 ],
@@ -1800,6 +1808,15 @@ class _ProjectFace extends StatelessWidget {
     );
   }
 }
+
+/// The line through a [missing] project's text: .5 thick (DS components/content/content.css:183), but at least one pixel
+/// of the screen, because a thinner one is too pale to see. Flutter takes the thickness as a factor of [fontLine], the
+/// font's own.
+TextStyle _strike(BuildContext context, Color color, {required bool missing, required double fontLine}) => TextStyle(
+  decoration: missing ? TextDecoration.lineThrough : TextDecoration.none,
+  decorationThickness: max(.5, 1 / MediaQuery.devicePixelRatioOf(context)) / fontLine,
+  decorationColor: color,
+);
 
 /// A project row's 7 px status dot for [status], at half when [missing]; the space alone before the first reading.
 class _ProjectDot extends StatelessWidget {

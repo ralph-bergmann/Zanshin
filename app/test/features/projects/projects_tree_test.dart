@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:math' show min;
+import 'dart:typed_data' show ByteData;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/projects/projects_item.dart';
+import 'package:zanshin/src/features/projects/projects_tree.dart';
 import 'package:zanshin/src/features/projects/tree_drop_placement.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
+import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
+
+import '../../helpers/app_fonts.dart';
+import '../../helpers/icon_registry.dart';
+import '../../helpers/recording_shell.dart';
+import '../../helpers/shell_host.dart';
 
 /// Work › (Mobile › myapp, design-kit), api · top: the floating export's shape (design/data.js:305-338), mixed orders.
 const _registry = ProjectsSettings(
@@ -23,6 +35,74 @@ const _registry = ProjectsSettings(
 );
 
 void main() {
+  setUpIconRegistry();
+
+  for (final (String screen, double ratio, double pixels) in <(String, double, double)>[
+    ('a 1x screen', 1, 1),
+    ('a 2x screen', 2, 1),
+    ('a 2x screen at 150 %', 3, 1.5),
+  ]) {
+    testWidgets("only a missing project's name and path are struck through, $pixels px thick on $screen", (
+      tester,
+    ) async {
+      final shell = RecordingShell();
+      ZanshinShellPlatform.instance = shell;
+      addTearDown(shell.close);
+      // The thickness is right only for the app's fonts.
+      await loadAppFonts(tester);
+      const size = Size(400, 130);
+      useShellWindow(tester, size * ratio);
+      tester.view.devicePixelRatio = ratio;
+      const shot = ValueKey<String>('shot');
+      await tester.pumpWidget(
+        shellHost(
+          RepaintBoundary(
+            key: shot,
+            child: ProjectsTree(
+              projects: const ProjectsSettings(
+                projects: <ProjectEntry>[
+                  ProjectEntry(path: '/Users/me/code/gone', name: 'gone', status: ProjectStatus.missing),
+                  ProjectEntry(path: '/Users/me/code/here', name: 'here', status: ProjectStatus.clean, order: 1),
+                ],
+              ),
+              home: '/Users/me',
+              now: DateTime(2026),
+              host: _NoHost(),
+            ),
+          ),
+        ),
+      );
+      final ui.Image image = tester
+          .renderObject<RenderRepaintBoundary>(find.byKey(shot))
+          .toImageSync(pixelRatio: ratio);
+      final ByteData bytes = (await tester.runAsync<ByteData?>(image.toByteData))!;
+      final int width = image.width;
+      image.dispose();
+
+      // How many pixels thick the line through the whole width of the text is. The tree has no background and the line's
+      // color is opaque, so the least alpha in a row of pixels is how much of that row the line covers.
+      double lineThrough(String text) {
+        final Rect area = tester.getRect(find.text(text));
+        var alpha = 0;
+        for (int y = (area.top * ratio).ceil(); y < (area.bottom * ratio).floor(); y++) {
+          alpha += <int>[
+            for (int x = (area.left * ratio).ceil(); x < (area.right * ratio).floor(); x++)
+              bytes.getUint8((y * width + x) * 4 + 3),
+          ].reduce(min);
+        }
+        return alpha / 255;
+      }
+
+      final Matcher struck = moreOrLessEquals(pixels, epsilon: .05);
+      expect(
+        <String, double>{
+          for (final text in <String>['gone', '~/code/gone', 'here', '~/code/here']) text: lineThrough(text),
+        },
+        <String, Object>{'gone': struck, '~/code/gone': struck, 'here': 0, '~/code/here': 0},
+      );
+    });
+  }
+
   group('projectsTree', () {
     test('every parent in registry order, groups before projects on a tie, groups expanded by default', () {
       expect(_shown(projectsTree(_registry)), <String>[
@@ -181,6 +261,9 @@ void main() {
     expect(shellQuote("/Users/me/it's"), r"'/Users/me/it'\''s'");
   });
 }
+
+/// A host for a tree that nobody uses: every call fails.
+class _NoHost extends Fake implements ProjectsTreeHost {}
 
 /// The visible rows as `<depth>:<name>`.
 List<String> _shown(List<TreeSliverNode<ProjectsItem>> roots) => <String>[
