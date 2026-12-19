@@ -1,6 +1,6 @@
 ---
 name: story-loop
-description: Use when Ralph asks to work through one or more Zanshin stories unattended with bmad-build-auto — e.g. "/story-loop 14.3 14.18", "arbeite die Stories … ab", "lass die nächsten Stories laufen".
+description: Use when Ralph asks to work through one or more Zanshin stories unattended with bmad-build-auto — e.g. "/story-loop 14.3 14.18", "arbeite die Stories … ab", "lass die nächsten Stories laufen" — or asks for a check of finished stories in the running app, e.g. "App-Check", "klick die App noch mal durch".
 argument-hint: "<story ref> [<story ref> …]"
 ---
 
@@ -440,3 +440,27 @@ Then one list of everything waiting for Ralph across all stories — the for-Ral
 they sit in, notes `T note` refused, closing-run deferrals, `hitl` items a story deferred, blocked conditions, places
 the visual check left open, and processes a run left behind — merging items that ask Ralph for the same action. For
 each for-Ralph item, say whether it could become a ticket; Ralph decides which do.
+
+## App check
+
+Ralph often asks, after the report, for a check of the stories in the running app. Many of its cases are rare in daily
+use: nobody would notice if one broke later. So each case must stay checked after that day (Ralph, 2026-12-19). The loop
+is over now, so you write the missing tests yourself.
+
+A case that failed is a finding for Ralph, and its fix brings its test. For each case that passed:
+
+1. **Find its tests:** for every statement of the case, the test that fails when the app stops doing this. Open it and
+   read what it does and expects; a fitting name proves nothing. Where a case combines two things (two remotes, and the
+   first one refuses), a test for each alone does not hold it. If you are still not sure, break the code, run the test,
+   and put the code back.
+2. **No test fails for a statement?** Write one now, or extend one, as "What a test must prove" in
+   `_bmad-output/project-context.md` says: at the level of the defect, and seen failing while the code is broken. A
+   native part gets its test in `app/macos/RunnerTests/`.
+3. **What no test can show goes into `docs/app-check.md`:** where the case depends on something that macOS does of its
+   own, such as making ⌃↩ the context-menu key, ordering the windows after Mission Control, or speaking with VoiceOver.
+   A test only hands our code the event that macOS would send. Add an entry in the form of the others, or extend the one
+   that covers a part of the case. Steps 1 and 2 still apply to our own part.
+
+Report one table in German with three columns: the case, its result, and the tests that hold it (file and name), plus the
+number of its entry in `docs/app-check.md` if it has one. Say which tests and entries are new. After new tests run
+`cargo make test`, then ask Ralph whether to commit them.

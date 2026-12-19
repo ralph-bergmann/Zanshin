@@ -54,6 +54,8 @@ The versions are in `rust-toolchain.toml`, the root `Cargo.toml` and each `pubsp
 - Flutter must come from the `main` channel, also called `master`, because Zanshin opens its windows through Flutter's
   windowing API. Look at this again when that API works in a stable version. One Flutter is installed for the whole Mac,
   without FVM, and Dart is the one it brings.
+- After an update of Flutter, go through `docs/app-check.md` in the running app (Ralph, 2026-12-19). In a test we hand
+  our code the events that macOS would send, so no test sees when Flutter and macOS no longer work together.
 - The crate `flatbuffers` must have exactly the version of the installed `flatc`, and the package `flat_buffers` must
   stay on the same version line, because generated code and runtime must match. All three move together.
 - `notify` must stay below 8.2.1. With a newer one the release build of the library does not load. `deny.toml` holds the

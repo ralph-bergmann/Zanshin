@@ -359,7 +359,11 @@ fn decide(
         return Plan::Full(format!("no green run recorded yet ({GATE_DIR}/{LAST_GREEN})"));
     };
     if green.toolchains != current.toolchains {
-        return Plan::Full("the Rust, Dart or Flutter toolchain changed since the last green run".to_owned());
+        return Plan::Full(
+            "the Rust, Dart or Flutter toolchain changed since the last green run (a new Flutter also needs \
+             docs/app-check.md)"
+                .to_owned(),
+        );
     }
     let mut plan = match changed(&green.tree, &current.tree) {
         Ok(paths) => plan_for(&paths),
@@ -1469,12 +1473,14 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_toolchain_plans_every_step() {
+    fn a_changed_toolchain_plans_every_step_and_names_the_app_check() {
         let current = Stamp {
             toolchains: "rustc 1 | dart 3 | flutter f2 e".to_owned(),
             ..stamp()
         };
-        assert!(matches!(decided(&stamp(), &current, &[], NOW), Plan::Full(_)));
+        assert!(
+            matches!(decided(&stamp(), &current, &[], NOW), Plan::Full(reason) if reason.contains("docs/app-check.md"))
+        );
     }
 
     #[test]
