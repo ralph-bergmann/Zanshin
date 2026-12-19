@@ -412,9 +412,9 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
 - [x] **Step 1: Ask Ralph about `.claude/settings.json`.** The loop needs a clean tree. Keep his decision in step with
   the sentence in `story-builder.md` that the project settings deny `sed`, `python -c` and `cat >`.
 
-- [ ] **Step 2: Run** `/story-loop 14.<new> 14.130 14.131`.
+- [x] **Step 2: Run** `/story-loop 14.<new> 14.130 14.131`.
 
-- [ ] **Step 3: Check the result** against "Trial loop" in the spec:
+- [x] **Step 3: Check the result** against "Trial loop" in the spec:
   - every plan lists `run-rules.md` in `context:`; `lenses_ran` names `project-rules`, and `design-and-wording` where
     the diff has visible parts;
   - the report has a picture of every touched use case in light and dark;
@@ -422,5 +422,5 @@ In a closing run and its follow-up passes, BMad's routing applies unchanged.
   - no run left a process behind: `pgrep -fl widgetbook/main.dart` shows only what Ralph started;
   - the published design system matches the repository.
 
-- [ ] **Step 4: Report the numbers:** minutes and tokens per run (from the notice of each dispatch) and, per reviewer,
+- [x] **Step 4: Report the numbers:** minutes and tokens per run (from the notice of each dispatch) and, per reviewer,
   findings kept and rejected. Ralph decides for each reviewer: keep, change or drop.
