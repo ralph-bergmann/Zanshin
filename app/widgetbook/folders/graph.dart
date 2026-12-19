@@ -350,6 +350,12 @@ final graphFolder = WidgetbookFolder(
           name: 'Move to…, backwards',
           builder: (context) => _BesideCard(chip: true, popover: (context, anchor) => _MoveToPopover(anchor)),
         ),
+        // jj never answers here: a click on Move, or ↩, makes the button busy for good.
+        WidgetbookUseCase(
+          name: 'Move to…, waiting for jj',
+          builder: (context) =>
+              _BesideCard(chip: true, popover: (context, anchor) => _MoveToPopover(anchor, waits: true)),
+        ),
         WidgetbookUseCase(
           name: 'Move picker, bookmark',
           builder: (context) =>
@@ -2538,11 +2544,12 @@ class _TagSheet extends StatelessWidget {
 }
 
 /// The Move to… popover at [anchor] opened with a revision typed that lies behind the bookmark, where a push takes
-/// commits off the bookmark on the remote too.
+/// commits off the bookmark on the remote too. With [waits] jj never says so, and a confirm waits for it.
 class _MoveToPopover extends StatelessWidget {
-  const _MoveToPopover(this.anchor);
+  const _MoveToPopover(this.anchor, {this.waits = false});
 
   final GraphRefAnchor anchor;
+  final bool waits;
 
   @override
   Widget build(BuildContext context) {
@@ -2561,7 +2568,7 @@ class _MoveToPopover extends StatelessWidget {
       id: _popoverId,
       subject: _popoverSubject,
       initialText: 'trunk()', // l10n-ignore: demo data
-      backwards: (_) async => true,
+      backwards: (_) => waits ? Completer<bool?>().future : Future<bool?>.value(true),
       onConfirm: (_) {},
       onCancel: () {},
     );

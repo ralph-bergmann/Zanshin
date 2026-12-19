@@ -15,8 +15,9 @@ typedef GraphPopoverRead<T extends Object> = Future<T?> Function(String text);
 /// `git.sign-on-push` would skip them; null for none.
 typedef GraphUnsignedRead = GraphPopoverRead<int>;
 
-/// What a ref popover's warning knows: the answer per text. A text is read once, [delay] after the popover last asked
-/// for a new one; an answer for a text no longer asked for is kept but not shown. A failed read is logged and shows no
+/// What a ref popover's warning knows: the answer per text, at one operation of the graph. A text is read once, [delay]
+/// after the popover last asked for a new one; an answer for a text no longer asked for is kept but not shown. Another
+/// operation drops the answers, also those still out, and the text is read again. A failed read is logged and shows no
 /// warning. A confirm that comes before the answer reads at once and holds the confirm until it lands ([confirm]), so
 /// the warning shows before the ref is set or moved.
 class GraphPopoverWarning<T extends Object> extends ChangeNotifier {
@@ -28,15 +29,29 @@ class GraphPopoverWarning<T extends Object> extends ChangeNotifier {
 
   final _answers = <String, T?>{};
   final _reads = <String, Future<T?>>{};
+
+  String? _operationId;
   String? _asked;
   Timer? _timer;
   var _confirming = false;
   var _disposed = false;
 
-  /// What to warn of for [text], through [read]: null while unknown, without [read], or when there is nothing. A text
-  /// not read yet is read after [delay]; the answer notifies. Without [read] the popover asks for nothing any more, so
-  /// a text that still waits is not read.
-  T? answerFor(String text, GraphPopoverRead<T>? read) {
+  /// Whether a confirm waits for its answer.
+  bool get confirming => _confirming;
+
+  /// The operation of the graph that the answers belong to, as last handed to [answerFor].
+  String? get operationId => _operationId;
+
+  /// What to warn of for [text], through [read], while the graph shows [operationId]: null while unknown, without
+  /// [read], or when there is nothing. A text not read yet is read after [delay]; the answer notifies. Without [read]
+  /// the popover asks for nothing any more, so a text that still waits is not read.
+  T? answerFor(String text, GraphPopoverRead<T>? read, {required String? operationId}) {
+    if (operationId != _operationId) {
+      _operationId = operationId;
+      _answers.clear();
+      _reads.clear();
+      _asked = null;
+    }
     if (read == null) {
       _asked = null;
       _timer?.cancel();
@@ -55,7 +70,8 @@ class GraphPopoverWarning<T extends Object> extends ChangeNotifier {
   /// A confirm of [text]; answers whether [proceed] ran at once. It does without [read] or when [text]'s answer is
   /// known (its warning, if any, already shows). Otherwise it reads now and waits — further confirms meanwhile do
   /// nothing — then runs [proceed] when there is nothing to warn of or the read failed; else the warning shows instead,
-  /// and the next confirm proceeds. [proceed] checks that its text is still the popover's.
+  /// and the next confirm proceeds. An answer for an older operation does not count: it reads again. [proceed] checks
+  /// that its text is still the popover's.
   bool confirm(String text, GraphPopoverRead<T>? read, VoidCallback proceed) {
     if (_confirming) {
       return false;
@@ -67,6 +83,7 @@ class GraphPopoverWarning<T extends Object> extends ChangeNotifier {
     _confirming = true;
     _asked = text;
     _timer?.cancel();
+    notifyListeners();
     unawaited(_hold(text, read, proceed));
     return false;
   }
@@ -79,20 +96,31 @@ class GraphPopoverWarning<T extends Object> extends ChangeNotifier {
   }
 
   Future<void> _hold(String text, GraphPopoverRead<T> read, VoidCallback proceed) async {
-    final T? answer = await _read(text, read);
+    T? answer;
+    String? operationId;
+    do {
+      operationId = _operationId;
+      answer = await _read(text, read);
+    } while (!_disposed && operationId != _operationId);
+    if (_disposed) {
+      return;
+    }
     _confirming = false;
-    if (!_disposed && answer == null) {
+    notifyListeners();
+    if (answer == null) {
       proceed();
     }
   }
 
   /// [text]'s answer, read once at a time; null when the read failed.
-  Future<T?> _read(String text, GraphPopoverRead<T> read) => _reads[text] ??= _readOnce(text, read);
+  Future<T?> _read(String text, GraphPopoverRead<T> read) =>
+      _answers.containsKey(text) ? Future<T?>.value(_answers[text]) : _reads[text] ??= _readOnce(text, read);
 
   Future<T?> _readOnce(String text, GraphPopoverRead<T> read) async {
+    final String? operationId = _operationId;
     try {
       final T? answer = await read(text);
-      if (_disposed) {
+      if (_disposed || operationId != _operationId) {
         return null;
       }
       _answers[text] = answer;
@@ -105,7 +133,10 @@ class GraphPopoverWarning<T extends Object> extends ChangeNotifier {
       _log.warning("the read for a ref popover's warning failed: $reason", error, stack);
       return null;
     } finally {
-      unawaited(_reads.remove(text));
+      // After another operation the entry is a newer read's.
+      if (operationId == _operationId) {
+        unawaited(_reads.remove(text));
+      }
     }
   }
 }

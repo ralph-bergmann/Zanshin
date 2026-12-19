@@ -18,6 +18,8 @@ import 'graph_ref_popover.dart';
 /// With [unsigned] (a tag) a valid name that would make unsigned commits immutable gets a warn line; the confirm still
 /// sets the tag, but a confirm before the line could show reads first and shows it instead, so the next confirm sets
 /// the tag. With [backwards] (Move to…) a revision the bookmark moves back or across to gets the line in the same way.
+/// The confirm button is busy while a confirm waits for that read. At another [operationId] the line goes, and jj is
+/// asked again.
 // WHY: Flutter needs a State for the field's text controller and FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphNameSheet extends StatefulWidget {
@@ -32,6 +34,7 @@ class GraphNameSheet extends StatefulWidget {
     this.initialText = '',
     this.unsigned,
     this.backwards,
+    this.operationId,
     this.closing = false,
     this.onClosed,
     super.key,
@@ -49,6 +52,9 @@ class GraphNameSheet extends StatefulWidget {
   /// What the bookmark leaves behind when it moves to the typed revision, as [graphTypedMoveLeavesBehind] answers; null
   /// when the popover moves no bookmark.
   final GraphPopoverRead<bool>? backwards;
+
+  /// The operation the graph shows, which the answers of [unsigned] and [backwards] belong to; null outside the graph.
+  final String? operationId;
 
   /// What the sheet asks for.
   final GraphNameRequest request;
@@ -116,11 +122,12 @@ class _NameSheetBody extends StatelessWidget {
     final GraphNameRequest request = config.request;
     final bool refName = request.refName;
     final String? error = sheet.error(strings, text, refName: refName);
-    final String title = request.title;
     final String shown = config.id?.short() ?? '';
     final bool ask = text.isNotEmpty && error == null;
-    final int? unsigned = sheet.unsigned.answerFor(text, ask ? config.unsigned : null);
-    final bool? leavesBehind = sheet.backwards.answerFor(text, ask ? config.backwards : null);
+    // A popover that leaves stays as it is: what landed may be its own action.
+    final String? at = config.closing ? sheet.askedAt : config.operationId;
+    final int? unsigned = sheet.unsigned.answerFor(text, ask ? config.unsigned : null, operationId: at);
+    final bool? leavesBehind = sheet.backwards.answerFor(text, ask ? config.backwards : null, operationId: at);
     final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
     void confirm() => sheet.confirm(
       closing: closing,
@@ -133,12 +140,13 @@ class _NameSheetBody extends StatelessWidget {
     return GraphRefPopover(
       anchor: config.anchor,
       width: GraphRefPopover.nameWidth,
-      title: title,
+      title: request.title,
       id: config.id,
       subject: config.subject,
       command: text.isEmpty ? _emptyCommand(request, shown) : request.action(text, shown).command,
       confirmLabel: request.confirm,
       onConfirm: text.isEmpty || error != null || sheet.unchanged(text) ? null : confirm,
+      busy: sheet.confirming,
       onCancel: config.onCancel,
       initialFocus: sheet.focus,
       closing: config.closing,
@@ -253,6 +261,12 @@ class _NameSheetController extends ChangeNotifier {
 
   /// Whether characters were replaced since the field was last empty (Story 10.46).
   var replaced = false;
+
+  /// Whether a confirm waits for jj's answer.
+  bool get confirming => unsigned.confirming || backwards.confirming;
+
+  /// The operation the warnings were last asked at.
+  String? get askedAt => unsigned.operationId;
 
   /// The field's trimmed text, read afresh on each call.
   String get _typed => text.text.trim();

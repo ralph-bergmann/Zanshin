@@ -33,7 +33,8 @@ const _allowMove = '--allow-move'; // l10n-ignore: jj's flag
 GraphAction graphMoveAction({required bool tag, required String name, required String id}) =>
     tag ? GraphTagSet(<String>[name], revision: id, allowMove: true) : GraphBookmarkMove(<String>[name], to: id);
 
-/// A check per bookmark name: `done` once the preview answered, `check` its answer (null: unknown).
+/// A check per bookmark name, at one operation of the graph: `done` once the preview answered, `check` its answer
+/// (null: unknown).
 typedef _CheckState = ({bool done, GraphMoveCheck? check});
 
 /// The move picker of "Move existing here…" (a [GraphRefPopover] 360 wide beside the card at [anchor]) with a mono field
@@ -42,9 +43,11 @@ typedef _CheckState = ({bool done, GraphMoveCheck? check});
 /// cancels. A bookmark row that is not a fast-forward ([drops]' preview, [graphBookmarkMoveCheck]) carries a backwards
 /// or sideways pill (jj moves it and warns), and while the keyboard is on it a line below the list says what the move
 /// leaves behind. Move is off until a row's direction is known; a confirm after that, but before the line could show,
-/// shows it instead, and the next one moves. A refused row shows jj's reason in the footer. A tag on a remote warns
-/// that it is published. VoiceOver hears each row the keyboard moves to. [onConfirm] gets the action on [targetKey];
-/// the command shows it on [id].
+/// shows it instead, and the next one moves; Move is busy while a confirm waits for that answer. A refused row shows
+/// jj's reason in the footer. A tag on a remote warns that it is published. VoiceOver hears each row the keyboard moves
+/// to. When [layout] is at another operation, the refs are read and checked again: until then the rows stay with Move
+/// off, then the keyboard row is on the same ref, or on none when that is gone. [onConfirm] gets the action on
+/// [targetKey]; the command shows it on [id].
 // WHY: Flutter needs a State for the field's text controller and FocusNode and the list's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphMoveSheet extends StatefulWidget {
@@ -140,7 +143,11 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
   @override
   void didUpdateWidget(GraphMoveSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _sheet.follow(targetKey: widget.targetKey, tag: widget.tag, layout: widget.layout, drops: widget.drops);
+    // A picker that leaves stays as it is: what landed may be its own move.
+    if (!widget.closing &&
+        _sheet.follow(targetKey: widget.targetKey, tag: widget.tag, layout: widget.layout, drops: widget.drops)) {
+      _sheet.load(widget.read);
+    }
   }
 
   @override
@@ -177,8 +184,8 @@ class _MoveSheetBody extends StatelessWidget {
     final String title = config.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
     final String label = config.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
     final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
-    final int? unsigned = config.tag && picked != null ? sheet.unsigned.answerFor(picked.name, config.unsigned) : null;
-    final bool? leavesBehind = sheet.backwards.answerFor(picked?.name ?? '', sheet.pushReadOf(picked));
+    final int? unsigned = sheet.unsignedOf(picked, config.unsigned);
+    final bool? leavesBehind = sheet.leavesBehindOf(picked);
     return GraphRefPopover(
       anchor: config.anchor,
       width: GraphRefPopover.moveWidth,
@@ -188,6 +195,7 @@ class _MoveSheetBody extends StatelessWidget {
       command: picked == null ? '' : sheet.action(picked, config.id.short()).command,
       confirmLabel: strings.nameSheetMove,
       onConfirm: picked == null || blocked != null ? null : confirm,
+      busy: sheet.confirming,
       // The blocking reason takes the hint's place; a pending check (no text yet) keeps the hint.
       note: blocked == null || blocked.isEmpty
           ? null
@@ -319,13 +327,23 @@ class _MoveSheetController extends ChangeNotifier {
   final backwards = GraphPopoverWarning<bool>();
 
   final _checks = <String, _CheckState>{};
+
+  /// Completes, per name, when its check in [_checks] is done.
+  final _checkReads = <String, Future<void>>{};
+
   final _rowKeys = <String, GlobalKey>{};
 
-  /// The read refs, null until the read lands.
+  /// The newest read of the refs.
+  var _loading = Future<void>.value();
+
+  /// The refs read last, null until a read lands and after a failed one.
   List<Bookmark>? rows;
 
-  /// Whether the read failed.
+  /// Whether the last read failed.
   var failed = false;
+
+  /// The operation the refs were read at.
+  String? _rowsAt;
 
   /// The name of the row VoiceOver heard last, until the keyboard is on none or on one whose check is out.
   String? _spoken;
@@ -339,6 +357,15 @@ class _MoveSheetController extends ChangeNotifier {
   // The read, a check and post-frame callbacks may come after the sheet is gone.
   var _disposed = false;
 
+  /// Whether a confirm waits for jj's answer.
+  bool get confirming => unsigned.confirming || backwards.confirming;
+
+  /// The operation the graph shows; null without a layout.
+  String? get operationId => _layout?.operationId;
+
+  /// Whether the graph shows another operation than the one the refs were read at.
+  bool get _outOfDate => _rowsAt != operationId;
+
   /// This change's change id: a ref already on it moves nowhere.
   String get _ownChangeId {
     final GraphLayout? layout = _layout;
@@ -347,25 +374,37 @@ class _MoveSheetController extends ChangeNotifier {
   }
 
   /// Takes the change the ref moves to ([targetKey]), whether it moves a [tag], the graph's [layout] and the move
-  /// preview [drops].
-  void follow({
+  /// preview [drops]. Answers whether the layout is at another operation: the checks are dropped, and the caller reads
+  /// the refs again ([load]).
+  bool follow({
     required String targetKey,
     required bool tag,
     required GraphLayout? layout,
     required GraphDrops? drops,
   }) {
+    final landed = layout?.operationId != operationId;
     _targetKey = targetKey;
     _tag = tag;
     _layout = layout;
     _drops = drops;
+    if (landed) {
+      _checks.clear();
+      _checkReads.clear();
+    }
+    return landed;
   }
 
   /// Attaches the list, follows it and starts the read through [read].
   void start(GraphRefsRead? read) {
     attach();
     list.addListener(_listChanged);
-    unawaited(_load(read));
+    load(read);
   }
+
+  /// Reads the refs through [read] at the operation the graph shows; a read that lands after another one does not
+  /// count. The keyboard stays on its ref, or is on none when that is gone; it starts on the first row when there was
+  /// none to be on. A list that Esc detached stays so.
+  void load(GraphRefsRead? read) => _loading = _load(read);
 
   /// The key of the row of the ref [name], kept for the sheet's life.
   GlobalKey rowKey(String name) => _rowKeys.putIfAbsent(name, GlobalKey.new);
@@ -401,8 +440,13 @@ class _MoveSheetController extends ChangeNotifier {
     return active >= 0 && active < rows.length ? rows[active] : null;
   }
 
-  /// The bookmark [row]'s check, asked once per name for the sheet's life; null without [GraphMoveSheet.drops].
+  /// The bookmark [row]'s check, asked once per name and operation; null without [GraphMoveSheet.drops]. Out for every
+  /// row, also a tag's, while the refs of the operation the graph shows are read.
   _CheckState? checkOf(Bookmark row) {
+    const _CheckState pending = (done: false, check: null);
+    if (_outOfDate) {
+      return pending;
+    }
     final GraphDrops? drops = _drops;
     if (_tag || drops == null) {
       return null;
@@ -412,16 +456,8 @@ class _MoveSheetController extends ChangeNotifier {
     if (known != null) {
       return known;
     }
-    const _CheckState pending = (done: false, check: null);
     _checks[name] = pending;
-    unawaited(
-      graphBookmarkMoveCheck(drops, _layout, name: name, from: row.target!, to: _targetKey).then((check) {
-        if (!_disposed) {
-          _checks[name] = (done: true, check: check);
-          notifyListeners();
-        }
-      }),
-    );
+    _checkReads[name] = _check(drops, row);
     return pending;
   }
 
@@ -450,21 +486,36 @@ class _MoveSheetController extends ChangeNotifier {
   /// that row asks.
   GraphPopoverRead<bool>? pushReadOf(Bookmark? picked) {
     final GraphDrops? drops = _drops;
-    return drops == null || picked == null || directionOf(picked) == null
-        ? null
-        : (name) => graphPushLeavesBehind(drops, name, to: _targetKey);
+    if (drops == null || picked == null || directionOf(picked) == null) {
+      return null;
+    }
+    return (name) async {
+      // A confirm that waits while the graph lands asks again, and the bookmark may go another way by then. Only the new
+      // refs and their check tell.
+      await _loading;
+      final Bookmark? row = _disposed ? null : candidates().where((row) => row.name == name).firstOrNull;
+      if (row == null) {
+        return null;
+      }
+      checkOf(row);
+      await _checkReads[name];
+      return directionOf(row) == null ? null : graphPushLeavesBehind(drops, name, to: _targetKey);
+    };
   }
+
+  /// The unsigned commits the [picked] tag would make immutable, through [read]; null for none, and for a bookmark.
+  int? unsignedOf(Bookmark? picked, GraphUnsignedRead? read) =>
+      _tag && picked != null ? unsigned.answerFor(picked.name, _unsignedRead(read), operationId: operationId) : null;
+
+  /// Which warning the [picked] bookmark's move gets: whether a push after it leaves commits behind; null for none.
+  bool? leavesBehindOf(Bookmark? picked) =>
+      backwards.answerFor(picked?.name ?? '', pushReadOf(picked), operationId: operationId);
 
   /// The action moving [row] to [id].
   GraphAction action(Bookmark row, String id) => graphMoveAction(tag: _tag, name: row.name, id: id);
 
   /// Why Move is off for [row]: jj's refusal, or empty while the check is out; null when it may run.
-  String? blocked(Bookmark row) {
-    if (_tag) {
-      return null;
-    }
-    return checking(row) ? '' : checkOf(row)?.check?.refusal;
-  }
+  String? blocked(Bookmark row) => checking(row) ? '' : checkOf(row)?.check?.refusal;
 
   /// Hands the picked move to [onConfirm] unless none is picked, the sheet is [closing] or Move is off — for a tag
   /// ([read]) and a move that leaves commits behind once the warning had its chance to show.
@@ -473,22 +524,30 @@ class _MoveSheetController extends ChangeNotifier {
     required GraphUnsignedRead? read,
     required ValueChanged<GraphAction> onConfirm,
   }) {
+    if (closing()) {
+      return;
+    }
     final Bookmark? row = picked();
-    if (row == null || closing() || blocked(row) != null) {
+    if (row == null) {
+      // ↩ without a keyboard row submits the field, which unfocuses it; ↓ must still reach the list.
+      focus.requestFocus();
+      return;
+    }
+    if (blocked(row) != null) {
       return;
     }
     final GraphLayout? layout = _layout;
     // A divergent @ runs as `@`: jj resolves it after the pre-verb snapshot.
     final GraphAction move = action(row, layout == null ? _targetKey : graphRunKey(layout, _targetKey));
     void proceed() {
-      // A held confirm drops when another row was picked while the read was out.
-      if (!closing() && picked()?.name == row.name) {
+      // A held confirm drops when, by now, the keyboard is on another row or Move is off.
+      if (!closing() && picked()?.name == row.name && blocked(row) == null) {
         onConfirm(move);
       }
     }
 
     final bool done = _tag
-        ? unsigned.confirm(row.name, read, proceed)
+        ? unsigned.confirm(row.name, _unsignedRead(read), proceed)
         : backwards.confirm(row.name, pushReadOf(row), proceed);
     if (!done) {
       // A submit unfocuses the field; the held confirm keeps it, so the next ↩ confirms.
@@ -525,22 +584,56 @@ class _MoveSheetController extends ChangeNotifier {
     if (read == null) {
       return;
     }
+    final String? readAt = operationId;
+    failed = false;
+    List<Bookmark>? landed;
     try {
-      final List<Bookmark> rows = await read();
-      if (!_disposed) {
-        this.rows = rows;
-        notifyListeners();
-        attach();
-      }
+      landed = await read();
     } on Object catch (error, stack) {
       final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
       _log.warning('${_tag ? 'tags' : 'bookmarks'} read for the move picker failed: $reason', error, stack);
-      if (!_disposed) {
-        failed = true;
-        notifyListeners();
-      }
+    }
+    if (_disposed || readAt != operationId) {
+      return;
+    }
+    final bool none = matches().isEmpty;
+    final String? kept = picked()?.name;
+    rows = landed;
+    failed = landed == null;
+    _rowsAt = readAt;
+    if (list.attached) {
+      attach(active: none ? 0 : _indexOf(kept));
+    } else {
+      notifyListeners();
     }
   }
+
+  Future<void> _check(GraphDrops drops, Bookmark row) async {
+    final String? askedAt = operationId;
+    final String name = row.name;
+    final GraphMoveCheck? check = await graphBookmarkMoveCheck(
+      drops,
+      _layout,
+      name: name,
+      from: row.target!,
+      to: _targetKey,
+    );
+    if (!_disposed && askedAt == operationId) {
+      _checks[name] = (done: true, check: check);
+      notifyListeners();
+    }
+  }
+
+  /// [read] for a tag; null without it. It waits for the refs as [pushReadOf]'s does: Move is off until they are read.
+  GraphUnsignedRead? _unsignedRead(GraphUnsignedRead? read) => read == null
+      ? null
+      : (name) async {
+          await _loading;
+          return read(name);
+        };
+
+  /// The row of the ref [name] in the list, or −1.
+  int _indexOf(String? name) => matches().indexWhere((row) => row.name == name);
 
   void _listChanged() {
     notifyListeners();
@@ -562,8 +655,9 @@ class _MoveSheetController extends ChangeNotifier {
         Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
         Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
       } else {
-        // Not built (a wrap or Home / End far away): the list's ends are the only rows that far.
-        scroll.jumpTo(active == 0 ? 0 : scroll.position.maxScrollExtent);
+        // Not built (a wrap, Home / End, or a landing that put many refs before it). The rows have one height, so the
+        // row's share of the way down puts it in view.
+        scroll.jumpTo(active == 0 ? 0 : scroll.position.maxScrollExtent * active / (rows.length - 1));
       }
     });
   }

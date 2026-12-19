@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
@@ -636,6 +637,20 @@ void main() {
       await tester.pump(m.durMenu);
       await tester.pump(m.durExit);
     }
+
+    /// A command in a terminal wrote [operationId], and the graph lands at it with [layout], the same graph by default.
+    Future<void> landAt(WidgetTester tester, String operationId, {RecordedGraphLayout? layout}) async {
+      source
+        ..respond = ((_) => layout ?? _layout(operationId: operationId))
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await tester.pump();
+      await tester.pump();
+      expect(model.layout?.operationId, operationId);
+    }
+
+    /// The confirm button of the open name popover.
+    ZsButton confirm(WidgetTester tester) =>
+        tester.widget<ZsButton>(find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'name-sheet-confirm'));
 
     testWidgets('a right-click opens the menu at the pointer; Esc closes it and clears menuOpen', (tester) async {
       await pump(tester);
@@ -1608,9 +1623,6 @@ void main() {
 
       String field(WidgetTester tester) => tester.widget<EditableText>(find.byType(EditableText)).controller.text;
       Finder note() => find.byKey(const ValueKey<String>('name-sheet-replaced'));
-      ZsButton confirm(WidgetTester tester) => tester.widget<ZsButton>(
-        find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'name-sheet-confirm'),
-      );
 
       testWidgets('typed: refused characters become _ with the note; emptying the field hides it', (tester) async {
         await openCreate(tester);
@@ -1946,6 +1958,361 @@ void main() {
         expect(actions.ran.single.command, 'jj bookmark move b-mark --to @--');
         await finish(tester);
       });
+
+      group('the graph lands at another operation', () {
+        /// `jj edit` in a terminal puts @ on [commit], and the graph lands at that operation.
+        Future<void> editInTerminal(WidgetTester tester, FakeGraphDrops drops, String commit) async {
+          drops.revisions['@'] = <String>[commit];
+          await landAt(tester, 'op7');
+        }
+
+        testWidgets('@ is behind now: the warning shows by itself, and ↩ still moves', (tester) async {
+          final FakeGraphDrops drops = _drops();
+          await open(tester, drops);
+          await typeAndPause(tester, '@');
+          expect(anyWarning, findsNothing, reason: '@ is ahead');
+          await editInTerminal(tester, drops, _empty);
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          expect(warning, findsOneWidget);
+          await enter(tester);
+          expect(actions.ran.single.command, 'jj bookmark move b-mark --to @');
+          await finish(tester);
+        });
+
+        testWidgets('@ is behind now: ↩ at once waits and shows the warning; the next ↩ moves', (tester) async {
+          final FakeGraphDrops drops = _drops();
+          await open(tester, drops);
+          await typeAndPause(tester, '@');
+          await editInTerminal(tester, drops, _empty);
+          await enter(tester);
+          expect(actions.ran, isEmpty);
+          expect(warning, findsOneWidget);
+          await enter(tester);
+          expect(actions.ran.single.command, 'jj bookmark move b-mark --to @');
+          await finish(tester);
+        });
+
+        testWidgets('the warning goes until jj has confirmed it, and stays away when @ is ahead now', (tester) async {
+          final FakeGraphDrops drops = _drops();
+          drops.revisions['@'] = <String>[_empty];
+          await open(tester, drops);
+          await typeAndPause(tester, '@');
+          expect(warning, findsOneWidget);
+          await editInTerminal(tester, drops, _at);
+          expect(anyWarning, findsNothing);
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          expect(anyWarning, findsNothing);
+          await finish(tester);
+        });
+
+        testWidgets('the new question fails: no warning, and one ↩ moves', (tester) async {
+          final FakeGraphDrops drops = _drops();
+          drops.revisions['@'] = <String>[_empty];
+          await open(tester, drops);
+          await typeAndPause(tester, '@');
+          expect(warning, findsOneWidget);
+          drops.failing.add(DropsQuestion.commit);
+          await editInTerminal(tester, drops, _empty);
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          expect(anyWarning, findsNothing);
+          await enter(tester);
+          expect(actions.ran.single.command, 'jj bookmark move b-mark --to @');
+          await finish(tester);
+        });
+
+        for (final fails in <bool>[false, true]) {
+          testWidgets('an old answer that ${fails ? 'fails' : 'has nothing to warn of'} lands after it: jj is asked '
+              'again', (tester) async {
+            final gate = Completer<void>();
+            final FakeGraphDrops drops = _drops()..gates[DropsQuestion.direction] = gate;
+            await open(tester, drops);
+            await typeAndPause(tester, '@');
+            drops.gates.clear();
+            await editInTerminal(tester, drops, _empty);
+            if (fails) {
+              drops.failing.add(DropsQuestion.direction);
+            }
+            gate.complete();
+            await tester.pump();
+            drops.failing.clear();
+            await tester.pump(const Duration(milliseconds: 300));
+            await tester.pump();
+            expect(warning, findsOneWidget);
+            await finish(tester);
+          });
+        }
+
+        testWidgets('an old answer that warns lands after it: it never shows', (tester) async {
+          final gate = Completer<void>();
+          final FakeGraphDrops drops = _drops()..gates[DropsQuestion.direction] = gate;
+          drops.revisions['@'] = <String>[_empty];
+          await open(tester, drops);
+          await typeAndPause(tester, '@');
+          drops.gates.clear();
+          await editInTerminal(tester, drops, _at);
+          gate.complete();
+          await tester.pump();
+          await tester.pump();
+          expect(anyWarning, findsNothing);
+          await finish(tester);
+        });
+
+        testWidgets('an old answer lands while the new one is out: ↩ waits for that one and asks nothing more', (
+          tester,
+        ) async {
+          final old = Completer<void>();
+          final FakeGraphDrops drops = _drops()..gates[DropsQuestion.direction] = old;
+          await open(tester, drops);
+          await typeAndPause(tester, '@');
+          final next = Completer<void>();
+          drops.gates[DropsQuestion.direction] = next;
+          await editInTerminal(tester, drops, _empty);
+          await tester.pump(const Duration(milliseconds: 300));
+          old.complete();
+          await tester.pump();
+          await enter(tester);
+          next.complete();
+          await land(tester);
+          expect(drops.asked.where((question) => question.$1 == DropsQuestion.direction), hasLength(2));
+          expect(warning, findsOneWidget);
+          await finish(tester);
+        });
+
+        for (final fails in <bool>[false, true]) {
+          testWidgets(
+            'a waiting ↩, and the old answer ${fails ? 'fails' : 'has nothing to warn of'}: jj is asked again, '
+            'so the warning and no move',
+            (tester) async {
+              final old = Completer<void>();
+              final FakeGraphDrops drops = _drops()..gates[DropsQuestion.direction] = old;
+              await open(tester, drops);
+              await type(tester, '@');
+              await enter(tester);
+              final next = Completer<void>();
+              drops.gates[DropsQuestion.direction] = next;
+              await editInTerminal(tester, drops, _empty);
+              if (fails) {
+                drops.failing.add(DropsQuestion.direction);
+              }
+              old.complete();
+              await tester.pump();
+              drops.failing.clear();
+              next.complete();
+              await land(tester);
+              expect(actions.ran, isEmpty);
+              expect(warning, findsOneWidget);
+              await finish(tester);
+            },
+          );
+        }
+
+        testWidgets('a waiting ↩, and both answers have nothing to warn of: one move', (tester) async {
+          final old = Completer<void>();
+          final FakeGraphDrops drops = _drops()..gates[DropsQuestion.direction] = old;
+          await open(tester, drops);
+          await type(tester, '@');
+          await enter(tester);
+          final next = Completer<void>();
+          drops.gates[DropsQuestion.direction] = next;
+          await editInTerminal(tester, drops, _at);
+          old.complete();
+          await land(tester);
+          expect(actions.ran, isEmpty, reason: 'the old answer does not count');
+          next.complete();
+          await land(tester);
+          expect(actions.ran.single.command, 'jj bookmark move b-mark --to @');
+          await finish(tester);
+        });
+
+        testWidgets('the graph loads again at the same operation: the answer stays', (tester) async {
+          final FakeGraphDrops drops = _drops();
+          await open(tester, drops);
+          await typeAndPause(tester, '@--');
+          final int asked = drops.asked.length;
+          final GraphLayout? before = model.layout;
+          await landAt(tester, 'op0');
+          expect(model.layout, isNot(same(before)));
+          expect(warning, findsOneWidget);
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(drops.asked, hasLength(asked));
+          await finish(tester);
+        });
+      });
+
+      group('while ↩ waits for the answer', () {
+        for (final (text, after) in <(String, String)>[('@--', 'the warning'), ('nope', 'a failure')]) {
+          testWidgets('Move is busy, its label, the hint and the focus stay; $after ends it', (tester) async {
+            final gate = Completer<void>();
+            final FakeGraphDrops drops = _drops()..gates[DropsQuestion.commit] = gate;
+            if (text == 'nope') {
+              drops.failing.add(DropsQuestion.commit);
+            }
+            await open(tester, drops);
+            await type(tester, text);
+            expect(confirm(tester).busy, isFalse);
+            await enter(tester);
+            expect(confirm(tester).busy, isTrue);
+            expect(confirm(tester).label, 'Move');
+            expect(find.text('↩ Move · Esc cancels'), findsOneWidget);
+            expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
+            gate.complete();
+            await tester.pump();
+            await tester.pump();
+            expect(confirm(tester).busy, isFalse);
+            await finish(tester);
+          });
+        }
+
+        testWidgets('and the popover is gone: the answer does nothing, and jj is not asked again', (tester) async {
+          final gate = Completer<void>();
+          final FakeGraphDrops drops = _drops()..gates[DropsQuestion.commit] = gate;
+          await open(tester, drops);
+          await type(tester, '@');
+          await enter(tester);
+          await landAt(tester, 'op7');
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await land(tester);
+          expect(find.byType(GraphNameSheet), findsNothing);
+          final int asked = drops.asked.length;
+          gate.complete();
+          await land(tester);
+          // The question that waited goes on to the direction; no second one starts.
+          expect(drops.asked.skip(asked), <(DropsQuestion, String)>[(DropsQuestion.direction, 'b-mark')]);
+          expect(actions.ran, isEmpty);
+          await finish(tester);
+        });
+
+        testWidgets('and the graph view goes: the answer does nothing', (tester) async {
+          final gate = Completer<void>();
+          final FakeGraphDrops drops = _drops()..gates[DropsQuestion.commit] = gate;
+          await open(tester, drops);
+          await type(tester, '@');
+          await enter(tester);
+          await finish(tester);
+          final logged = <LogRecord>[];
+          final StreamSubscription<LogRecord> log = Logger('zanshin.graph.warning').onRecord.listen(logged.add);
+          addTearDown(log.cancel);
+          gate.complete();
+          await tester.pump();
+          expect(actions.ran, isEmpty);
+          expect(logged, isEmpty, reason: 'the error of a notify after dispose would be logged');
+        });
+      });
+    });
+
+    group('the tag popover when the graph lands at another operation', () {
+      List<UnsignedCommit> commits(int count) => <UnsignedCommit>[
+        for (var i = 0; i < count; i++) UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 2),
+      ];
+
+      testWidgets('a tag left nothing unsigned and now does: the line shows by itself; Create is busy while ↩ waits', (
+        tester,
+      ) async {
+        final answers = <Completer<List<UnsignedCommit>>>[];
+        await pump(
+          tester,
+          tagUnsigned: (name, revision) => (answers..add(Completer<List<UnsignedCommit>>())).last.future,
+        );
+        cards(tester).openMenu(_side, Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0));
+        await settle(tester);
+        await tapRow(tester, 'Create tag here…');
+        await tester.enterText(find.byType(EditableText), 'v9');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        answers.single.complete(commits(0));
+        await tester.pump();
+        final Finder notice = find.byKey(const ValueKey<String>('name-sheet-unsigned'));
+        expect(notice, findsNothing);
+
+        await landAt(tester, 'op7');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(answers, hasLength(2));
+        expect(confirm(tester).busy, isFalse, reason: 'no confirm waits');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(confirm(tester).busy, isTrue);
+        answers.last.complete(commits(2));
+        await tester.pump();
+        await tester.pump();
+        expect(confirm(tester).busy, isFalse);
+        expect(tester.widget<Text>(notice).data, startsWith('Tagging makes 2 commits immutable'));
+        expect(actions.ran, isEmpty);
+        await finish(tester);
+      });
+
+      testWidgets('↩ waits on a divergent @ that the snapshot rewrites: the tag still runs on @', (tester) async {
+        final answers = <Completer<List<UnsignedCommit>>>[];
+        await pump(
+          tester,
+          changeIds: _changeIds(at: 'dddddddddddd'),
+          tagUnsigned: (name, revision) => (answers..add(Completer<List<UnsignedCommit>>())).last.future,
+        );
+        cards(tester).openMenu(_at, Rect.fromCenter(center: tester.getCenter(card(_at)), width: 0, height: 0));
+        await settle(tester);
+        await tapRow(tester, 'Create tag here…');
+        await tester.enterText(find.byType(EditableText), 'v9');
+        await tester.pump();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        // The question itself took the snapshot: @ has a new commit, so the card the popover is for is gone.
+        await landAt(
+          tester,
+          'op7',
+          layout: handLayout(
+            <(String, int, int)>[('b' * 40, 1, 0), (_b, 0, 0)],
+            edges: const <(int, int)>[(0, 1)],
+            workingCopy: 0,
+            changeIds: const <String>['dddddddddddd', _b],
+            operationId: 'op7',
+          ),
+        );
+        answers.first.complete(commits(0));
+        await tester.pump();
+        answers.last.complete(commits(0));
+        await tester.pump();
+        expect(actions.ran.single, isA<GraphTagSet>().having((a) => a.revision, 'revision', '@'));
+        await finish(tester);
+      });
+    });
+
+    testWidgets('the picker when the graph lands at another operation: that operation\'s refs, pills and warning', (
+      tester,
+    ) async {
+      final FakeGraphDrops drops = _drops();
+      var rows = <Bookmark>[localRow('b-mark', _b), localRow('at-mark', _at), localRow('old', _empty)];
+      drops.bookmarks['old'] = _empty;
+      await pump(tester, bookmarks: () async => rows, drops: drops);
+      cards(tester).openBookmarks(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
+      await settle(tester);
+      await tapRow(tester, 'Move existing here…');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      final Finder oldRow = find.bySemanticsIdentifier('move-sheet-row-old');
+      expect(find.text('backwards'), findsOneWidget, reason: 'at-mark is on @, above B');
+      expect(find.text(_en.dragBackwardsWarning), findsOneWidget);
+      expect(oldRow, findsOneWidget);
+
+      // In a terminal: at-mark moves below B, `old` goes and `new` comes beside B.
+      drops.bookmarks
+        ..['at-mark'] = _empty
+        ..remove('old')
+        ..['new'] = _side;
+      rows = <Bookmark>[localRow('b-mark', _b), localRow('at-mark', _empty), localRow('new', _side)];
+      await landAt(tester, 'op7');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(oldRow, findsNothing);
+      expect(find.bySemanticsIdentifier('move-sheet-row-new'), findsOneWidget);
+      expect(find.text('backwards'), findsNothing);
+      expect(find.text('sideways'), findsOneWidget);
+      expect(find.textContaining(_en.dragBackwardsWarning), findsNothing, reason: 'at-mark moves forward now');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(actions.ran.single.command, 'jj bookmark move at-mark --to $_b');
+      await finish(tester);
     });
   });
 
@@ -2159,9 +2526,10 @@ FakeGraphDrops _drops({bool tracked = false}) => FakeGraphDrops(
     _side: <String>[_empty],
     _empty: <String>[],
   },
-  bookmarks: const <String, String>{'b-mark': _b, 'at-mark': _at},
+  // Not const: a test moves a bookmark or @, as a command in a terminal does.
+  bookmarks: <String, String>{'b-mark': _b, 'at-mark': _at},
   tracked: <String, String>{if (tracked) 'b-mark': _b},
-  revisions: const <String, List<String>>{
+  revisions: <String, List<String>>{
     '@': <String>[_at],
     '@--': <String>[_empty],
     'side': <String>[_side],

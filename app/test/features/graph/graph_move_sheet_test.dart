@@ -38,14 +38,7 @@ const _immutableHeadsRefusal = ActionRefusal(
   "Invalid `revset-aliases.immutable_heads()`: Revision `release` doesn't exist",
 );
 
-final GraphLayout _layout = handLayout(
-  <(String, int, int)>[(_t, 3, 0), (_y, 2, 0), (_w, 2, 1), (_z, 1, 0)],
-  edges: const <(int, int)>[(0, 1), (1, 3), (2, 3)],
-  prefixLengths: const <int>[2, 2, 2, 2],
-  contents: <GraphCommitContent?>[
-    for (final String key in <String>[_t, _y, _w, _z]) GraphCommitContent(subject: 'about ${key[0]}'),
-  ],
-);
+final GraphLayout _layout = _layoutAt(null);
 
 void main() {
   setUpIconRegistry();
@@ -116,6 +109,8 @@ void main() {
       GraphUnsignedRead? unsigned,
       GraphLayout? layout,
       ZsChangeId? id,
+      Key? key,
+      bool closing = false,
     }) async {
       confirmed = <GraphAction>[];
       cancelled = 0;
@@ -127,7 +122,9 @@ void main() {
               const Positioned.fill(child: ColoredBox(color: Color(0x00000000))),
               Positioned.fill(
                 child: GraphMoveSheet(
-                  key: UniqueKey(),
+                  // The same key keeps the open sheet, as a landing of the graph does.
+                  key: key ?? UniqueKey(),
+                  closing: closing,
                   tag: tag,
                   anchor: (card: const Rect.fromLTWH(40, 100, 300, 80), chip: const Rect.fromLTWH(300, 90, 20, 20)),
                   targetKey: target,
@@ -136,7 +133,8 @@ void main() {
                   drops: drops,
                   read: read,
                   unsigned: unsigned,
-                  onConfirm: confirmed.add,
+                  // Not a tear-off: a confirm that waits over a landing must reach this pump's list.
+                  onConfirm: (action) => confirmed.add(action),
                   onCancel: () => cancelled++,
                 ),
               ),
@@ -151,6 +149,12 @@ void main() {
     /// Rests on a row, so its questions are asked and answered.
     Future<void> pause(WidgetTester tester) async {
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
       await tester.pump();
     }
 
@@ -340,12 +344,6 @@ void main() {
 
       Future<void> open(WidgetTester tester, GraphDrops drops) async {
         await pump(tester, read: () async => rows, drops: drops, target: _y);
-        await tester.pump();
-      }
-
-      Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-        await tester.sendKeyEvent(key);
-        await tester.pump();
         await tester.pump();
       }
 
@@ -638,6 +636,418 @@ void main() {
       expect(confirmed.single, isA<GraphTagSet>().having((a) => a.names, 'names', <String>['v1.4']));
       expect(find.byKey(const ValueKey<String>('move-sheet-unsigned')), findsNothing);
     });
+
+    testWidgets('Move is busy while ↩ on a bookmark waits for the answer, and not after the warning', (tester) async {
+      final gate = Completer<void>();
+      await pump(
+        tester,
+        target: _y,
+        read: () async => <Bookmark>[localRow('feature/auth-flow', _t)],
+        drops: _history()..gates[DropsQuestion.push] = gate,
+      );
+      await tester.pump();
+      expect(move(tester).busy, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(move(tester).busy, isTrue);
+      expect(move(tester).label, 'Move');
+      expect(find.text('↩ Move · Esc cancels'), findsOneWidget);
+      expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(move(tester).busy, isFalse);
+      expect(find.text(_en.dragBackwardsWarning), findsOneWidget);
+      expect(confirmed, isEmpty);
+    });
+
+    group('the graph lands at another operation', () {
+      const key = ValueKey<String>('open sheet');
+
+      /// Every read of the refs, oldest first.
+      late List<Completer<List<Bookmark>>> reads;
+
+      setUp(() => reads = <Completer<List<Bookmark>>>[]);
+
+      /// The open picker while the graph shows [operationId]. A second call is a landing.
+      Future<void> at(
+        WidgetTester tester,
+        String operationId, {
+        bool tag = false,
+        GraphDrops? drops,
+        GraphUnsignedRead? unsigned,
+        bool closing = false,
+      }) => pump(
+        tester,
+        key: key,
+        layout: _layoutAt(operationId),
+        target: _y,
+        tag: tag,
+        drops: drops,
+        unsigned: unsigned,
+        closing: closing,
+        read: () => (reads..add(Completer<List<Bookmark>>())).last.future,
+      );
+
+      /// Answers the newest read of the refs with a ref per entry of [refs], its name and its change.
+      Future<void> answer(WidgetTester tester, Map<String, String> refs) async {
+        expect(reads.last.isCompleted, isFalse, reason: 'the refs are read once per operation');
+        reads.last.complete(<Bookmark>[
+          for (final MapEntry<String, String>(key: name, value: target) in refs.entries) localRow(name, target),
+        ]);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      String? command(WidgetTester tester) => text(tester, 'move-sheet-command');
+
+      for (final tag in <bool>[false, true]) {
+        testWidgets(
+          '${tag ? 'tags' : 'bookmarks'}: the old rows stay with Move and ↩ off until the new ones are read',
+          (
+            tester,
+          ) async {
+            await at(tester, 'op1', tag: tag);
+            await answer(tester, <String, String>{'one': _z, 'two': _z});
+            expect(move(tester).onPressed, isNotNull);
+            await at(tester, 'op2', tag: tag);
+            expect(reads, hasLength(2));
+            expect(row('one'), findsOneWidget);
+            expect(move(tester).onPressed, isNull);
+            await press(tester, LogicalKeyboardKey.enter);
+            expect(confirmed, isEmpty);
+            await answer(tester, <String, String>{'two': _z, 'three': _z});
+            expect(row('one'), findsNothing);
+            expect(row('three'), findsOneWidget);
+          },
+        );
+      }
+
+      testWidgets('each row is checked again, and an old check that lands late does not count', (tester) async {
+        final old = Completer<void>();
+        final drops = _Drops((_) => _outcome())..gate = old;
+        await at(tester, 'op1', drops: drops);
+        await answer(tester, <String, String>{'one': _z});
+        expect(drops.calls, hasLength(1));
+        drops.gate = null;
+        await at(tester, 'op2', drops: drops);
+        expect(drops.calls, hasLength(1), reason: 'nothing to check before the refs are read');
+        await answer(tester, <String, String>{'one': _t});
+        expect(drops.calls, hasLength(2));
+        expect(move(tester).onPressed, isNotNull);
+        // The fake answers when its gate opens: this is the answer for the old operation.
+        drops.answer = (_) => _outcome(backwards: true);
+        old.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(find.textContaining(RegExp('backwards|sideways')), findsNothing);
+      });
+
+      testWidgets('an old read that lands late does not count', (tester) async {
+        await at(tester, 'op1');
+        await at(tester, 'op2');
+        expect(reads, hasLength(2));
+        reads.first.complete(<Bookmark>[localRow('old', _z)]);
+        await tester.pump();
+        await tester.pump();
+        expect(text(tester, 'move-sheet-empty'), 'Reading bookmarks…');
+        await answer(tester, <String, String>{'new': _z});
+        expect(row('new'), findsOneWidget);
+      });
+
+      testWidgets('the read fails: the line says so; the next landing reads again', (tester) async {
+        await at(tester, 'op1');
+        await answer(tester, <String, String>{'one': _z, 'two': _z});
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await at(tester, 'op2');
+        reads.last.completeError(const ZanshinFfiException('jj.io_error', 'disk'));
+        await tester.pump();
+        await tester.pump();
+        expect(text(tester, 'move-sheet-empty'), 'Couldn’t read the bookmarks');
+        expect(move(tester).onPressed, isNull);
+        await at(tester, 'op3');
+        expect(text(tester, 'move-sheet-empty'), 'Reading bookmarks…');
+        await answer(tester, <String, String>{'one': _z, 'two': _z});
+        expect(command(tester), 'jj bookmark move one --to yyyyyyyy', reason: 'the first row, as at the first read');
+      });
+
+      testWidgets('the keyboard stays on its ref, and VoiceOver hears no other one', (tester) async {
+        final List<String> announced = recordAnnouncements(tester);
+        await at(tester, 'op1');
+        await answer(tester, <String, String>{'b': _z, 'c': _z});
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(announced, <String>['b', 'c']);
+        await at(tester, 'op2');
+        await answer(tester, <String, String>{'a': _z, 'b': _z, 'c': _t});
+        expect(command(tester), 'jj bookmark move c --to yyyyyyyy');
+        expect(announced.skip(2).toSet().difference(<String>{'c'}), isEmpty);
+      });
+
+      testWidgets('the same ref moves backwards now: VoiceOver hears it with its direction', (tester) async {
+        final List<String> announced = recordAnnouncements(tester);
+        final drops = _Drops((_) => _outcome());
+        await at(tester, 'op1', drops: drops);
+        await answer(tester, <String, String>{'one': _z});
+        expect(announced, <String>['one']);
+        drops.answer = (_) => _outcome(backwards: true);
+        await at(tester, 'op2', drops: drops);
+        await answer(tester, <String, String>{'one': _t});
+        expect(announced.skip(1), <String>['one, backwards']);
+      });
+
+      testWidgets('a push takes the commits off the remote now: the warning says so', (tester) async {
+        final tracked = <String, String>{};
+        final FakeGraphDrops drops = _history(tracked: tracked);
+        await at(tester, 'op1', drops: drops);
+        await answer(tester, <String, String>{'feature/auth-flow': _t});
+        await pause(tester);
+        expect(find.text(_en.dragBackwardsWarning), findsOneWidget);
+        // `jj git push` in a terminal.
+        tracked['feature/auth-flow'] = _t;
+        await at(tester, 'op2', drops: drops);
+        await answer(tester, <String, String>{'feature/auth-flow': _t});
+        await pause(tester);
+        expect(find.text(_en.dragBackwardsWarningRemote), findsOneWidget);
+      });
+
+      testWidgets('the ref under the keyboard is far down now: the list shows it', (tester) async {
+        final older = <String, String>{for (var i = 0; i < 40; i++) 'v1.$i': _z};
+        final newer = <String, String>{for (var i = 0; i < 40; i++) 'v3.$i': _z};
+        await at(tester, 'op1', tag: true);
+        await answer(tester, <String, String>{'v2': _z, ...newer});
+        expect(row('v2').hitTestable(), findsOneWidget);
+        await at(tester, 'op2', tag: true);
+        await answer(tester, <String, String>{...older, 'v2': _z, ...newer});
+        await tester.pump();
+        expect(command(tester), startsWith('jj tag set v2 '));
+        expect(row('v2').hitTestable(), findsOneWidget);
+        // The other rows that are not built when the keyboard goes to them: both ends of the list.
+        for (final (LogicalKeyboardKey toEnd, String name) in <(LogicalKeyboardKey, String)>[
+          (LogicalKeyboardKey.end, 'v3.39'),
+          (LogicalKeyboardKey.home, 'v1.0'),
+          (LogicalKeyboardKey.arrowUp, 'v3.39'),
+        ]) {
+          await press(tester, toEnd);
+          expect(command(tester), startsWith('jj tag set $name '));
+          expect(tester.getRect(row(name)).bottom, lessThanOrEqualTo(tester.getRect(find.byType(ListView)).bottom));
+          expect(row(name).hitTestable(), findsOneWidget);
+        }
+      });
+
+      for (final (what, refs) in <(String, Map<String, String>)>[
+        ('is deleted', <String, String>{'one': _z}),
+        ('is on this change now', <String, String>{'one': _z, 'two': _y}),
+      ]) {
+        testWidgets('the ref under the keyboard $what: no row, and Move is off', (tester) async {
+          await at(tester, 'op1');
+          await answer(tester, <String, String>{'one': _z, 'two': _z});
+          await press(tester, LogicalKeyboardKey.arrowDown);
+          await at(tester, 'op2');
+          await answer(tester, refs);
+          expect(row('one'), findsOneWidget);
+          expect(row('two'), findsNothing);
+          expect(command(tester), ' ');
+          expect(move(tester).onPressed, isNull);
+          // With no keyboard row ↩ reaches the field, and a submit unfocuses it.
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pump();
+          expect(confirmed, isEmpty);
+          expect(
+            tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+            isTrue,
+            reason: 'so ↓ still goes to a row',
+          );
+          await at(tester, 'op3');
+          await answer(tester, <String, String>{'one': _z, 'two': _z});
+          expect(command(tester), ' ', reason: 'it never goes to a row by itself');
+        });
+      }
+
+      testWidgets('nothing matched the text and now a ref does: the keyboard is on it', (tester) async {
+        await at(tester, 'op1');
+        await answer(tester, <String, String>{'one': _z});
+        await tester.enterText(find.byType(EditableText), 'two');
+        await tester.pump();
+        await at(tester, 'op2');
+        await answer(tester, <String, String>{'one': _z, 'two': _z});
+        expect(command(tester), 'jj bookmark move two --to yyyyyyyy');
+      });
+
+      testWidgets('Esc closed the list before: it stays closed, and the next Esc cancels', (tester) async {
+        await at(tester, 'op1');
+        await answer(tester, <String, String>{'one': _z});
+        await press(tester, LogicalKeyboardKey.escape);
+        await at(tester, 'op2');
+        await answer(tester, <String, String>{'two': _z});
+        expect(row('two'), findsOneWidget);
+        expect(command(tester), ' ');
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(cancelled, 1);
+      });
+
+      testWidgets('Esc before the refs are read: the list stays closed, and the next Esc cancels', (tester) async {
+        await at(tester, 'op1');
+        await press(tester, LogicalKeyboardKey.escape);
+        await answer(tester, <String, String>{'one': _z});
+        expect(row('one'), findsOneWidget);
+        expect(command(tester), ' ');
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(cancelled, 1);
+      });
+
+      testWidgets('another layout of the same operation: nothing is read or checked again', (tester) async {
+        final drops = _Drops((_) => _outcome());
+        await at(tester, 'op1', drops: drops);
+        await answer(tester, <String, String>{'one': _z});
+        await at(tester, 'op1', drops: drops);
+        expect(reads, hasLength(1));
+        expect(drops.calls, hasLength(1));
+        expect(move(tester).onPressed, isNotNull);
+      });
+
+      testWidgets('while it closes: the rows and the line stay as they are, and jj is asked nothing', (tester) async {
+        final counted = <String>[];
+        Future<int?> unsigned(String name) async {
+          counted.add(name);
+          return 2;
+        }
+
+        await at(tester, 'op1', tag: true, unsigned: unsigned);
+        await answer(tester, <String, String>{'one': _z});
+        await pause(tester);
+        final Finder line = find.byKey(const ValueKey<String>('move-sheet-unsigned'));
+        expect(line, findsOneWidget);
+        await at(tester, 'op2', tag: true, unsigned: unsigned, closing: true);
+        expect(reads, hasLength(1));
+        expect(move(tester).onPressed, isNotNull);
+        expect(line, findsOneWidget);
+        expect(counted, <String>['one']);
+      });
+
+      group('while ↩ on a tag waits for the answer', () {
+        late List<Completer<int?>> counts;
+        Future<int?> unsigned(String _) => (counts..add(Completer<int?>())).last.future;
+
+        /// The picker at `op1` with ↩ pressed on `one`, then at `op2`, where the refs are [after].
+        Future<void> landWaiting(WidgetTester tester, Map<String, String> after) async {
+          counts = <Completer<int?>>[];
+          await at(tester, 'op1', tag: true, unsigned: unsigned);
+          await answer(tester, <String, String>{'one': _z, 'two': _z});
+          await press(tester, LogicalKeyboardKey.enter);
+          expect(counts, hasLength(1));
+          expect(move(tester).busy, isTrue);
+          await at(tester, 'op2', tag: true, unsigned: unsigned);
+          await answer(tester, after);
+          counts.first.complete();
+          await tester.pump();
+          expect(confirmed, isEmpty, reason: 'the old answer does not count');
+          expect(move(tester).busy, isTrue);
+          expect(counts, hasLength(2));
+        }
+
+        testWidgets('the new answer has nothing to warn of: one move', (tester) async {
+          await landWaiting(tester, <String, String>{'one': _z, 'two': _z});
+          counts.last.complete();
+          await tester.pump();
+          expect(confirmed.single, isA<GraphTagSet>().having((a) => a.names, 'names', <String>['one']));
+          expect(move(tester).busy, isFalse);
+        });
+
+        testWidgets('the new answer warns: the line and no move', (tester) async {
+          await landWaiting(tester, <String, String>{'one': _z, 'two': _z});
+          counts.last.complete(2);
+          await tester.pump();
+          await tester.pump();
+          expect(confirmed, isEmpty);
+          expect(text(tester, 'move-sheet-unsigned'), startsWith('Moving the tag here makes 2 commits immutable'));
+          expect(move(tester).busy, isFalse);
+        });
+
+        testWidgets('the tag is gone: no move', (tester) async {
+          await landWaiting(tester, <String, String>{'two': _z});
+          counts.last.complete();
+          await tester.pump();
+          expect(confirmed, isEmpty);
+          expect(move(tester).busy, isFalse);
+        });
+
+        testWidgets('the refs are read last: Move is busy until then, and one move', (tester) async {
+          Future<void> answerCounts() async {
+            for (final Completer<int?> count in counts.where((count) => !count.isCompleted)) {
+              count.complete();
+            }
+            await tester.pump();
+            await tester.pump();
+          }
+
+          await landWaiting(tester, <String, String>{'one': _z, 'two': _z});
+          await at(tester, 'op3', tag: true, unsigned: unsigned);
+          await answerCounts();
+          await answerCounts();
+          expect(move(tester).busy, isTrue);
+          expect(confirmed, isEmpty);
+          await answer(tester, <String, String>{'one': _z, 'two': _z});
+          await answerCounts();
+          expect(move(tester).busy, isFalse);
+          expect(confirmed.single, isA<GraphTagSet>().having((a) => a.names, 'names', <String>['one']));
+        });
+      });
+
+      testWidgets('a waiting ↩ on a bookmark that moves forward now: one move, without a warning', (tester) async {
+        final gate = Completer<void>();
+        final FakeGraphDrops drops = _history()..gates[DropsQuestion.push] = gate;
+        await at(tester, 'op1', drops: drops);
+        await answer(tester, <String, String>{'feature/auth-flow': _t});
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(move(tester).busy, isTrue);
+        drops.bookmarks['feature/auth-flow'] = _z;
+        final check = Completer<void>();
+        drops.gates[DropsQuestion.direction] = check;
+        await at(tester, 'op2', drops: drops);
+        gate.complete();
+        await tester.pump();
+        expect(move(tester).busy, isTrue, reason: 'the refs are not read yet');
+        await answer(tester, <String, String>{'feature/auth-flow': _z});
+        expect(move(tester).busy, isTrue, reason: 'jj has not told the direction yet');
+        check.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(move(tester).busy, isFalse);
+        expect(confirmed.single.command, 'jj bookmark move feature/auth-flow --to $_y');
+        expect(find.textContaining(_en.dragBackwardsWarning), findsNothing);
+      });
+
+      testWidgets('a waiting ↩ on a divergent @ that the snapshot rewrites: Move still runs on @', (tester) async {
+        GraphLayout divergent(String operationId, {required String commit}) => handLayout(
+          <(String, int, int)>[(commit, 1, 0), (_y, 0, 0)],
+          edges: const <(int, int)>[(0, 1)],
+          workingCopy: 0,
+          changeIds: const <String>['dddddddddddd', _y],
+          flags: const <int>[RecordedGraphLayout.flagDivergent, 0],
+          offsets: const <int?>[0, null],
+          operationId: operationId,
+        );
+        final counts = <Completer<int?>>[];
+        final String before = 'a' * 40;
+        Future<void> show(GraphLayout layout) => pump(
+          tester,
+          key: key,
+          tag: true,
+          target: before,
+          layout: layout,
+          read: () async => <Bookmark>[localRow('one', _y)],
+          unsigned: (_) => (counts..add(Completer<int?>())).last.future,
+        );
+        await show(divergent('op1', commit: before));
+        await press(tester, LogicalKeyboardKey.enter);
+        await show(divergent('op2', commit: 'b' * 40));
+        counts.first.complete();
+        await tester.pump();
+        counts.last.complete();
+        await tester.pump();
+        expect(confirmed.single, isA<GraphTagSet>().having((a) => a.revision, 'revision', '@'));
+      });
+    });
   });
 }
 
@@ -680,7 +1090,8 @@ FakeGraphDrops _history({Map<String, String> tracked = const <String, String>{}}
     _w: <String>[_z],
     _z: <String>[],
   },
-  bookmarks: const <String, String>{
+  // Not const: a test moves a bookmark, as a command in a terminal does.
+  bookmarks: <String, String>{
     'here': _z,
     'feature/auth-flow': _t,
     'feature/onboarding/pager': _w,
@@ -690,3 +1101,14 @@ FakeGraphDrops _history({Map<String, String> tracked = const <String, String>{}}
 
 ActionOutcome _outcome({ActionStatus status = ActionStatus.available, bool backwards = false, ActionRefusal? r}) =>
     ActionOutcome(status: status, refusal: r, combinedDescriptionNeeded: false, movesBackwards: backwards);
+
+/// The graph as it stands at [operationId].
+GraphLayout _layoutAt(String? operationId) => handLayout(
+  <(String, int, int)>[(_t, 3, 0), (_y, 2, 0), (_w, 2, 1), (_z, 1, 0)],
+  edges: const <(int, int)>[(0, 1), (1, 3), (2, 3)],
+  prefixLengths: const <int>[2, 2, 2, 2],
+  contents: <GraphCommitContent?>[
+    for (final String key in <String>[_t, _y, _w, _z]) GraphCommitContent(subject: 'about ${key[0]}'),
+  ],
+  operationId: operationId,
+);

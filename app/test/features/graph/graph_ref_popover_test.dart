@@ -12,11 +12,20 @@ import '../../helpers/shell_host.dart';
 
 /// A focusable [opener] and, while [open], a popover beside a card; [onCancel] runs on Esc and dismiss.
 class _Host extends StatelessWidget {
-  const _Host(this.opener, {required this.open, this.closing = false, this.onCancel});
+  const _Host(
+    this.opener, {
+    required this.open,
+    this.closing = false,
+    this.busy = false,
+    this.onConfirm,
+    this.onCancel,
+  });
 
   final FocusNode opener;
   final bool open;
   final bool closing;
+  final bool busy;
+  final VoidCallback? onConfirm;
   final VoidCallback? onCancel;
 
   @override
@@ -33,7 +42,8 @@ class _Host extends StatelessWidget {
               id: const ZsChangeId('srkvzmop'),
               command: '',
               confirmLabel: 'Rename',
-              onConfirm: () {},
+              onConfirm: onConfirm ?? () {},
+              busy: busy,
               onCancel: onCancel ?? () {},
               identifier: 'popover',
               closing: closing,
@@ -86,6 +96,27 @@ void main() {
     expect(closingNode.getSemanticsData().hasAction(SemanticsAction.dismiss), isFalse);
     handle.dispose();
   });
+
+  testWidgets('busy: VoiceOver hears it at the button, and a press does nothing', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final opener = FocusNode(debugLabel: 'opener');
+    addTearDown(opener.dispose);
+    var confirmed = 0;
+    final Finder button = find.bySemanticsIdentifier('popover-confirm');
+    Future<void> show({required bool busy}) =>
+        tester.pumpWidget(_Host(opener, open: true, busy: busy, onConfirm: () => confirmed++));
+    await show(busy: true);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getSemantics(button), isSemantics(label: 'Rename', value: 'busy'));
+    await tester.tap(button);
+    expect(confirmed, 0);
+    await show(busy: false);
+    expect(tester.getSemantics(button), isSemantics(label: 'Rename', value: ''));
+    await tester.tap(button);
+    expect(confirmed, 1);
+    handle.dispose();
+  });
+
   const overlay = Size(1200, 800);
   const popover = Size(320, 200);
 

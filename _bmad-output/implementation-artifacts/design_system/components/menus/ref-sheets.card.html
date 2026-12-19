@@ -81,7 +81,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           </div>
         </div>
         <div className="c">
-          <div className="cap"><b>Move to…</b> · from the bookmark chip: the field takes any revision jj can read. When the move is not a fast-forward, the drag’s sentence stands below the field, and VoiceOver hears it. Here a commit left behind is on the remote’s bookmark too, so the second sentence follows. ↩ before jj has answered waits for the answer and shows the warning first; the next ↩ moves. A text jj cannot read gets no warning: jj answers on Move.</div>
+          <div className="cap"><b>Move to…</b> · from the bookmark chip: the field takes any revision jj can read. When the move is not a fast-forward, the drag’s sentence stands below the field, and VoiceOver hears it. Here a commit left behind is on the remote’s bookmark too, so the second sentence follows. ↩ before jj has answered waits for the answer and shows the warning first; the next ↩ moves. While it waits, Move is <code>busy</code>. A text jj cannot read gets no warning: jj answers on Move.</div>
           <div className="stage">
             <Card bookmarks={["feature/auth-flow"]}/>
             <Pop title="Move feature/auth-flow to" verb="Move" cmd="jj bookmark move feature/auth-flow --to 'trunk()'" style={{ left: 186, top: 18 }}>
@@ -91,7 +91,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           </div>
         </div>
         <div className="c">
-          <div className="cap"><b>Move a bookmark here</b> · the bookmark popover’s Move existing here… (360 wide): the field filters jj’s bookmarks (case-insensitive), each row the top search’s with its change now; a move that is not a fast-forward carries <i>backwards</i> or <i>sideways</i> (by ancestry). While the keyboard is on such a row, the same warning stands below the list. VoiceOver hears the row (<i>feature/onboarding/pager, backwards</i>) and then the warning.</div>
+          <div className="cap"><b>Move a bookmark here</b> · the bookmark popover’s Move existing here… (360 wide): the field filters jj’s bookmarks (case-insensitive), each row the top search’s with its change now; a move that is not a fast-forward carries <i>backwards</i> or <i>sideways</i> (by ancestry). While the keyboard is on such a row, the same warning stands below the list. VoiceOver hears the row (<i>feature/onboarding/pager, backwards</i>) and then the warning. Move and ↩ are off until jj has told the row’s direction, and while the list is read again because the repository changed. Move is <code>busy</code> while a confirm waits for the sentence.</div>
           <div className="stage" style={{ height: 380 }}>
             <Card width={132}/>
             <Pop move title="Move a bookmark here" verb="Move" cmd={"jj bookmark move feature/onboarding/pager --to " + ON.id} style={{ left: 146, top: 18 }}>
@@ -104,7 +104,7 @@ body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-si
           </div>
         </div>
         <div className="c">
-          <div className="cap"><b>Move a tag here</b> · from the tag circle on the card’s bottom edge, so the popover opens at that height. A tag moves only with <code>--allow-move</code>, which the note says. A tag a remote holds warns instead: moving it changes a published tag.</div>
+          <div className="cap"><b>Move a tag here</b> · from the tag circle on the card’s bottom edge, so the popover opens at that height. A tag moves only with <code>--allow-move</code>, which the note says. A tag a remote holds warns instead: moving it changes a published tag. Move and ↩ are off while the list is read again because the repository changed. Move is <code>busy</code> while a confirm waits for what jj says about unsigned commits.</div>
           <div className="stage" style={{ height: 380 }}>
             <Card top={60} width={132} hover onTag={() => {}}/>
             <Pop move title="Move a tag here" verb="Move" cmd={"jj tag set v1.5.0-rc1 -r " + ON.id + " --allow-move"} style={{ left: 146, top: 70 }}>

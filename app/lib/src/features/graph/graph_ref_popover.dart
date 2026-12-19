@@ -42,7 +42,7 @@ Offset graphRefPopoverOffset({required Size overlay, required Size child, requir
 /// ([graphRefPopoverOffset]), [width] wide on the menu material with padding 12 and its parts 8 apart: the head (the
 /// bold [title] over the dim "on ‹[id]› ‹[subject]›"), [children], the [command] in a quiet box, and the footer — the
 /// [note] (default "↩ ‹[confirmLabel]› · Esc cancels") left and the small primary button right, which runs [onConfirm]
-/// (null disables it). No Cancel button.
+/// (null disables it) and is [busy] while a confirm waits. No Cancel button.
 ///
 /// Esc, a click outside or VoiceOver's dismiss runs [onCancel]; after Esc, once [closing] or when it leaves, the focus
 /// goes back to what had it when the popover opened. After
@@ -67,6 +67,7 @@ class GraphRefPopover extends StatefulWidget {
     this.subject,
     this.note,
     this.initialFocus,
+    this.busy = false,
     this.closing = false,
     this.onClosed,
     super.key,
@@ -107,6 +108,9 @@ class GraphRefPopover extends StatefulWidget {
 
   /// Runs on the small primary button; null disables it.
   final VoidCallback? onConfirm;
+
+  /// Whether a confirm waits for jj's answer: the button shows it and takes no press.
+  final bool busy;
 
   /// Runs on Esc and a click outside.
   final VoidCallback onCancel;
@@ -368,6 +372,7 @@ class _Footer extends StatelessWidget {
         ZsButton(
           label: label,
           variant: ZsButtonVariant.primary,
+          busy: popover.busy,
           identifier: '${popover.identifier}-confirm',
           onPressed: popover.onConfirm,
         ),

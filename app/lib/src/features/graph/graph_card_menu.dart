@@ -1150,11 +1150,14 @@ GraphUnsignedRead? _unsignedOn(GraphTagUnsigned? tagUnsigned, String key, {requi
   _ => null,
 };
 
-/// What moving the bookmark [name] to a typed revision leaves behind, over [drops]; null without them, or for a sheet
-/// that moves no bookmark.
-GraphPopoverRead<bool>? _backwardsOf(GraphDrops? drops, String? name) => drops == null || name == null
-    ? null
-    : (revision) => graphTypedMoveLeavesBehind(drops, name: name, revision: revision);
+/// What moving the bookmark [name] to a typed revision leaves behind, over [model]'s drops; null without them, or for a
+/// sheet that moves no bookmark.
+GraphPopoverRead<bool>? _backwardsOf(GraphViewModel model, String? name) {
+  final GraphDrops? drops = model.drag.drops;
+  return drops == null || name == null
+      ? null
+      : (revision) => graphTypedMoveLeavesBehind(drops, name: name, revision: revision);
+}
 
 /// One shown popover: what it asks for, the change it acts on, that change's id and subject, and where it hangs.
 typedef _SheetAsk = ({GraphSheetRequest request, String key, ZsChangeId id, String? subject, GraphRefAnchor anchor});
@@ -1185,7 +1188,6 @@ class _NameSheetHost extends StatelessWidget {
         // A divergent @ runs as `@`, and the command shows it, as the card menu's rows do.
         final String run = _runKeyIn(model.layout, ask.key);
         final ZsChangeId shown = run == ask.key ? ask.id : ZsChangeId(run);
-        final GraphDrops? drops = model.drag.drops;
         // Each confirm is bound to this request rather than the one showing when it runs.
         return Positioned.fill(
           child: switch (ask.request) {
@@ -1195,7 +1197,8 @@ class _NameSheetHost extends StatelessWidget {
               id: shown,
               subject: ask.subject,
               unsigned: _unsignedOn(tagUnsigned, ask.key, tag: request.tag),
-              backwards: _backwardsOf(drops, request.moves),
+              backwards: _backwardsOf(model, request.moves),
+              operationId: model.layout?.operationId,
               closing: popover.closing,
               onClosed: popover.closed,
               onCancel: popover.close,
@@ -1209,7 +1212,7 @@ class _NameSheetHost extends StatelessWidget {
               subject: ask.subject,
               layout: model.layout,
               content: model.layout == null ? null : model.content,
-              drops: drops,
+              drops: model.drag.drops,
               read: read,
               unsigned: _unsignedOn(tagUnsigned, ask.key, tag: tag),
               closing: popover.closing,
