@@ -39,6 +39,9 @@ deferred:
     location: >-
       app/lib/src/app/menu/app_menu_model.dart:229; app/macos/Runner/WindowFrameStore.swift:656
     severity: medium
+    resolved: >-
+      2026-12-19 — fixed (plan-14-135-closing-run, commit 4961781b): About Zanshin is grey while a dialog is open; a panel
+      that was open before stays behind the dialog and gives the keyboard back to it.
 ---
 
 <intent-contract>
