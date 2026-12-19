@@ -53,6 +53,9 @@ deferred:
       app/lib/src/features/graph/diff_selection_scope.dart, `_selected`, `updateLastSelectionEdgeLocation`,
       `didChangeSelectables`
     severity: medium
+    resolved: >-
+      2026-12-19 — fixed (plan-14-131-closing-run, commit 84a5bcf0): the delegate keeps each end of the selection by the
+      text of its line and its characters, and finds that line again after the change.
   - summary: >-
       In the diff, a press on the horizontal scroll bar clears the selection, so a line selected by a triple click is no
       longer selected after one drags the bar to see it.
@@ -67,6 +70,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_view.dart, `_DiffSelection`, around the diff's `ZsScrollArea`
     severity: medium
+    resolved: >-
+      2026-12-19 — fixed (plan-14-131-closing-run, commit 84a5bcf0): each bar of `ZsScrollArea` takes its press for
+      itself, so the press no longer reaches the selection.
 ---
 
 <intent-contract>
