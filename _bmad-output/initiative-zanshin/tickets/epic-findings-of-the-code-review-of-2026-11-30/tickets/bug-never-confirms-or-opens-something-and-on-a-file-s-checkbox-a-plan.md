@@ -41,6 +41,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/content/ProjectRow.jsx:42
     severity: medium
+    resolved: >-
+      2026-12-19 — fixed (plan-14-136-closing-run, commit 0ce1125b): every listed place lets ⌃↩ pass, and a listener in
+      `Button.jsx` stops the browser's own click on it; a project's row opens its menu on the two menu keys.
   - summary: >-
       In the design system's `FileRow` each row and its checkbox are Tab stops, while the app's file list is one.
     evidence: |-
@@ -50,6 +53,9 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/content/FileRow.jsx:29
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-136-closing-run, commit 0ce1125b): the kit's file list is one Tab stop, the current
+      row, and the box takes no focus.
   - summary: >-
       The graph's cards read the keyboard's right-click with their own code instead of the shared `zsMenuKeys`.
     evidence: |-
@@ -60,6 +66,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_view.dart:348
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-136-closing-run, commit 0ce1125b): the cards use `zsMenuKeys`; F10 opens the menu with
+      ⇧ alone, the context-menu key without ⌘, ⌥ or ⌃.
   - summary: >-
       A held context-menu key or ⇧F10 opens the menu of a bookmark row, a chip or an absent parent's id again after Esc.
     evidence: |-
@@ -69,6 +78,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart (`_MenuTabStop`); app/lib/src/features/bookmarks/bookmark_row_tile.dart
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-136-closing-run, commit 0ce1125b): a held menu key no longer brings the menu back on a
+      bookmark row, a chip or an absent parent's id.
   - summary: >-
       VoiceOver gets no "Show menu" action on a parent's id that is a link; an absent parent's id, the file rows and the
       cards have it.
@@ -79,6 +91,9 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_inspector.dart (`_ParentLinkId`)
     severity: low
+    resolved: >-
+      2026-12-19 — fixed (plan-14-136-closing-run, commit 0ce1125b): the link has VoiceOver's "Show menu"; `ZsControlCore`
+      hands custom actions on.
 ---
 
 <intent-contract>
