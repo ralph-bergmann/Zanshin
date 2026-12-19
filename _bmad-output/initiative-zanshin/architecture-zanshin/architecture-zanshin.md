@@ -3,7 +3,7 @@ title: "Zanshin architecture"
 template: arch-spine
 status: final
 created: 2026-05-15
-updated: 2026-12-18
+updated: 2026-12-19
 sources:
   - docs/adr/0001-ffi-data-transport-flatbuffers.md
   - docs/adr/0002-repository-state-model-warm-loader-reload-per-operation.md
@@ -270,8 +270,10 @@ number here, and an ADR only when its reasons need room.
 - **Binds:** `app/lib/src/features/window/`, the frame, and every feature that shows a window or a dialog
 - **Prevents:** The same window twice, text lost on closing, and an app that ends too early or never.
 - **Rule:**
-  - `AppWindows` must hold every window of the app under a key and never open a key twice. Only the splash window has no
-    key. There is one project window, whichever project it shows.
+  - `AppWindows` must hold every window that Zanshin opens itself under a key and never open a key twice. Only the splash
+    window has no key. There is one project window, whichever project it shows. `AppWindows` does not hold the panels of
+    macOS, the About panel and the folder panel. A rule for every window of the app must also cover them, in the macOS
+    Runner.
   - Only the frame may open a window that is not a dialog. A feature asks for it through `AppWindowActions`.
   - A feature may open a dialog itself, but only through `ZsSheet`, which gives it a window of its own over the window
     it belongs to. When it may open is a design rule: the card `ConfirmDialog.prompt.md`, "When a dialog may open"
