@@ -334,7 +334,7 @@ void main() {
       await rig.until(() => !model.checking);
       const second = 'jj git push --remote origin --bookmark beta --tag v2';
       expect(model.command, 'jj git push --bookmark main --named mine=@-\n$second');
-      final File hook = (await tester.runAsync(() => rig.refuseMine('upstream')))!;
+      final File hook = (await tester.runAsync(() => rig.refuse('upstream', 'mine')))!;
       await tester.tap(id('push-submit'));
       await rig.until(() => model.phase == PushSheetPhase.done);
       expect(rig.pushed, isEmpty);
@@ -365,6 +365,40 @@ void main() {
       });
       await rig.close();
     });
+
+    testWidgets(
+      'origin refuses beta, which upstream does not have yet: upstream still gets it, and the result says what '
+      'each remote did',
+      (tester) async {
+        final rig = _Rig(tester);
+        await rig.openTwoRemotes();
+        final PushSheetModel model = rig.model;
+        await tester.tap(find.bySemanticsIdentifier('push-row-bookmark-docs-check'));
+        await tester.tap(find.bySemanticsIdentifier('push-row-bookmark-beta-upstream-check'));
+        await rig.until(() => !model.checking);
+        await tester.runAsync(() => rig.refuse('origin', 'beta'));
+        await tester.tap(find.bySemanticsIdentifier('push-submit'));
+        await rig.until(() => model.phase == PushSheetPhase.done);
+
+        final results = <String>[
+          for (final RichText text in tester.widgetList<RichText>(
+            find.descendant(
+              of: find.bySemanticsIdentifier('push-result-bookmark-beta'),
+              matching: find.byType(RichText),
+            ),
+          ))
+            if (text.text.toPlainText() case final String shown
+                when const <String>{'origin', 'upstream', 'rejected', 'pushed', 'not pushed'}.contains(shown))
+              shown,
+        ];
+        expect(results, <String>['origin', 'rejected', 'upstream', 'pushed']);
+        await tester.runAsync(() async {
+          expect(await rig.refs('origin', commit: rig.commits.last), <String>{'heads/main'});
+          expect(await rig.refs('upstream', commit: rig.commits.last), <String>{'heads/beta', 'heads/main'});
+        });
+        await rig.close();
+      },
+    );
 
     for (final (String gone, String others) in <(String, String)>[
       ('origin', 'Nothing was pushed.'),
@@ -571,11 +605,11 @@ class _Rig {
     if (commit != null) '--points-at=$commit',
   ])).trim().split('\n').toSet();
 
-  /// Makes [remote] refuse the bookmark `mine` and take every other, until the returned hook is deleted.
-  Future<File> refuseMine(String remote) async {
+  /// Makes [remote] refuse [bookmark] and take every other, until the returned hook is deleted.
+  Future<File> refuse(String remote, String bookmark) async {
     final hook = File('${_dir.path}/$remote.git/hooks/update')
       ..createSync(recursive: true)
-      ..writeAsStringSync('#!/bin/sh\n[ "\$1" != refs/heads/mine ]\n');
+      ..writeAsStringSync('#!/bin/sh\n[ "\$1" != refs/heads/$bookmark ]\n');
     expect((await Process.run('chmod', <String>['+x', hook.path])).exitCode, 0);
     return hook;
   }

@@ -44,6 +44,7 @@ const _configuration = RevsetConfiguration(
   name: 'Mine',
   rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.mine)],
 );
+const _graph = GraphSettings(revsetConfigs: <RevsetConfiguration>[_configuration]);
 
 /// A window that can hold unsaved edits: its key, what opens it and makes the edits, and its question.
 typedef _EditedWindow = ({String key, Future<void> Function(_Rig rig) edit, String question});
@@ -107,6 +108,8 @@ void main() {
 
         expect(rig.windows.isOpen(projectsWindowKey), isFalse);
         expect(rig.exits, <String>['exit']);
+        expect(rig.environment.configFileWrites, isEmpty);
+        expect(rig.component.settings.value.graph, _graph);
         await rig.end();
       });
     });
@@ -298,7 +301,7 @@ Future<void> _editConfigurations(_Rig rig) async {
 
 /// The app's windows as its coordinator opens them, each open one's content side by side; the project window is empty.
 class _Rig {
-  _Rig._(this.tester, this.factory, this.windows, this.component, this.repos, this.exits);
+  _Rig._(this.tester, this.factory, this.windows, this.component, this.repos, this.environment, this.exits);
 
   /// The app right after its start: with the project window for [openProject], else with Projects. [stack] is the
   /// windows' order, front window first.
@@ -335,7 +338,7 @@ class _Rig {
     await tester.runAsync(
       () => component.settings.update(
         (settings) => settings.copyWith(
-          graph: const GraphSettings(revsetConfigs: <RevsetConfiguration>[_configuration]),
+          graph: _graph,
           projects: ProjectsSettings(
             projects: <ProjectEntry>[if (openProject != null) ProjectEntry(path: openProject, name: 'open')],
             openProject: openProject,
@@ -343,7 +346,7 @@ class _Rig {
         ),
       ),
     );
-    final rig = _Rig._(tester, factory, windows, component, repos, exits);
+    final rig = _Rig._(tester, factory, windows, component, repos, environment, exits);
     await rig._start(registry);
     return rig;
   }
@@ -353,6 +356,7 @@ class _Rig {
   final AppWindows windows;
   final TestComponent component;
   final FakeProjectRepos repos;
+  final FakeProjectsEnvironment environment;
 
   /// The exits of the process, which goes on here.
   final List<String> exits;

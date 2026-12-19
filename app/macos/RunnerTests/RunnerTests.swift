@@ -1286,7 +1286,7 @@ class RunnerTests: XCTestCase {
       XCTAssertEqual(
         ours(), [confirm, push, project], "round \(round): the confirmation above Push above the project window")
 
-      store.activationChanged(active: true)
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
       XCTAssertEqual([project, push, confirm].map(\.level), [.normal, .floating, .modalPanel], "round \(round)")
       XCTAssertEqual(ours(), [confirm, push, project], "round \(round): active again, the levels keep the same order")
       withExtendedLifetime(store) {

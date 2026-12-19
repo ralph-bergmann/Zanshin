@@ -107,6 +107,21 @@ void main() {
     expect(_calls, <String>['cancel', 'confirm']);
   });
 
+  testWidgets('destructive, focus tabbed to the red button: ⌃↩ is left unhandled and neither confirms nor cancels', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_dialog());
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(_buttonFocus(tester, 'Clear history').hasPrimaryFocus, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    final bool handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(_calls, isEmpty);
+    expect(handled, isFalse, reason: 'AppKit turns only an unhandled ⌃↩ into its context-menu key');
+  });
+
   testWidgets('warn puts the conflict mark in --warn before the title', (tester) async {
     await tester.pumpWidget(_dialog(tone: ZsConfirmTone.warn));
     final ZanshinIcon mark = tester.widget<ZanshinIcon>(find.byType(ZanshinIcon));
@@ -267,7 +282,9 @@ void main() {
     expect(_buttonFocus(tester, 'Cancel').hasPrimaryFocus, isTrue);
   });
 
-  testWidgets('VoiceOver: the sheet is named by the title', (tester) async {
+  testWidgets('VoiceOver: the sheet is named by the title and offers its body, the command and both buttons', (
+    tester,
+  ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_dialog());
     await tester.pumpAndSettle();
@@ -275,6 +292,14 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Clear the operation history?')),
       isSemantics(label: 'Clear the operation history?', scopesRoute: true, namesRoute: true),
     );
+    for (final offered in const <String>[
+      'Undo can no longer reach the operations before now.',
+      'jj op abandon ..@-',
+      'Cancel',
+      'Clear history',
+    ]) {
+      expect(find.bySemanticsLabel(offered), findsOneWidget, reason: offered);
+    }
     handle.dispose();
   });
 }
