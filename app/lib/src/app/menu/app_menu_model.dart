@@ -34,7 +34,8 @@ final _log = Logger('zanshin.menu');
 /// enabled state and the full-screen item's title (Story 11.28); the runner applies it to `NSApp.mainMenu`.
 const menuStateChannel = MethodChannel('zanshin/menu_state');
 
-/// The AppKit selectors of Window › Minimize, Window › Zoom and View › Enter Full Screen.
+/// The AppKit selectors of Zanshin › About Zanshin, Window › Minimize, Window › Zoom and View › Enter Full Screen.
+const _about = 'orderFrontStandardAboutPanel:'; // l10n-ignore: an AppKit selector
 const _minimize = 'performMiniaturize:'; // l10n-ignore: an AppKit selector
 const _zoom = 'performZoom:'; // l10n-ignore: an AppKit selector
 const _fullScreen = 'toggleFullScreen:'; // l10n-ignore: an AppKit selector
@@ -46,9 +47,10 @@ const _fullScreen = 'toggleFullScreen:'; // l10n-ignore: an AppKit selector
 /// - **Key window** ([ActiveWindowTracker.keyView] through [AppWindows.keyOfView]): Close Window asks it to close as
 ///   its red button does ([AppWindows.requestClose]); grey before the first focus event.
 /// - **An open dialog** ([ZsSheet.openViews]), in whichever window, is answered first: every item that would open
-///   another window, bring one to the front or act in one is grey. These are Settings…, All Projects…, Open Recent,
-///   Project Settings…, Close Window, Find, Edit Configurations…, Reload, Projects and the graph items. Zoom In, Zoom
-///   Out, Actual Size (they scale the dialog too), Bring All to Front and About Zanshin, the system's own item, stay on.
+///   another window, bring one to the front or act in one is grey. These are About Zanshin (the system's own item, so
+///   [nativeState] greys it), Settings…, All Projects…, Open Recent, Project Settings…, Close Window, Find, Edit
+///   Configurations…, Reload, Projects and the graph items. Zoom In, Zoom Out, Actual Size (they scale the dialog too)
+///   and Bring All to Front stay on.
 /// - **Graph items** (Undo/Redo, View-graph, Change, Go) are also grey while no graph is bound, while the runner is
 ///   busy, while the working copy is stale and while a failed load stands ([GraphViewModel.actionsEnabled]), and while
 ///   another window or none is key, Undo and Redo with their plain titles and only without a focused text field.
@@ -486,9 +488,9 @@ class AppMenuModel extends ChangeNotifier {
   }
 
   /// What `zanshin/menu_state`'s `apply` gets: the toggles' checked state, by top-menu and item title in [s]'s strings,
-  /// [windowItemsEnabled] of the key window, and the full-screen item's title by selector: "Exit Full Screen" while the
-  /// key window is in full screen, else "Enter Full Screen". The engine builds its menus without validation, so AppKit
-  /// never retitles or greys these items itself.
+  /// [windowItemsEnabled] of the key window, About Zanshin as on while no dialog is open, and the full-screen item's
+  /// title by selector: "Exit Full Screen" while the key window is in full screen, else "Enter Full Screen". The engine
+  /// builds its menus without validation, so AppKit never retitles or greys these items itself.
   Map<String, Object> nativeState(AppLocalizations s) {
     final GraphPreferences? preferences = graph.value?.preferences;
     final String? key = _keyWindow;
@@ -505,7 +507,7 @@ class AppMenuModel extends ChangeNotifier {
         toggle(s.menuGroupStacks, preferences?.groupStacks ?? false),
         toggle(s.menuShowMinimap, preferences?.showMinimap ?? false),
       ],
-      'enabled': windowItemsEnabled(key, fullScreen: fullScreen),
+      'enabled': <String, bool>{...windowItemsEnabled(key, fullScreen: fullScreen), _about: !_dialogOpen},
       'titles': <String, String>{_fullScreen: fullScreen ? s.menuExitFullScreen : s.menuEnterFullScreen},
     };
   }

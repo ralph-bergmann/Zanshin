@@ -6,9 +6,14 @@ import XCTest
 
 class RunnerTests: XCTestCase {
 
-  /// A menu bar shaped like the engine's: View with the toggles and Enter Full Screen, Window with the system items.
+  /// A menu bar shaped like the engine's: the app's menu with About, View with the toggles and Enter Full Screen,
+  /// Window with the system items.
   private func menuBar() -> NSMenu {
     let bar = NSMenu()
+    let app = NSMenu(title: "Zanshin")
+    app.autoenablesItems = false
+    app.addItem(
+      withTitle: "About Zanshin", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
     let view = NSMenu(title: "View")
     view.autoenablesItems = false
     view.addItem(withTitle: "Detailed Cards", action: nil, keyEquivalent: "")
@@ -20,7 +25,7 @@ class RunnerTests: XCTestCase {
     window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
     window.addItem(
       withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
-    for menu in [view, window] {
+    for menu in [app, view, window] {
       bar.addItem(withTitle: menu.title, action: nil, keyEquivalent: "").submenu = menu
     }
     return bar
@@ -35,7 +40,10 @@ class RunnerTests: XCTestCase {
           ["menu": "View", "item": "Group Stacks", "checked": false],
           ["menu": "View", "item": "Missing", "checked": true],
         ],
-        "enabled": ["performMiniaturize:": false, "performZoom:": false, "toggleFullScreen:": true],
+        "enabled": [
+          "orderFrontStandardAboutPanel:": false, "performMiniaturize:": false, "performZoom:": false,
+          "toggleFullScreen:": true,
+        ],
         "titles": ["toggleFullScreen:": "Exit Full Screen", "missingSelector:": "Missing"],
       ]))
     let view = try XCTUnwrap(bar.item(withTitle: "View")?.submenu)
@@ -50,6 +58,7 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(view.item(withTitle: "Group Stacks")?.state, .off)
     XCTAssertEqual(fullScreen.title, "Exit Full Screen")
     XCTAssertEqual(fullScreen.isEnabled, true)
+    XCTAssertEqual(bar.item(withTitle: "Zanshin")?.submenu?.item(withTitle: "About Zanshin")?.isEnabled, false)
     XCTAssertEqual(window.item(withTitle: "Minimize")?.isEnabled, false)
     XCTAssertEqual(window.item(withTitle: "Zoom")?.isEnabled, false)
     XCTAssertFalse(
@@ -1498,24 +1507,45 @@ class RunnerTests: XCTestCase {
     }
   }
 
-  func testAWindowTheStoreDoesNotHoldBecomingKeyIsLeftAlone() throws {
-    let keys = ["xctest-restack-foreign-project", "xctest-restack-foreign-settings", "xctest-restack-foreign-confirm"]
+  func testAnAboutPanelOpenBeforeADialogStaysOpenAndTakesNoInputUntilTheAnswer() throws {
+    let keys = ["xctest-restack-about-project", "xctest-restack-about-settings", "xctest-restack-about-dialog"]
     defer { keys.forEach(frames.removeObject(forKey:)) }
     let messenger = FakeMessenger()
     let store = WindowFrameStore(messenger: messenger)
-    let (project, settings, confirm) = try confirmationOverSettings(messenger, keys: keys)
-    // Like the About panel, which the store never restores.
-    let about = plainWindow()
+    // The system's own panel, which the store never restores.
+    let before = NSApp.windows.filter(\.isVisible)
+    NSApp.orderFrontStandardAboutPanel(nil)
+    let about = try XCTUnwrap(NSApp.windows.first { $0.isVisible && !before.contains($0) })
+    defer { about.close() }
+    let (project, settings, dialog) = try confirmationOverSettings(messenger, keys: keys)
+    // Not `order(of:)`: `orderedWindows` leaves out panels.
+    let order = {
+      (NSWindow.windowNumbers(options: .allSpaces) ?? []).compactMap { NSApp.window(withWindowNumber: $0.intValue) }
+        .filter { [about, project, settings, dialog].contains($0) }
+    }
     about.makeKeyAndOrderFront(nil)
-    confirm.madeKey = 0
+    turn()
+    dialog.madeKey = 0
 
     becameKey(about)
 
-    XCTAssertEqual(order(of: [about, settings, project]), [about, settings, project], "nothing reordered")
-    XCTAssertEqual(confirm.madeKey, 0, "nothing made key")
+    XCTAssertEqual(dialog.madeKey, 1, "the dialog asked to be key again")
+    XCTAssertEqual(order(), [dialog, settings, about, project])
+    XCTAssertNil(store.admit(try mouseDown(on: about)), "a click on the panel is dropped")
+    XCTAssertEqual(about.standardWindowButton(.closeButton)?.isEnabled, false)
+    // The level while Zanshin is active; the test host normally is not.
+    dialog.level = .modalPanel
+    NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+    XCTAssertEqual(
+      order(), [dialog, settings, about, project], "nor does it cover the dialog once Zanshin is not active")
+
+    dialog.close()
+    XCTAssertTrue(about.isVisible, "still open after the answer")
+    XCTAssertEqual(about.standardWindowButton(.closeButton)?.isEnabled, true)
+    about.makeKeyAndOrderFront(nil)
+    becameKey(about)
+    XCTAssertEqual(order(), [about, settings, project], "left alone again")
     withExtendedLifetime(store) {
-      about.close()
-      confirm.close()
       settings.close()
       project.close()
     }

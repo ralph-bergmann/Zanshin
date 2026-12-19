@@ -53,6 +53,9 @@ const _wc = 'wwwwwwwwyyyyyyyy';
 const _mid = 'kmnvxoqpzzzzzzzz';
 const _base = 'pppppppprrrrrrrr';
 
+/// The AppKit selector of Zanshin › About Zanshin.
+const _about = 'orderFrontStandardAboutPanel:';
+
 const _undoKeys = SingleActivator(LogicalKeyboardKey.keyZ, meta: true);
 const _redoKeys = SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true);
 
@@ -1426,6 +1429,7 @@ void main() {
         'performMiniaturize:': minimize,
         'performZoom:': zoom,
         'toggleFullScreen:': full,
+        _about: true,
       });
     }
 
@@ -1486,20 +1490,41 @@ void main() {
     expect(checkedUnbound, <String, bool>{'Detailed Cards': false, 'Group Stacks': false, 'Show Minimap': false});
   });
 
-  testWidgets('AppMenuBar applies the native state after each build, following the key window', (tester) async {
+  testWidgets('a dialog over the project window or Projects greys About Zanshin until it is gone', (tester) async {
     final rig = _Rig();
-    final applied = <Map<Object?, Object?>>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(menuStateChannel, (call) async {
-      if (call.method == 'apply') {
-        applied.add(call.arguments as Map<Object?, Object?>);
-        rig.events.add('apply');
-      }
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(menuStateChannel, null));
+    final List<Map<Object?, Object?>> applied = _recordApplied(tester, rig);
     await rig.setUp(tester, menuBar: true);
     await tester.pump();
-    Map<Object?, Object?> enabled() => applied.last['enabled']! as Map<Object?, Object?>;
+    bool? about() => (applied.last['enabled']! as Map<Object?, Object?>)[_about] as bool?;
+    expect(about(), isTrue, reason: 'on without a dialog, also with no key window');
+
+    for (final (String key, ValueNotifier<bool> sheet) in <(String, ValueNotifier<bool>)>[
+      (mainWindowKey, rig.mainSheet),
+      (projectsWindowKey, rig.projectsSheet),
+    ]) {
+      rig.focus(key);
+      sheet.value = true;
+      await tester.pump();
+      await tester.pump();
+      expect(about(), isFalse, reason: 'a dialog over $key');
+      final int lastApply = rig.events.lastIndexOf('apply');
+      expect(lastApply, greaterThan(rig.events.lastIndexOf('setMenus')), reason: 'setMenus turns the item on again');
+
+      sheet.value = false;
+      await tester.pump();
+      await tester.pump();
+      expect(about(), isTrue, reason: 'no dialog over $key any more');
+    }
+  });
+
+  testWidgets('AppMenuBar applies the native state after each build, following the key window', (tester) async {
+    final rig = _Rig();
+    final List<Map<Object?, Object?>> applied = _recordApplied(tester, rig);
+    await rig.setUp(tester, menuBar: true);
+    await tester.pump();
+    // The window items; About follows the dialogs, not the key window.
+    Map<Object?, Object?> enabled() =>
+        Map<Object?, Object?>.of(applied.last['enabled']! as Map<Object?, Object?>)..remove(_about);
     bool? detailedCards() =>
         <Object?, Object?>{
               for (final entry in (applied.last['checked']! as List<Object?>).cast<Map<Object?, Object?>>())
@@ -1590,6 +1615,20 @@ void main() {
     );
     rig.unbindGraph();
   });
+}
+
+/// What `apply` gets on [menuStateChannel] from now on, each call also in the events of [rig].
+List<Map<Object?, Object?>> _recordApplied(WidgetTester tester, _Rig rig) {
+  final applied = <Map<Object?, Object?>>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(menuStateChannel, (call) async {
+    if (call.method == 'apply') {
+      applied.add(call.arguments as Map<Object?, Object?>);
+      rig.events.add('apply');
+    }
+    return null;
+  });
+  addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(menuStateChannel, null));
+  return applied;
 }
 
 /// Records what [PlatformMenuBar] hands the platform, instead of the channel.

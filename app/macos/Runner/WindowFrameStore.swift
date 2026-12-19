@@ -95,7 +95,7 @@ enum WindowLevelMode: String {
 /// - **Level `modal`**: `.modalPanel` while `NSApp.isActive`, `.normal` once it
 ///   resigns. While a modal window is open, one local event monitor drops the
 ///   mouse and scroll events of the app's other windows (`admit`); a dropped
-///   mouse down, or another window of the store becoming key (⌘`, the Window
+///   mouse down, or another window of the app becoming key (⌘`, the Window
 ///   menu, the Dock menu, Mission Control), puts the stack back: the window the
 ///   modal window belongs to in front of the app's other windows, the newest
 ///   modal window key and in front of it (`restack`; after a key change on the
@@ -467,6 +467,13 @@ final class WindowFrameStore {
         for (front, behind) in zip(order, order.dropFirst()).reversed() {
             front.order(.above, relativeTo: behind.windowNumber)
         }
+        // `orderedWindows` leaves out panels, so an open About panel may now lie in front of the dialog. It goes behind
+        // the window the dialog belongs to, as `restack` leaves it. A child window or a sheet moves with its parent.
+        guard let owner = dialogChain.last else { return }
+        for panel in NSApp.windows
+        where panel is NSPanel && panel.isVisible && panel.parent == nil && panel.sheetParent == nil {
+            panel.order(.below, relativeTo: owner.windowNumber)
+        }
     }
 
     /// Places a window that has no remembered frame: its requested size,
@@ -645,17 +652,17 @@ final class WindowFrameStore {
         return false
     }
 
-    /// While a dialog is open, a store window becoming key puts the stack back; the newest dialog becoming key brings
-    /// the window it belongs to in front behind it. A window the store does not hold (the About panel) stays where it
-    /// is, but only here does the store hear of it, so it is pinned now (`pinOthers`). A window the dialog owns is left
-    /// alone.
+    /// While a dialog is open, another window becoming key puts the stack back; the newest dialog becoming key brings
+    /// the window it belongs to in front behind it. A window the dialog owns is left alone. Only here does the store
+    /// hear of a window it does not hold, so one that came after the dialog is pinned now (`pinOthers`), such as the
+    /// About panel from a menu that was open already.
     ///
     /// On the next turn of the main run loop: the engine tells Flutter which view has the keyboard focus from each
     /// window's delegate, which hears of the key change after this observer. Making the dialog key here would reach
     /// Flutter first, and the other window's focus after it, so typed keys would go to that window.
     private func keyChanged(to window: NSWindow) {
         pinOthers()
-        guard let modal = modalOrder.last.flatMap({ modals[$0] }), placements[ObjectIdentifier(window)] != nil,
+        guard let modal = modalOrder.last.flatMap({ modals[$0] }),
             window === modal || !Self.belongs(window, to: modal)
         else { return }
         DispatchQueue.main.async { [weak self] in
@@ -663,13 +670,12 @@ final class WindowFrameStore {
         }
     }
 
-    /// Brings the newest modal window back key and to the front, with the windows it belongs to right behind it: an
-    /// older modal window it was opened over, and so on down to the first window that is not modal (Settings). Levels
-    /// already keep a modal window above the floating ones; this orders the windows within a level.
-    private func restack() {
-        // A modal window is held from its restore on, but stays hidden until its first frame: showing it early would
-        // show an empty window.
-        guard let newest = modalOrder.last.flatMap({ modals[$0] }), newest.isVisible else { return }
+    /// The newest modal window, then the windows it belongs to: an older modal window it was opened over, and so on
+    /// down to the first window that is not modal (Settings). Empty while there is none on screen: a modal window is
+    /// held from its restore on, but stays hidden until its first frame, and showing it early would show an empty
+    /// window.
+    private var dialogChain: [NSWindow] {
+        guard let newest = modalOrder.last.flatMap({ modals[$0] }), newest.isVisible else { return [] }
         var chain = [newest]
         while let next = chain.last.flatMap({ placements[ObjectIdentifier($0)]?.over }), next.isVisible,
             !chain.contains(next)
@@ -677,8 +683,16 @@ final class WindowFrameStore {
             chain.append(next)
             if modals[ObjectIdentifier(next)] == nil { break }
         }
+        return chain
+    }
+
+    /// Brings the newest modal window back key and to the front, with the windows it belongs to right behind it
+    /// (`dialogChain`). Levels already keep a modal window above the floating ones; this orders the windows within a
+    /// level.
+    private func restack() {
+        let chain = dialogChain
         chain.dropFirst().reversed().forEach { $0.orderFront(nil) }
-        newest.makeKeyAndOrderFront(nil)
+        chain.first?.makeKeyAndOrderFront(nil)
     }
 
     /// Disables the Window menu's entries for every window but the newest modal one while a modal window is open, and
