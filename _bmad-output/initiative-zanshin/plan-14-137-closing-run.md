@@ -34,6 +34,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_card_menu.dart (_NameSheetHost, _PopoverController), graph_move_sheet.dart (_ownChangeId)
     severity: medium
+    resolved: >-
+      2026-12-19 — handed on: ticket 14.147 (Ralph, 2026-12-19).
   - summary: >-
       The warning about unsigned commits in an open tag popover ignores a change of jj's config.
     evidence: |-
@@ -44,6 +46,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_popover_warning.dart (answerFor), graph_card_menu.dart (_unsignedOn)
     severity: low
+    resolved: >-
+      2026-12-19 — handed on: note on ticket 14.139.
   - summary: >-
       The warnings about a bookmark's move in an open ref popover, and the picker's checks of its rows, ignore a change
       of jj's config.
@@ -55,6 +59,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_popover_warning.dart (answerFor), graph_move_sheet.dart (_checks)
     severity: low
+    resolved: >-
+      2026-12-19 — handed on: note on ticket 14.139.
   - summary: >-
       For Ralph: four texts say that a busy button keeps its width, but a button without an icon grows by the spinner
       and its gap.
@@ -72,6 +78,8 @@ deferred:
       _bmad-output/implementation-artifacts/design_system/components/actions/actions.css,
       packages/zanshin_ui/lib/src/controls/zs_button.dart
     severity: low
+    resolved: >-
+      2026-12-19 — fixed: the button may grow, and the four texts say so (Ralph, 2026-12-19).
 ---
 
 <intent-contract>

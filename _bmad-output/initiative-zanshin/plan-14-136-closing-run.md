@@ -30,6 +30,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/components/content/ProjectRow.jsx (`moreButton`)
     severity: low
+    resolved: >-
+      2026-12-19 — handed on: note on ticket 14.140.
   - summary: >-
       Section E of the skill `design-artifacts` does not name the new render checks, and its count is old.
     evidence: |-
@@ -37,6 +39,8 @@ deferred:
     location: >-
       .claude/skills/design-artifacts/SKILL.md:63
     severity: low
+    resolved: >-
+      2026-12-19 — fixed: section E names the new checks and the new count (Ralph, 2026-12-19).
   - summary: >-
       The design system's UI kit still draws a parent in the inspector the old way: an id that copies itself and a jump button, without a peek and without a menu.
     evidence: |-
@@ -44,6 +48,8 @@ deferred:
     location: >-
       _bmad-output/implementation-artifacts/design_system/ui_kits/desktop/inspector.jsx:295
     severity: low
+    resolved: >-
+      2026-12-19 — handed on: note on ticket 14.140.
 ---
 
 <intent-contract>

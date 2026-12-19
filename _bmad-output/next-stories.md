@@ -269,9 +269,11 @@ Stories und in den Notes des Epics.
   mehr an jeder Checkbox. Als Nächstes, weil ⌃↩ heute löschen kann.
 - [x] **14.137** Wer ein Bookmark rückwärts verschiebt, erfährt es überall vorher, auch mit VoiceOver.
 - [ ] **14.138** Das Fenster Projects zeigt seine Dialoge im richtigen Moment: nicht über den Einstellungen, sofort nach
-  einem Drop aus dem Finder, nicht im Hintergrund.
+  einem Drop aus dem Finder, nicht im Hintergrund. Nach „Wait and Close“ kommt Zanshin nicht mehr von selbst nach vorn.
 - [ ] **14.139** Eine geänderte jj-Einstellung kommt in jedem Fenster an, auch wenn sie außerhalb von Zanshin geändert
   wurde.
+- [ ] **14.147** Ein Popover für Bookmark oder Tag schließt sich, wenn sein Change verschwunden ist, statt auf einen alten
+  Commit zu wirken.
 - [ ] **14.140** Kleine Schönheitsfehler: blasse Commit-IDs, der Mauszeiger auf kopierbaren IDs, eine Trennlinie zu viel
   im Ignore-Dialog, dazu Reste im Design-System. Nur optisch, nicht eilig.
 - [ ] **14.141** Dateien mit Code, der aus jj übertragen ist, nennen beide Lizenzen und die Herkunft. Nicht eilig, aber

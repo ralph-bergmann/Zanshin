@@ -49,6 +49,9 @@ deferred: # append-only machine-readable deferred review findings; each item car
       app/lib/src/features/projects/projects_window.dart, _closeRequested; app/lib/src/features/window/app_windows.dart,
       mayClose
     severity: medium
+    resolved: >-
+      2026-12-19 — handed on: Ralph decided that the question waits until the user is back in Zanshin; notes on
+      ticket 14.138.
 ---
 
 <intent-contract>

@@ -36,6 +36,8 @@ deferred:
     location: >-
       _bmad-output/initiative-zanshin/architecture-zanshin/architecture-zanshin.md:273
     severity: low
+    resolved: >-
+      2026-12-19 — fixed: AD-11 has the new text (Ralph, 2026-12-19).
 ---
 
 <intent-contract>
