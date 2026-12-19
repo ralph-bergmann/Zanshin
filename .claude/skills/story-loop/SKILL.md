@@ -113,6 +113,10 @@ From here on, never ask Ralph anything; collect questions for the final report.
    waits for is not its end: the run wakes up by itself, so wait for its report. If an hour brings neither a message nor
    a change in the repository, ask the run with `SendMessage`. A run was cut off when it ended with an error, or when
    its last message names neither a status nor what it waits for.
+
+   While you wait, the Stop hook `coverage-gate-reminder.sh` may ask you for `cargo make test`, because it sees the
+   run's uncommitted code and does not know the loop. Do not run the gate then and do not touch that code: the gate runs
+   at the loop end. Go on waiting.
 2. **Check the result** — the report is a claim, not proof. Read the plan (a story's is at `T find <ref>`'s `plan` path;
    check the file exists), its frontmatter `status`, and `git status --short`.
 
