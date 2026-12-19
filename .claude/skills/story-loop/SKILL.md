@@ -125,7 +125,8 @@ From here on, never ask Ralph anything; collect questions for the final report.
      subagent reads only the plan and the files listed there.
    - No check under the plan's `## Verification` is red. "Witnesses" there lists, for each change of behaviour, the test
      and the failure seen without the change, or one line says that the run changed no behaviour.
-   - `warnings:` in the plan's frontmatter is empty, apart from `oversized`: the report gives the story's size instead.
+   - `warnings:` in the plan's frontmatter is empty. Two are no fault: `oversized`, because the report gives the story's
+     size, and `multiple-goals` in a closing or fix-up run, because its prompt lists several items.
    - `pgrep -fl widgetbook/main.dart` shows no process that the preflight did not see. Stop a new one only if the run's
      report names its process id as its own. Otherwise leave it, because it may be Ralph's.
 
@@ -350,7 +351,7 @@ One block per story:
 - follow-up review passes run (per plan) and their patched counts; a `followup_review_recommended: true` still set after
   the second pass, with its named risk;
 - changes of behaviour without a witness entry, a plan without `run-rules.md` in its `context:`, and the plan's
-  `warnings:` except `oversized`.
+  `warnings:` except the two that step 2 of "Per story" calls no fault.
 
 Then, for the whole loop:
 

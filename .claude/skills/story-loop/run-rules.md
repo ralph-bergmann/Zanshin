@@ -56,7 +56,8 @@ documents) says so there in one line.
   `deferred:` list, as a map with `summary`, and with `evidence` where there is one.
 - Matching the jj CLI's observable behavior is never a decision for Ralph (Ralph, 2026-10-23): do it.
 - A change of the design system goes into the files under `_bmad-output/implementation-artifacts/design_system/` and
-  nowhere else. The loop publishes them after its gate.
+  nowhere else. A changed `.jsx` also needs its block and its hash in `_ds_bundle.js`: section E of the skill
+  `design-artifacts` says how. The loop publishes the files after its gate.
 
 ## Documents
 

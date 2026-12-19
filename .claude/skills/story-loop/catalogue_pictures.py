@@ -2,7 +2,8 @@
 
 Usage: python3 -I catalogue_pictures.py <VM service URI of the running catalogue> <folder> <use case path>...
 
-Prints one line per picture. Exit 1 when a use case does not exist or a picture is old.
+Prints one line per picture. Exit 1 when no use case is named, one does not exist or a picture is old. Such a use case
+has no file in the folder then, also none of an earlier run.
 """
 
 import base64
@@ -13,6 +14,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+if len(sys.argv) < 4:
+    sys.exit("Name the address, the folder and at least one use case.")
 URI, FOLDER, USE_CASES = sys.argv[1].rstrip("/"), Path(sys.argv[2]), sys.argv[3:]
 
 
@@ -36,6 +39,9 @@ MAIN = next(isolate["id"] for isolate in call("getVM")["isolates"] if isolate["n
 FOLDER.mkdir(parents=True, exist_ok=True)
 failed = False
 for use_case in USE_CASES:
+    files = {name: FOLDER / f"{use_case.replace('/', '-')}-{name}.png" for name in ("light", "dark")}
+    for file in files.values():
+        file.unlink(missing_ok=True)
     try:
         before = picture(use_case, "night")
         for theme, name in (("paper", "light"), ("night", "dark")):
@@ -45,9 +51,8 @@ for use_case in USE_CASES:
                 print(f"OLD PICTURE, nothing was drawn: {use_case} {name}")
                 failed = True
             else:
-                file = FOLDER / f"{use_case.replace('/', '-')}-{name}.png"
-                file.write_bytes(now)
-                print(file)
+                files[name].write_bytes(now)
+                print(files[name])
             before = now
     except RuntimeError as error:
         print(f"NO PICTURE: {error}")
