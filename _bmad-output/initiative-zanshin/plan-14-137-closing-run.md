@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, project-rules, design-and-wording]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - .claude/skills/story-loop/run-rules.md
   - _bmad-output/project-context.md
@@ -43,6 +43,34 @@ deferred:
       ImmutableReasons.invalidate (project_scope.dart, on configWrites) is the pattern for the half about configWrites; nothing calls it when the window becomes active.
     location: >-
       app/lib/src/features/graph/graph_popover_warning.dart (answerFor), graph_card_menu.dart (_unsignedOn)
+    severity: low
+  - summary: >-
+      The warnings about a bookmark's move in an open ref popover, and the picker's checks of its rows, ignore a change
+      of jj's config.
+    evidence: |-
+      Rule: architecture, AD-2, as in the item about unsigned commits. Both have one cause: the answers are dropped only at another operation, and a config change writes none. Fix them together.
+      Move to…: jj reads the typed text with the user's revset aliases. Example: type trunk() and get no warning. Point that alias at an older commit with `jj config set` in a terminal and come back. ↩ moves the bookmark backwards without the sentence.
+      Picker: jj refuses a row because immutable_heads() names a revision that does not exist. After the user has repaired the config, Move stays off with the old reason until the popover is opened again.
+      Older than this run: before it, the answers lived as long as the popover. Found by the blind-hunter and by project-rules.
+    location: >-
+      app/lib/src/features/graph/graph_popover_warning.dart (answerFor), graph_move_sheet.dart (_checks)
+    severity: low
+  - summary: >-
+      For Ralph: four texts say that a busy button keeps its width, but a button without an icon grows by the spinner
+      and its gap.
+    evidence: |-
+      Move and Create in the ref popovers are such buttons. The app (ZsButton) and the design system's Button.jsx both behave so.
+      Rule: project-context.md, "Standing documents": such a correction needs Ralph's yes and a commit of its own. The closing run had changed the first three texts, and its follow-up review took that back.
+      Question: may the button grow, so that the texts change, or must it hold its width, so that the code changes? Recommended: the texts.
+      Button.prompt.md, the point "Busy": "- Busy keeps the label. The spinner takes the icon's place, so the width holds; a button without an icon grows by the spinner and its gap."
+      state-model.card.html, the row "Busy": "spinner in the icon slot, label stays, width holds (a button without an icon grows by the spinner), <code>aria-busy</code>, clicks ignored"
+      actions.css, the comment above .zs-btn[aria-busy="true"]: "/* busy — the spinner takes the icon slot, the label stays, clicks are ignored; the width holds only with an icon */"
+      zs_button.dart, the comment of ZsButton: "[busy] puts a spinner in the icon slot and keeps the label; the width holds with an [icon], and without one the button grows by the spinner and its gap. It ignores presses and shows the `progress` cursor."
+    location: >-
+      _bmad-output/implementation-artifacts/design_system/components/actions/Button.prompt.md,
+      _bmad-output/implementation-artifacts/design_system/components/controls/state-model.card.html,
+      _bmad-output/implementation-artifacts/design_system/components/actions/actions.css,
+      packages/zanshin_ui/lib/src/controls/zs_button.dart
     severity: low
 ---
 
@@ -135,7 +163,11 @@ deferred:
 Decisions the plan leaves open:
 
 - **A popover that leaves stays as it is.** After a confirm, its own action lands while it fades out. Without this the warning line would go and the popover would shrink during the exit. `GraphNameSheet` keeps the operation it last asked at, and the picker does not follow the layout while `closing`.
-- **The id a held confirm runs with is the one of the press, as before this change.** A divergent `@` runs as `@`. jj's question takes a snapshot, which can give `@` a new commit while the confirm waits. The card's key is then the old commit, and only `@` still names the change. The first version read the id when the confirm ran; the review found that it then moved the ref to the old commit.
+- **A held confirm runs on the card as it is when the wait ends.** A divergent `@` runs as `@`, because its key is a commit id that a snapshot can replace. Two things can happen to it while the confirm waits:
+  - The snapshot of jj's own question gives `@` a new commit. The card has left the layout, and only `@` still names the change. So the id of the press stands.
+  - `jj edit` in a terminal makes another change `@`. The card is still in the layout and runs on its commit. The id of the press would put the ref on the other change.
+
+  The first version always read the id at the end, which broke the first case. The first review's fix always took the id of the press, which broke the second case.
 - **In the picker a held confirm waits for the refs and the row's check too,** because Move is off until both are there. The reads that `GraphPopoverWarning` holds wait for `_loading`, the newest read of the refs, and for `_checkReads[name]`. So the new answer can be "nothing" for a bookmark that moves forward now, and the confirm goes through.
 - **The picker's jump to a row that is not built** went to the end of the list for every row but the first. After a landing the kept row can be in the middle, so it now jumps to the row's share of the way down.
 - **Esc before the first read lands** keeps the list detached too, as in 1h. Before, the first read attached it again.
@@ -190,6 +222,59 @@ Decisions the plan leaves open:
   - `[low]` `[patch]` (design-and-wording) "Busy keeps the width" is not true for a button without an icon — patched in `Button.prompt.md`, `state-model.card.html` and the comment in `actions.css`. The same words in the comment of `zs_button.dart` stay: the plan leaves `packages/zanshin_ui` alone.
   - `[low]` `[patch]` (design-and-wording) The card tells the busy rule for one popover only — same patch as the blind-hunter's twelfth.
 
+### 2026-12-19 — Follow-up review pass
+- verdicts: 49 findings — high 0, medium 6, low 36, false 7, maybe-false 0
+- findings:
+  - `[medium]` `[defer]` (blind-hunter) After a warning, the next ↩ on a divergent `@` that a snapshot has rewritten runs on the old commit — carried: the first pass deferred that ↩ runs on a commit the graph no longer shows. Older than this run.
+  - `[low]` `[reject]` (blind-hunter) After such a snapshot jj is asked about the old commit, not about `@` — a snapshot changes only the files: the parents stay, so the answer is the same, and jj still finds the old commit by its id.
+  - `[low]` `[reject]` (blind-hunter) The popover's own question can take a snapshot, whose landing drops the answer — true after an edit that no read has seen yet. It costs one more question and never lets a move through. The fix needs the operation inside every answer of `GraphDrops`. Named under "Residual risks".
+  - `[low]` `[reject]` (blind-hunter) After a landing the question waits the 250 ms for typing again — row 1a of the contract asks for the delay, and ↩ asks at once.
+  - `[false]` `[reject]` (blind-hunter) Between jj's event and the landing of the graph the old answers still count — carried: the item says "when the graph lands at another operation". Now named under "Residual risks".
+  - `[low]` `[defer]` (blind-hunter) The picker keeps a refusal that depends on jj's config — a new deferred item beside the one about unsigned commits. Older than this run.
+  - `[low]` `[reject]` (blind-hunter) After a failed read, or when no row matched, the keyboard starts on the first row — carried for the failed read. The same holds when no row matched: the list was empty, so no ref was picked any more.
+  - `[low]` `[reject]` (blind-hunter) A held confirm asks jj again about a text the user has left — the contract keeps a held confirm held. It costs one question per landing. Ending it needs a second signal, because the picker also asks about no row while its refs are read.
+  - `[low]` `[reject]` (blind-hunter) VoiceOver hears nothing when a confirm starts to wait — the contract asks for the value "busy" at the button. The warning that follows is announced.
+  - `[low]` `[patch]` (blind-hunter) The held confirm on a bookmark in the picker has untested ways to end — patched: a test each for "still moves backwards" and "jj refuses now". The other ways run through the same code as the tests for tags.
+  - `[low]` `[patch]` (blind-hunter) 'an old answer that warns lands after it: it never shows' ends before jj is asked again — patched: it goes on past the delay and counts the questions.
+  - `[low]` `[defer]` (blind-hunter) The comment of `ZsButton` still says that the width holds — the contract leaves `packages/zanshin_ui` alone; deferred for Ralph with the exact texts.
+  - `[low]` `[reject]` (blind-hunter) The catalogue shows the busy button only after a click, and the card has no cell for *Create tag here…* — the use case says so in its comment, and "Hints" names the popovers for tags. A use case for each state in between would show no other widget.
+  - `[low]` `[patch]` (blind-hunter) "The sentence goes until jj has answered again" can be read the wrong way — patched in the entry of the design system's `readme.md`.
+  - `[false]` `[reject]` (blind-hunter) `_backwardsOf` and the inlined `title` are refactoring nobody needs — `build` may have 50 lines (`avoid_long_functions`). The analyzer refused one line more in this pass.
+  - `[medium]` `[defer]` (edge-case-hunter) With a target that has left the layout, refs already on it come back into the list — carried: part of the first deferred item.
+  - `[medium]` `[defer]` (edge-case-hunter) With a target that has left the layout, the next ↩ acts on the old commit — carried: the same item.
+  - `[medium]` `[patch]` (edge-case-hunter) ↩ waits on a divergent `@`, and `jj edit` in a terminal makes another change `@`: the ref lands on that one — patched: a held confirm runs on the card as it is by then. The id of the press stands only when the card is gone. A test for each popover.
+  - `[false]` `[reject]` (edge-case-hunter) The old answers count until the graph lands, or longer when its load fails — carried. A failed load closes the popover.
+  - `[low]` `[reject]` (edge-case-hunter) An old answer that lands between the graph's landing and the next frame counts — the gap is one frame. A covered window draws none, but then the user has changed the window and run a command while one question was out. The fix needs a reader of the model inside the controller.
+  - `[low]` `[reject]` (edge-case-hunter) The loop of `_hold` has no limit — carried.
+  - `[low]` `[reject]` (edge-case-hunter) VoiceOver repeats the row after every landing — carried.
+  - `[low]` `[reject]` (edge-case-hunter) VoiceOver hears nothing when the ref under the keyboard is gone — it needs a new text, which the contract rules out. The next ↑ or ↓ says the row.
+  - `[low]` `[reject]` (edge-case-hunter) A landing scrolls the list back to the keyboard row — carried.
+  - `[medium]` `[defer]` (edge-case-hunter) The kept row is read by its index after the filter changed, when the target has left the layout — carried: part of the first deferred item.
+  - `[low]` `[patch]` (verification-gap) No test takes the picker away while its refs are read again, and the tag's question then still reaches jj — patched: `_unsignedRead` asks nothing after dispose, with a test.
+  - `[low]` `[patch]` (verification-gap) No test moves the keyboard while the refs are read again — patched: 'the keyboard goes to another ref while the refs are read again'.
+  - `[low]` `[patch]` (verification-gap) No test has a held confirm whose move jj refuses at the new operation — patched: see the blind-hunter's tenth.
+  - `[low]` `[patch]` (verification-gap) No test notices when jj is asked twice at one operation — patched: both tests 'a waiting ↩, and the old answer…' count the questions.
+  - `[low]` `[patch]` (verification-gap) `_unsignedRead` has no check for dispose — same patch as its first gap.
+  - `[false]` `[reject]` (intent-alignment) The diff changes the plan of Story 14.137 — the loop did that in its own commit, 269259d9, which closes the two deferred items.
+  - `[low]` `[patch]` (intent-alignment) jj can still be asked after the popover is gone — patched for the picker. In the name popover one question that is already out goes on to its second half; no new one starts.
+  - `[low]` `[reject]` (intent-alignment) After a failed or empty list the keyboard starts on the first row — carried.
+  - `[false]` `[reject]` (intent-alignment) Old answers count until the graph lands, and for one frame after it — carried, and the edge-case-hunter's fifth.
+  - `[false]` `[reject]` (intent-alignment) The diff has behavior that the contract does not state — each is in the Implementation Notes with its reason. The general texts about the button are taken back.
+  - `[low]` `[reject]` (intent-alignment) The tests use scripted landings, not a command in a terminal — carried.
+  - `[low]` `[reject]` (intent-alignment) Only one test opens the picker in the whole graph view, with bookmarks — it proves that a landing reaches the picker. The way there is the same code for tags.
+  - `[false]` `[reject]` (intent-alignment) The value "busy" is tested only at a popover without a held confirm — one test takes the held confirm to the button's `busy`, the other takes `busy` to VoiceOver.
+  - `[low]` `[patch]` (intent-alignment) A held bookmark confirm in the picker whose new answer warns has no test — same patch as the blind-hunter's tenth.
+  - `[low]` `[patch]` (intent-alignment) The test of row 1d never sees the line appear by itself — patched: it does now, and ↩ waits at a third operation.
+  - `[low]` `[reject]` (intent-alignment) That a failed question ends busy is tested only for *Move to…* — `GraphPopoverWarning` does it for both popovers.
+  - `[low]` `[patch]` (intent-alignment) No test takes the picker away before the answer — same patch as the verification-gap's first.
+  - `[low]` `[reject]` (intent-alignment) `GraphPopoverWarning` has no test of its own — the tests run where the user meets it, as "What a test must prove" asks.
+  - `[low]` `[patch]` (project-rules) The run changed the general rule for a busy button in three files without Ralph's yes — patched: the three files are as before, and the change is deferred for him with its exact texts.
+  - `[low]` `[defer]` (project-rules) The answers about a bookmark's move also depend on jj's config — same new deferred item as the blind-hunter's sixth.
+  - `[medium]` `[patch]` (project-rules) A ↩ that waits over a landing can run on another change than the popover shows — same patch as the edge-case-hunter's third.
+  - `[low]` `[patch]` (project-rules) No test fails without the condition that Move is still on — same patch as the blind-hunter's tenth.
+  - `[low]` `[defer]` (design-and-wording) The comment of `ZsButton` has the old rule for the width — same deferral as the blind-hunter's twelfth.
+  - `[low]` `[defer]` (design-and-wording) The popover's head keeps the old subject and the old unique prefix of the change ID — carried: the first deferred item reads the head from the graph while the popover is open.
+
 ## Design Notes
 
 **The warning.** `answerFor(text, read, {operationId})`. Another id than the kept one clears `_answers` and `_reads` and sets `_asked` to null, before the return for `read == null`. The text then counts as new and is read after the delay. `_readOnce` remembers the id at its start: a late answer is not kept and does not notify, and it removes only an entry of its own operation from `_reads`. `_read` answers from `_answers` when it can, so neither the timer nor a held confirm asks twice.
@@ -225,11 +310,11 @@ The first row becomes the keyboard row only when the list had no rows before (fi
 **Manual checks (if no CLI):**
 - Catalogue, 'Move to…, waiting for jj', in light and dark: click Move. The button shows the spinner before the label, the hint still fits beside it, and the field keeps the focus. Compare with the Busy row of "CONTROL STATES" and with `ref-sheets.card.html`. Also look at 'Move to…, backwards' and 'Move picker, bookmark': unchanged.
 
-**Results (2026-12-19):**
-- After the review fixes, `cargo make test-app test/features/graph test/features/bookmarks test/features/sync test/l10n test/architecture test/widgetbook`: 3725 passed (3721 before the review).
-- `cargo make --allow-private test-dart-analyze`: 0 findings.
+**Results (2026-12-19, after the follow-up review):**
+- `cargo make test-app test/features/graph test/features/bookmarks test/features/sync test/l10n test/architecture test/widgetbook`: 3731 passed (3725 before this pass).
+- `cargo make --allow-private test-dart-analyze`: first 1 finding, `build` of `_NameSheetHost` with 51 lines of code. After the fix, which makes `pressed` of `_runKeyIn` positional: 0 findings, and `cargo make test-app test/features/graph` again: 2151 passed.
 - `dart format --line-length 120 --set-exit-if-changed` on `lib/src/features/graph`, `test/features/graph` and `widgetbook/folders/graph.dart`: no change.
-- Catalogue: passed, see "Auto Run Result".
+- Catalogue: passed again, see "Auto Run Result".
 - The full gate did not run: the loop runs it once at its end.
 
 **Witnesses.** Seen failing before the change:
@@ -267,23 +352,35 @@ From the review. The first four were seen failing on the code before the fix, th
 | 1c | move sheet, 'the refs are read last: Move is busy until then, and one move' | — | the same |
 | 1c | move sheet, 'a waiting ↩ on a divergent @ that the snapshot rewrites…' | — | `Expected: @`, `Actual: aaaaaaaaaa ...` |
 | 1g | move sheet, 'the ref under the keyboard … no row, and Move is off' (2 tests) | — | `Expected: true`, `Actual: <false>`: the field had lost the focus |
-| 1c | card menu, '↩ waits on a divergent @ that the snapshot rewrites…' | the id read when the confirm runs, as before the review | `Expected: @`, `Actual: wwwwwwwwww ...` |
+| 1c | card menu, '↩ waits on a divergent @ that the snapshot rewrites…' | the id read only when the confirm runs (seen again in the follow-up review, for both popovers) | `Expected: @`, `Actual: wwwwwwwwww ...` |
 | 1e | move sheet, 'a push takes the commits off the remote now…' | the answer kept over the landing | `Found 0 widgets with text "The bookmark leaves commits behind. A push…"` |
 | 1f | move sheet, 'the same ref moves backwards now…' | the spoken row kept while its check is out | `Expected: ['one, backwards']`, `Actual: []` |
 | 1f | move sheet, 'the ref under the keyboard is far down now…', End, Home and ↑ | the scroll share taken of `rows.length` | `Expected: a value less than or equal to <374.0>`, `Actual: <405.5…>` |
 | 1h | move sheet, 'Esc before the refs are read…' | the list attached after every read | `Expected: ' '`, `Actual: 'jj bookmark move one --to yyyyyyyy'` |
 
-**Not seen failing.** Breaking the code also showed four checks that were too weak and one that was missing. All five were written and pass, but auto mode blocked the run that would have shown them failing. The review replaced one of them ('the refs are not read yet: no move'). These four are left:
-- card menu, 'an old answer lands while the new one is out…' (the whole test)
-- card menu, '… the graph view goes…': nothing is logged
-- move sheet, 'each row is checked again…': no pill from the old check
-- move sheet, 'an old read that lands late does not count': the old rows do not show
+From the follow-up review. The first three were seen failing on the code before the fix, the others with the named line broken. The four checks that the first pass had never seen failing are among them:
+
+| Rows | Test | Broken on purpose | Failure |
+|---|---|---|---|
+| 1c | card menu, '↩ waits on a divergent @ that is @ no longer: the tag runs on its commit' | — | `Expected: wwwwwwwwww ...`, `Actual: @` |
+| 1c | move sheet, 'a waiting ↩ on a divergent @ that is @ no longer: Move runs on its commit' | — | `Expected: aaaaaaaaaa ...`, `Actual: @` |
+| 2c | move sheet, 'the picker goes while the refs are read again: jj is not asked again' | — | `Expected: an object with length of <1>`, has length of `<2>` |
+| 1c | move sheet, 'a waiting ↩ on a bookmark that still moves backwards…' | `_hold` asks only once | `Found 0 widgets with text "The bookmark leaves commits behind."` |
+| 1c | move sheet, 'a waiting ↩ on a bookmark that jj refuses to move now…' | the confirm does not look whether Move is on | `Expected: empty`, `Actual: [Instance of 'GraphBookmarkMove']` |
+| 1f | move sheet, 'the keyboard goes to another ref while the refs are read again…' | the kept ref noted before the read, not after it | `Expected: 'jj bookmark move two --to yyyyyyyy'`, `Actual: 'jj bookmark move one --to yyyyyyyy'` |
+| 1b | card menu, 'an old answer lands while the new one is out…' | an old read removes the entry of the newer one | `Expected: an object with length of <2>`, has length of `<3>` |
+| 1c | card menu, 'a waiting ↩, and the old answer …' (2 tests): asked once at each operation | `_read` does not look into the kept answers | `Expected: an object with length of <2>`, has length of `<3>` |
+| 2c | card menu, '… the graph view goes…': nothing is logged | no check for dispose in `_readOnce` | `Expected: empty`, `Actual: [WARNING] … FlutterError` |
+| 1e | move sheet, 'each row is checked again…': no pill from the old check | `_check` keeps an old operation's answer | `Expected: no matching candidates`, found the pill |
+| 1e | move sheet, 'an old read that lands late does not count' | `_load` takes an old read | `Bad state: No element`: the old rows stand where 'Reading bookmarks…' must |
+
+Two tests now prove more than before: 'a tag left nothing unsigned and now does…' sees the line of 1d by itself before a confirm waits, and 'an old answer that warns lands after it: it never shows' goes on past the delay until jj was asked again.
 
 ## Auto Run Result
 
 Status: built
 
-An open ref popover now asks jj again when the repository changes, and its confirm button is busy while a confirm waits for jj.
+An open ref popover now asks jj again when the repository changes, and its confirm button is busy while a confirm waits for jj. The follow-up review found one more fault in the app, now fixed: a ↩ that waited on a divergent `@` could put the ref on another change.
 
 **Items**
 1. Fixed. The kept answers belong to the operation the graph shows. When the graph lands at another one, *Move to…*, *Create tag here…* and the picker of *Move existing here…* drop them, also those still out, and ask again. The picker reads its list and checks its rows again too, with Move and ↩ off until then. A confirm that waits meanwhile waits for the new answer.
@@ -293,20 +390,24 @@ An open ref popover now asks jj again when the repository changes, and its confi
 - `graph_popover_warning.dart`: answers per operation, a held confirm asks again, `confirming`.
 - `graph_move_sheet.dart`: the picker's second read of refs and checks, the keyboard row by name, busy, the held reads that wait for both.
 - `graph_name_sheet.dart`, `graph_ref_popover.dart`, `graph_card_menu.dart`: the operation id and `busy` on their way to the popover.
+- `graph_card.dart`: `graphRunKey` can take the id of the press, for a confirm that waited.
 - `app/widgetbook/folders/graph.dart`: the use case 'Move to…, waiting for jj'.
 - Tests: `graph_card_menu_test.dart`, `graph_move_sheet_test.dart`, `graph_name_sheet_test.dart`, `graph_ref_popover_test.dart`.
-- Design system: `readme.md` ("Hints" and the entry of 2026-12-19), `ref-sheets.card.html`, `Button.prompt.md`, `state-model.card.html`, a comment in `actions.css`.
+- Design system: `readme.md` ("Hints" and the entry of 2026-12-19), `ref-sheets.card.html`. The first pass also changed `Button.prompt.md`, `state-model.card.html` and `actions.css`; they are as before this run again.
 
-**Review:** 40 findings from six lenses; no `high`, 10 `medium`, 25 `low`, 5 `false`. Each rejected finding has its reason in the Review Triage Log.
-- Patched, two `medium` entries: a held confirm in the picker could end with no move and no sentence (reported six times); a held confirm on a divergent `@` ran on the old commit. Four `low` entries: the focus after ↩ without a row, four missing tests, the design system's texts, repeated test helpers.
-- Deferred, two entries, both older than this run and without a decision for Ralph: a ref popover stays open when its change has left the graph (`medium`); the warning about unsigned commits ignores a change of jj's config (`low`). See `deferred` above.
-- Rejected: 15 findings, 5 of them `false`. The other ten are true but rare or accepted, for example that a landing scrolls the list back to the keyboard row.
+**First review:** 40 findings from six lenses; no `high`, 10 `medium`, 25 `low`, 5 `false`. Two `medium` entries and four `low` ones were patched, two entries deferred, 15 findings rejected.
 
-**Follow-up review:** recommended. The way a held confirm in the picker waits for the refs and the row's check was written after the review, and no reviewer has seen it. The risk: an order of answers that the new tests do not cover leaves Move busy, or lets the confirm end without a move.
+**Follow-up review:** 49 findings from the same six lenses; no `high`, 6 `medium`, 36 `low`, 7 `false`. Each rejected finding has its reason in the Review Triage Log.
+- Patched, one `medium` entry: ↩ waits on a divergent `@`, `jj edit` in a terminal makes another change `@`, and the ref landed on that one.
+- Patched, eight `low` entries: the picker asked jj once more after it was gone; four missing tests (the keyboard moves while the refs are read again, a held bookmark confirm that still warns or that jj refuses, jj asked once at each operation, the line of 1d by itself); a test that ended too early; the general texts about a busy button, taken back; one wording in the design system's entry.
+- Deferred, two new entries, both `low`: the warnings about a bookmark's move and the picker's checks ignore a change of jj's config; **a question for Ralph:** may a busy button without an icon grow, as it does today, although four texts say that its width holds? The exact new texts are in `deferred`. The two entries of the first pass stay.
+- Rejected: 24 findings, 7 of them `false`.
 
-**Verification:** see "Results" and "Witnesses" above. Four checks were never seen failing, see "Not seen failing". The full gate has not run; the loop runs it.
+**Another follow-up review:** not recommended. This pass patched nothing `high`.
 
-**Visual check:** passed, in light and in dark, against `Button.prompt.md` and the text of `ref-sheets.card.html`, and repeated after the review fixes.
+**Verification:** see "Results" and "Witnesses" above. Every listed test was seen failing. The full gate has not run; the loop runs it.
+
+**Visual check:** passed, in light and in dark, against `Button.prompt.md` and the text of `ref-sheets.card.html`. It was repeated after the follow-up review, the busy button in light only.
 - `graph/ref-sheets/move-to…,-waiting-for-jj` (new): click *Move*, or press ↩. The button shows the spinner before the label, the hint still fits beside it, and the field keeps the focus. Without an icon the button grows to the left by the width of the spinner.
 - `graph/ref-sheets/move-to…,-backwards`, `graph/ref-sheets/move-picker,-bookmark` and `graph/ref-sheets/move-picker,-tag`: nothing to click, nothing unusual to see.
 
@@ -315,5 +416,6 @@ An open ref popover now asks jj again when the repository changes, and its confi
 - Open *Move existing here…* and create a bookmark in a terminal. It must appear in the list, and the keyboard must stay on its row.
 
 **Residual risks**
-- jj's question takes a snapshot first. With files that change without a pause, such as a build in the repository, each answer can come at a new operation. Then Move stays busy and the warning goes and comes back until the files rest. Esc still cancels.
+- jj's question takes a snapshot first. With files that change without a pause, such as a build in the repository, each answer can come at a new operation. Then Move stays busy and the warning goes and comes back until the files rest. Esc still cancels. One ordinary edit that no read has seen yet costs one more question.
+- The old answers count until the graph lands, as the item asks. Between the command in the terminal and the landing, which is the time the graph takes to load, ↩ still goes by the old answer.
 - The tests drive the landing with a scripted graph. No test runs a command in a terminal against the open popover.

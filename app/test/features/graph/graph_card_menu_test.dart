@@ -1966,6 +1966,10 @@ void main() {
           await landAt(tester, 'op7');
         }
 
+        /// The questions about a direction so far.
+        Iterable<(DropsQuestion, String)> directions(FakeGraphDrops drops) =>
+            drops.asked.where((question) => question.$1 == DropsQuestion.direction);
+
         testWidgets('@ is behind now: the warning shows by itself, and ↩ still moves', (tester) async {
           final FakeGraphDrops drops = _drops();
           await open(tester, drops);
@@ -2057,6 +2061,10 @@ void main() {
           await tester.pump();
           await tester.pump();
           expect(anyWarning, findsNothing);
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          expect(directions(drops), hasLength(2), reason: 'jj was asked again');
+          expect(anyWarning, findsNothing, reason: '@ is ahead now');
           await finish(tester);
         });
 
@@ -2076,7 +2084,7 @@ void main() {
           await enter(tester);
           next.complete();
           await land(tester);
-          expect(drops.asked.where((question) => question.$1 == DropsQuestion.direction), hasLength(2));
+          expect(directions(drops), hasLength(2));
           expect(warning, findsOneWidget);
           await finish(tester);
         });
@@ -2104,6 +2112,8 @@ void main() {
               await land(tester);
               expect(actions.ran, isEmpty);
               expect(warning, findsOneWidget);
+              await tester.pump(const Duration(milliseconds: 300));
+              expect(directions(drops), hasLength(2), reason: 'once at each operation');
               await finish(tester);
             },
           );
@@ -2231,51 +2241,64 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(answers, hasLength(2));
         expect(confirm(tester).busy, isFalse, reason: 'no confirm waits');
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        await tester.pump();
-        expect(confirm(tester).busy, isTrue);
         answers.last.complete(commits(2));
         await tester.pump();
         await tester.pump();
-        expect(confirm(tester).busy, isFalse);
         expect(tester.widget<Text>(notice).data, startsWith('Tagging makes 2 commits immutable'));
+
+        await landAt(tester, 'op8');
+        expect(notice, findsNothing);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(confirm(tester).busy, isTrue);
+        answers.last.complete(commits(1));
+        await tester.pump();
+        await tester.pump();
+        expect(confirm(tester).busy, isFalse);
+        expect(tester.widget<Text>(notice).data, startsWith('Tagging makes 1 commit immutable'));
         expect(actions.ran, isEmpty);
         await finish(tester);
       });
 
-      testWidgets('↩ waits on a divergent @ that the snapshot rewrites: the tag still runs on @', (tester) async {
-        final answers = <Completer<List<UnsignedCommit>>>[];
-        await pump(
-          tester,
-          changeIds: _changeIds(at: 'dddddddddddd'),
-          tagUnsigned: (name, revision) => (answers..add(Completer<List<UnsignedCommit>>())).last.future,
-        );
-        cards(tester).openMenu(_at, Rect.fromCenter(center: tester.getCenter(card(_at)), width: 0, height: 0));
-        await settle(tester);
-        await tapRow(tester, 'Create tag here…');
-        await tester.enterText(find.byType(EditableText), 'v9');
-        await tester.pump();
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        await tester.pump();
+      for (final (what, commit, workingCopy, to) in <(String, String, int, String)>[
         // The question itself took the snapshot: @ has a new commit, so the card the popover is for is gone.
-        await landAt(
-          tester,
-          'op7',
-          layout: handLayout(
-            <(String, int, int)>[('b' * 40, 1, 0), (_b, 0, 0)],
-            edges: const <(int, int)>[(0, 1)],
-            workingCopy: 0,
-            changeIds: const <String>['dddddddddddd', _b],
-            operationId: 'op7',
-          ),
-        );
-        answers.first.complete(commits(0));
-        await tester.pump();
-        answers.last.complete(commits(0));
-        await tester.pump();
-        expect(actions.ran.single, isA<GraphTagSet>().having((a) => a.revision, 'revision', '@'));
-        await finish(tester);
-      });
+        ('that the snapshot rewrites: the tag still runs on @', 'b' * 40, 0, '@'),
+        // `jj edit` in a terminal: the card is still there.
+        ('that is @ no longer: the tag runs on its commit', _at, 1, _at),
+      ]) {
+        testWidgets('↩ waits on a divergent @ $what', (tester) async {
+          final answers = <Completer<List<UnsignedCommit>>>[];
+          await pump(
+            tester,
+            changeIds: _changeIds(at: 'dddddddddddd'),
+            tagUnsigned: (name, revision) => (answers..add(Completer<List<UnsignedCommit>>())).last.future,
+          );
+          cards(tester).openMenu(_at, Rect.fromCenter(center: tester.getCenter(card(_at)), width: 0, height: 0));
+          await settle(tester);
+          await tapRow(tester, 'Create tag here…');
+          await tester.enterText(find.byType(EditableText), 'v9');
+          await tester.pump();
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pump();
+          await landAt(
+            tester,
+            'op7',
+            layout: handLayout(
+              <(String, int, int)>[(commit, 1, 0), (_b, 0, 0)],
+              edges: const <(int, int)>[(0, 1)],
+              workingCopy: workingCopy,
+              changeIds: const <String>['dddddddddddd', _b],
+              operationId: 'op7',
+            ),
+          );
+          answers.first.complete(commits(0));
+          await tester.pump();
+          answers.last.complete(commits(0));
+          await tester.pump();
+          expect(actions.ran.single, isA<GraphTagSet>().having((a) => a.revision, 'revision', to));
+          await finish(tester);
+        });
+      }
     });
 
     testWidgets('the picker when the graph lands at another operation: that operation\'s refs, pills and warning', (

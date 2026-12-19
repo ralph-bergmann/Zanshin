@@ -863,6 +863,15 @@ void main() {
         });
       }
 
+      testWidgets('the keyboard goes to another ref while the refs are read again: it stays there', (tester) async {
+        await at(tester, 'op1');
+        await answer(tester, <String, String>{'one': _z, 'two': _z});
+        await at(tester, 'op2');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await answer(tester, <String, String>{'one': _z, 'two': _z});
+        expect(command(tester), 'jj bookmark move two --to yyyyyyyy');
+      });
+
       testWidgets('nothing matched the text and now a ref does: the keyboard is on it', (tester) async {
         await at(tester, 'op1');
         await answer(tester, <String, String>{'one': _z});
@@ -991,7 +1000,47 @@ void main() {
           expect(move(tester).busy, isFalse);
           expect(confirmed.single, isA<GraphTagSet>().having((a) => a.names, 'names', <String>['one']));
         });
+
+        testWidgets('the picker goes while the refs are read again: jj is not asked again', (tester) async {
+          counts = <Completer<int?>>[];
+          await at(tester, 'op1', tag: true, unsigned: unsigned);
+          await answer(tester, <String, String>{'one': _z});
+          await press(tester, LogicalKeyboardKey.enter);
+          await at(tester, 'op2', tag: true, unsigned: unsigned);
+          counts.single.complete();
+          await tester.pump();
+          await tester.pumpWidget(const SizedBox());
+          await answer(tester, <String, String>{'one': _z});
+          expect(counts, hasLength(1));
+          expect(confirmed, isEmpty);
+        });
       });
+
+      for (final (what, check, shown) in <(String, ActionOutcome, String)>[
+        ('still moves backwards: the warning', _outcome(backwards: true), _en.dragBackwardsWarning),
+        (
+          'jj refuses to move now: its reason',
+          _outcome(status: ActionStatus.refused, r: _immutableHeadsRefusal),
+          _immutableHeadsRefusal.context!,
+        ),
+      ]) {
+        testWidgets('a waiting ↩ on a bookmark that $what, and no move', (tester) async {
+          final push = Completer<void>();
+          final drops = _Drops((_) => _outcome(backwards: true))..pushGate = push;
+          await at(tester, 'op1', drops: drops);
+          await answer(tester, <String, String>{'one': _t});
+          await press(tester, LogicalKeyboardKey.enter);
+          expect(move(tester).busy, isTrue);
+          drops.answer = (_) => check;
+          await at(tester, 'op2', drops: drops);
+          push.complete();
+          await answer(tester, <String, String>{'one': _t});
+          await tester.pump();
+          expect(find.text(shown), findsOneWidget);
+          expect(move(tester).busy, isFalse);
+          expect(confirmed, isEmpty);
+        });
+      }
 
       testWidgets('a waiting ↩ on a bookmark that moves forward now: one move, without a warning', (tester) async {
         final gate = Completer<void>();
@@ -1017,36 +1066,41 @@ void main() {
         expect(find.textContaining(_en.dragBackwardsWarning), findsNothing);
       });
 
-      testWidgets('a waiting ↩ on a divergent @ that the snapshot rewrites: Move still runs on @', (tester) async {
-        GraphLayout divergent(String operationId, {required String commit}) => handLayout(
-          <(String, int, int)>[(commit, 1, 0), (_y, 0, 0)],
-          edges: const <(int, int)>[(0, 1)],
-          workingCopy: 0,
-          changeIds: const <String>['dddddddddddd', _y],
-          flags: const <int>[RecordedGraphLayout.flagDivergent, 0],
-          offsets: const <int?>[0, null],
-          operationId: operationId,
-        );
-        final counts = <Completer<int?>>[];
-        final String before = 'a' * 40;
-        Future<void> show(GraphLayout layout) => pump(
-          tester,
-          key: key,
-          tag: true,
-          target: before,
-          layout: layout,
-          read: () async => <Bookmark>[localRow('one', _y)],
-          unsigned: (_) => (counts..add(Completer<int?>())).last.future,
-        );
-        await show(divergent('op1', commit: before));
-        await press(tester, LogicalKeyboardKey.enter);
-        await show(divergent('op2', commit: 'b' * 40));
-        counts.first.complete();
-        await tester.pump();
-        counts.last.complete();
-        await tester.pump();
-        expect(confirmed.single, isA<GraphTagSet>().having((a) => a.revision, 'revision', '@'));
-      });
+      final String before = 'a' * 40;
+      for (final (what, commit, workingCopy, to) in <(String, String, int, String)>[
+        ('that the snapshot rewrites: Move still runs on @', 'b' * 40, 0, '@'),
+        ('that is @ no longer: Move runs on its commit', before, 1, before),
+      ]) {
+        testWidgets('a waiting ↩ on a divergent @ $what', (tester) async {
+          GraphLayout divergent(String operationId, {required String commit, required int workingCopy}) => handLayout(
+            <(String, int, int)>[(commit, 1, 0), (_y, 0, 0)],
+            edges: const <(int, int)>[(0, 1)],
+            workingCopy: workingCopy,
+            changeIds: const <String>['dddddddddddd', _y],
+            flags: const <int>[RecordedGraphLayout.flagDivergent, 0],
+            offsets: const <int?>[0, null],
+            operationId: operationId,
+          );
+          final counts = <Completer<int?>>[];
+          Future<void> show(GraphLayout layout) => pump(
+            tester,
+            key: key,
+            tag: true,
+            target: before,
+            layout: layout,
+            read: () async => <Bookmark>[localRow('one', _y)],
+            unsigned: (_) => (counts..add(Completer<int?>())).last.future,
+          );
+          await show(divergent('op1', commit: before, workingCopy: 0));
+          await press(tester, LogicalKeyboardKey.enter);
+          await show(divergent('op2', commit: commit, workingCopy: workingCopy));
+          counts.first.complete();
+          await tester.pump();
+          counts.last.complete();
+          await tester.pump();
+          expect(confirmed.single, isA<GraphTagSet>().having((a) => a.revision, 'revision', to));
+        });
+      }
     });
   });
 }
@@ -1061,6 +1115,7 @@ class _Drops implements GraphDrops {
 
   _OutcomeOf answer;
   Completer<void>? gate;
+  Completer<void>? pushGate;
 
   @override
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) async {
@@ -1079,7 +1134,10 @@ class _Drops implements GraphDrops {
   Future<String?> commitOf(String revision) => fail('the picker takes no revision');
 
   @override
-  Future<bool> pushLeavesBehind(String bookmark, {required String to}) async => false;
+  Future<bool> pushLeavesBehind(String bookmark, {required String to}) async {
+    await pushGate?.future;
+    return false;
+  }
 }
 
 /// The moves of the tests' bookmarks in [_layout]'s history; [tracked] as in [FakeGraphDrops].

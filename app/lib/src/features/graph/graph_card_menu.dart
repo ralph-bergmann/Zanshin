@@ -1202,7 +1202,8 @@ class _NameSheetHost extends StatelessWidget {
               closing: popover.closing,
               onClosed: popover.closed,
               onCancel: popover.close,
-              onConfirm: (text) => popover.confirm(model, request.action(text, run)),
+              // A confirm that waited runs on the card as it is by then.
+              onConfirm: (text) => popover.confirm(model, request.action(text, _runKeyIn(model.layout, ask.key, run))),
             ),
             GraphMoveRequest(:final bool tag) => GraphMoveSheet(
               tag: tag,
@@ -1229,8 +1230,9 @@ class _NameSheetHost extends StatelessWidget {
   );
 }
 
-/// The id a verb on the card [key] runs with in [layout] ([graphRunKey]); [key] without a layout.
-String _runKeyIn(GraphLayout? layout, String key) => layout == null ? key : graphRunKey(layout, key);
+/// The id a verb on the card [key] runs with in [layout], with [pressed] as in [graphRunKey]; [key] without a layout.
+String _runKeyIn(GraphLayout? layout, String key, [String? pressed]) =>
+    layout == null ? key : graphRunKey(layout, key, pressed: pressed);
 
 /// One card popover's state, for the card menu and for the bookmark and tag popovers: the menu, the open card and its
 /// anchor box while the menu shows, the name sheet or move picker it asked for and, for a ref popover, the read's rows.

@@ -536,13 +536,17 @@ class _MoveSheetController extends ChangeNotifier {
     if (blocked(row) != null) {
       return;
     }
-    final GraphLayout? layout = _layout;
     // A divergent @ runs as `@`: jj resolves it after the pre-verb snapshot.
-    final GraphAction move = action(row, layout == null ? _targetKey : graphRunKey(layout, _targetKey));
+    String runKey({String? pressed}) => switch (_layout) {
+      null => _targetKey,
+      final GraphLayout layout => graphRunKey(layout, _targetKey, pressed: pressed),
+    };
+    final String pressed = runKey();
     void proceed() {
-      // A held confirm drops when, by now, the keyboard is on another row or Move is off.
+      // A held confirm drops when, by now, the keyboard is on another row or Move is off. It runs on the card as it is
+      // by now.
       if (!closing() && picked()?.name == row.name && blocked(row) == null) {
-        onConfirm(move);
+        onConfirm(action(row, runKey(pressed: pressed)));
       }
     }
 
@@ -629,7 +633,7 @@ class _MoveSheetController extends ChangeNotifier {
       ? null
       : (name) async {
           await _loading;
-          return read(name);
+          return _disposed ? null : read(name);
         };
 
   /// The row of the ref [name] in the list, or −1.
