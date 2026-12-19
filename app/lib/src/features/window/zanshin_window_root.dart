@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:inject_flutter/inject_flutter.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +42,10 @@ part 'zanshin_window_root.factory.dart';
 /// [MediaQuery] in zoomed units ([zoomedMediaQuery]); the measured traffic-light block is divided by the zoom.
 ///
 /// Every confirmation ([ZsSheet]) in the window opens in a dialog window of its own ([ZsSheetWindowScope] over
-/// [SheetWindows]), under a root of its own, so no other window of the app can cover it.
+/// [SheetWindows]), under a root of its own, so no other window of the app can cover it. While one is open, only the
+/// newest takes input ([AppWindows.newestDialog]): every other window's content ignores pointers and is hidden from
+/// VoiceOver. The runner drops the mouse events of the other windows, but VoiceOver and a folder dragged from the
+/// Finder reach a window without one.
 class ZanshinWindowRoot extends StatelessWidget {
   /// The root of the window [windowKey] showing [child].
   @assistedInject
@@ -127,6 +131,7 @@ class ZanshinWindowRoot extends StatelessWidget {
                         style: vm.codeStyle,
                         child: _WindowKeyed(
                           windowKey: windowKey,
+                          newestDialog: _windows.newestDialog,
                           navigator: contentSized ? Overlay.wrap(alwaysSizeToContent: true, child: child) : navigator,
                         ),
                       ),
@@ -143,16 +148,31 @@ class ZanshinWindowRoot extends StatelessWidget {
   );
 }
 
-/// [navigator] under the key `window:<windowKey>` that Marionette's `ancestor_keys` scope to.
+/// [navigator] under the key `window:<windowKey>` that Marionette's `ancestor_keys` scope to, out of reach while
+/// [newestDialog] is another window.
 class _WindowKeyed extends StatelessWidget {
-  const _WindowKeyed({required this.windowKey, required this.navigator});
+  const _WindowKeyed({required this.windowKey, required this.newestDialog, required this.navigator});
 
   final String windowKey;
+  final ValueListenable<String?> newestDialog;
   final Widget? navigator;
 
   @override
-  Widget build(BuildContext context) =>
-      KeyedSubtree(key: ValueKey<String>('window:$windowKey'), child: navigator ?? const SizedBox.shrink());
+  Widget build(BuildContext context) => KeyedSubtree(
+    key: ValueKey<String>('window:$windowKey'),
+    child: ValueListenableBuilder<String?>(
+      valueListenable: newestDialog,
+      builder: (context, dialog, child) {
+        final bool blocked = dialog != null && dialog != windowKey;
+        // Both are always there: a wrapper that came and went would drop the content's state.
+        return IgnorePointer(
+          ignoring: blocked,
+          child: ExcludeSemantics(excluding: blocked, child: child),
+        );
+      },
+      child: navigator ?? const SizedBox.shrink(),
+    ),
+  );
 }
 
 /// A window's `MaterialApp` over [home], or without a navigator when [home] is null.

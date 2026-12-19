@@ -100,9 +100,10 @@ enum WindowLevelMode: String {
 ///   modal window belongs to in front of the app's other windows, the newest
 ///   modal window key and in front of it (`restack`; after a key change on the
 ///   next turn of the run loop, so Flutter's keyboard focus ends in the modal
-///   window too). The Window menu's entries for the other windows are disabled
-///   while it is open. Not `runModal`: it would block the Flutter engine's run
-///   loop.
+///   window too). While it is open, the other windows cannot be moved, and their
+///   title-bar buttons and their entries in the Window menu are disabled: those
+///   act without an event the monitor sees (VoiceOver presses a button without
+///   the mouse). Not `runModal`: it would block the Flutter engine's run loop.
 /// In debug builds each restore and each level change logs
 /// `zanshin.window <key>: styleMask … collection … restorable … level …`, the
 /// readout of what CGWindowList cannot see.
@@ -161,6 +162,8 @@ final class WindowFrameStore {
     private var levelled: [ObjectIdentifier: (window: NSWindow, mode: WindowLevelMode, key: String)] = [:]
     /// The windows made immovable while a modal window is open.
     private let pinned = NSHashTable<NSWindow>.weakObjects()
+    /// The title-bar buttons disabled while a modal window is open; one that was disabled before is not among them.
+    private let disabledButtons = NSHashTable<NSButton>.weakObjects()
     /// The app-wide observers: activation, key changes and menu tracking.
     private var appObservers: [NSObjectProtocol] = []
 
@@ -567,19 +570,29 @@ final class WindowFrameStore {
         }
     }
 
-    /// While a modal window is open, only the newest one can be moved. The window server moves a window dragged by
-    /// its title bar without the app seeing the drag, so the modal monitor cannot drop that drag.
+    /// While a modal window is open, only the newest one can be moved, and only its title-bar buttons act. The window
+    /// server moves a window dragged by its title bar without the app seeing the drag, and VoiceOver presses a button
+    /// without a mouse event, so the modal monitor can drop neither.
     private func pinOthers() {
         let modal = modalOrder.last.flatMap { modals[$0] }
         for window in pinned.allObjects where modal == nil || window === modal {
             window.isMovable = true
             pinned.remove(window)
         }
+        disabledButtons.allObjects.forEach { $0.isEnabled = true }
+        disabledButtons.removeAllObjects()
         guard let modal = modal else { return }
         // A child window moves with its parent.
         for window in NSApp.windows where window !== modal && window.parent == nil && window.isMovable {
             window.isMovable = false
             pinned.add(window)
+        }
+        for window in NSApp.windows where !Self.belongs(window, to: modal) {
+            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window.standardWindowButton(type), button.isEnabled else { continue }
+                button.isEnabled = false
+                disabledButtons.add(button)
+            }
         }
     }
 
@@ -592,8 +605,15 @@ final class WindowFrameStore {
 
     private func installModalMonitor() {
         guard modalMonitor == nil else { return }
-        modalMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.modalEvents) { [weak self] event in
-            self?.admit(event) ?? event
+        modalMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.modalEvents, handler: modalHandler)
+    }
+
+    /// What the modal monitor runs on each event: `admit`'s answer, where nil drops the event. Only without a store does
+    /// every event pass; `self?.admit(event) ?? event` would hand a dropped one back.
+    var modalHandler: (NSEvent) -> NSEvent? {
+        { [weak self] event in
+            guard let self = self else { return event }
+            return self.admit(event)
         }
     }
 
@@ -625,14 +645,16 @@ final class WindowFrameStore {
         return false
     }
 
-    /// While a confirmation is open, a store window becoming key puts the stack back; the newest confirmation becoming
-    /// key brings the window it belongs to in front behind it. A window the store does not hold (the About panel), or
-    /// one the confirmation owns, is left alone.
+    /// While a dialog is open, a store window becoming key puts the stack back; the newest dialog becoming key brings
+    /// the window it belongs to in front behind it. A window the store does not hold (the About panel) stays where it
+    /// is, but only here does the store hear of it, so it is pinned now (`pinOthers`). A window the dialog owns is left
+    /// alone.
     ///
     /// On the next turn of the main run loop: the engine tells Flutter which view has the keyboard focus from each
-    /// window's delegate, which hears of the key change after this observer. Making the confirmation key here would
-    /// reach Flutter first, and the other window's focus after it, so typed keys would go to that window.
+    /// window's delegate, which hears of the key change after this observer. Making the dialog key here would reach
+    /// Flutter first, and the other window's focus after it, so typed keys would go to that window.
     private func keyChanged(to window: NSWindow) {
+        pinOthers()
         guard let modal = modalOrder.last.flatMap({ modals[$0] }), placements[ObjectIdentifier(window)] != nil,
             window === modal || !Self.belongs(window, to: modal)
         else { return }

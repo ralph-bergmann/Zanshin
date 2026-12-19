@@ -103,9 +103,25 @@ class _SheetWindow implements ZsSheetWindow {
     // The sheet closes its window from a frame callback; destroying the native window draws the app's other views at
     // once, which fails while a frame runs and leaves the window registered without its native window.
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
-      windows.close(key);
+      _destroy();
     } else {
-      Timer.run(() => windows.close(key));
+      Timer.run(_destroy);
+    }
+  }
+
+  /// Destroys the window and, when it was key and the last dialog, makes the window it belongs to key. AppKit would take
+  /// the frontmost one, which can be the floating Push window. A dialog that is not key leaves the key window alone: it
+  /// is one the answer opened, or a window of another app.
+  void _destroy() {
+    // Read now: the destroyed window knows neither.
+    final bool wasKey = switch (windows.controllerOf(key)) {
+      DialogWindowController(:final bool isActivated) => isActivated,
+      _ => false,
+    };
+    final String? owner = windows.ownerOf(key);
+    windows.close(key);
+    if (wasKey && owner != null && windows.newestDialog.value == null) {
+      windows.activate(owner);
     }
   }
 }

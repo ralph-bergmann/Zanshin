@@ -45,8 +45,9 @@ import 'zs_surface_transition.dart';
 /// frame that rebuilt it the window shows the panel: the route, the surface with fill and sheen but no border, shadow
 /// or radius (the window draws those), the Esc shortcut and the focus scope, at [width] × [height]. No scrim and no
 /// motion. Focus moves to [initialFocus] once the panel is mounted there. When [closing] turns true the window closes
-/// after that frame and [onClosed] runs; a sheet that goes closes its window too. A close request on the window (⌘W)
-/// runs [onCancel] unless [busy] or [closing]. [openViews] counts the sheet's own view either way.
+/// after that frame and [onClosed] runs; a sheet that goes closes its window too. Focus returns only to an opener in the
+/// sheet's own window: focus in another one would make that window key. A close request on the dialog's window runs
+/// [onCancel] unless [busy] or [closing]. [openViews] counts the sheet's own view either way.
 // WHY: Flutter needs a State as the vsync of the fade's AnimationController and for the FocusScopeNode it owns.
 // ignore: extra_lints/avoid_stateful_widget
 class ZsSheet extends StatefulWidget {
@@ -72,9 +73,9 @@ class ZsSheet extends StatefulWidget {
   // Sheets never stack, but two in one view must not let the first dispose drop the view.
   static final _sheetsPerView = <int, int>{};
 
-  /// The ids of the Flutter views a sheet shows in, from its mount to its dispose — the menu bar greys what such a
-  /// window must not do while it waits for an answer (Story 11.13). It changes during build and tree finalisation, so a
-  /// listener must not rebuild synchronously; defer the rebuild (a microtask, as `AppMenuModel` does).
+  /// The ids of the Flutter views a sheet shows in, from its mount to its dispose. While there is one, the menu bar
+  /// greys the items that reach another window. It changes during build and tree finalisation, so a listener must not
+  /// rebuild synchronously; defer the rebuild (a microtask, as `AppMenuModel` does).
   // WHY: public API of the control, read by the app's menu bar model in another library.
   // ignore: extra_lints/prefer_widget_private_members
   static ValueListenable<Set<int>> get openViews => _openViews;
@@ -259,7 +260,9 @@ class _SheetController extends ChangeNotifier {
     _closing = closing;
     _initialFocus = initialFocus;
     _opener = FocusManager.instance.primaryFocus;
-    WidgetsBinding.instance.addPostFrameCallback(_focusInitial);
+    WidgetsBinding.instance
+      ..addPostFrameCallback(_forgetForeignOpener)
+      ..addPostFrameCallback(_focusInitial);
   }
 
   /// Counts the sheet in the view [viewId] and plays the entrance, unless it is [windowed], once, when the view and the
@@ -377,6 +380,15 @@ class _SheetController extends ChangeNotifier {
     if (_closing && !_reported && _fade.value == 0) {
       _reported = true;
       notifyListeners();
+    }
+  }
+
+  /// Forgets an opener in another window than the one a windowed sheet belongs to: focus there would make that window
+  /// key. After the first frame, because the opener's context must not be used while the tree builds.
+  void _forgetForeignOpener(Duration _) {
+    final BuildContext? context = _opener?.context;
+    if (_windowed && context != null && context.mounted && View.maybeOf(context)?.viewId != _viewId) {
+      _opener = null;
     }
   }
 

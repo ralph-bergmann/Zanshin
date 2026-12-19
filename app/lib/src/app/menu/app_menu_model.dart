@@ -44,12 +44,14 @@ const _fullScreen = 'toggleFullScreen:'; // l10n-ignore: an AppKit selector
 /// its handler or is grey (`onSelected == null`) when none is reachable.
 ///
 /// - **Key window** ([ActiveWindowTracker.keyView] through [AppWindows.keyOfView]): Close Window asks it to close as
-///   its red button does ([AppWindows.requestClose]); grey before the first focus event and while a sheet shows there.
-/// - **Project window items** (Close Window there, Open Recent, Reload, Find there, Undo/Redo, View-graph, Change, Go)
-///   are grey while a sheet shows in the project window (I3). The graph items are also grey while no graph is bound,
-///   while the runner is busy, while the working copy is stale and while a failed load stands
-///   ([GraphViewModel.actionsEnabled]). Undo, Redo, Change, Go and the View-graph items are grey too while another
-///   window or none is key, Undo and Redo with their plain titles and only without a focused text field.
+///   its red button does ([AppWindows.requestClose]); grey before the first focus event.
+/// - **An open dialog** ([ZsSheet.openViews]), in whichever window, is answered first: every item that would open
+///   another window, bring one to the front or act in one is grey. These are Settings…, All Projects…, Open Recent,
+///   Project Settings…, Close Window, Find, Edit Configurations…, Reload, Projects and the graph items. Zoom In, Zoom
+///   Out, Actual Size (they scale the dialog too), Bring All to Front and About Zanshin, the system's own item, stay on.
+/// - **Graph items** (Undo/Redo, View-graph, Change, Go) are also grey while no graph is bound, while the runner is
+///   busy, while the working copy is stale and while a failed load stands ([GraphViewModel.actionsEnabled]), and while
+///   another window or none is key, Undo and Redo with their plain titles and only without a focused text field.
 /// - **Change items** act on [GraphViewModel.actionTarget] (the selection, else @), pass its id in full and name it:
 ///   "@", else max(prefix, 8) characters of the change id. Edit and Revert are grey while the target is @.
 /// - **Text first:** Undo and Redo act on a focused text field, in any window, before the graph; Cut, Copy, Paste and
@@ -399,8 +401,8 @@ class AppMenuModel extends ChangeNotifier {
     );
   }
 
-  /// Window: the system's items around Projects ([openProjects]).
-  static PlatformMenu _windowMenu(AppLocalizations s, {required VoidCallback openProjects}) => PlatformMenu(
+  /// Window: the system's items around Projects ([openProjects]; null: grey).
+  static PlatformMenu _windowMenu(AppLocalizations s, {required VoidCallback? openProjects}) => PlatformMenu(
     label: s.menuWindow,
     menus: <PlatformMenuItem>[
       const PlatformMenuItemGroup(
@@ -459,20 +461,20 @@ class AppMenuModel extends ChangeNotifier {
     null => null,
   };
 
-  bool get _projectSheet => _sheetIn(mainWindowKey);
+  /// Whether a dialog is open over any window.
+  bool get _dialogOpen => ZsSheet.openViews.value.isNotEmpty;
 
-  /// The bound graph while its items may act: no sheet in the project window, no action running, not stale, no failed
-  /// load.
+  /// The bound graph while its items may act: no dialog open, no action running, not stale, no failed load.
   GraphMenuBinding? get _ready {
     final GraphMenuBinding? bound = graph.value;
-    return bound != null && !_projectSheet && bound.model.actionsEnabled ? bound : null;
+    return bound != null && !_dialogOpen && bound.model.actionsEnabled ? bound : null;
   }
 
   /// The eight top menus in [s]'s strings.
   List<PlatformMenuItem> menus(AppLocalizations s) {
     final _MenuState m = _menuState();
     return <PlatformMenuItem>[
-      _appMenu(s, onSettings: _run(_actions.openSettings)),
+      _appMenu(s, onSettings: _runUnlessDialog(_actions.openSettings)),
       _fileMenu(s, m),
       _editMenu(s, m),
       _viewMenu(s, m),
@@ -565,16 +567,14 @@ class AppMenuModel extends ChangeNotifier {
     });
   }
 
-  bool _sheetIn(String? key) {
-    final int? view = key == null ? null : _windows.viewIdOf(key);
-    return view != null && ZsSheet.openViews.value.contains(view);
-  }
+  /// [_run] of [action], which shows another window; null (grey) while a dialog is open.
+  VoidCallback? _runUnlessDialog(AsyncValueGetter<Object?> action) => _dialogOpen ? null : _run(action);
 
-  /// File › Open Recent: the session's Recent, each opening as the capsule's row does; grey without [actions] or
+  /// File › Open Recent: the session's Recent, each opening as the capsule's row does; grey while a dialog is open or
   /// without a recent project.
-  PlatformMenuItem _openRecent(AppLocalizations s, AppWindowActions? actions) {
+  PlatformMenuItem _openRecent(AppLocalizations s) {
     final List<ProjectEntry> recent = _session.recent;
-    if (actions == null || recent.isEmpty) {
+    if (_dialogOpen || recent.isEmpty) {
       return PlatformMenuItem(label: s.menuOpenRecent);
     }
     return PlatformMenu(
@@ -583,7 +583,7 @@ class AppMenuModel extends ChangeNotifier {
         for (final ProjectEntry project in recent)
           PlatformMenuItem(
             label: project.name,
-            onSelected: _run(() => openRecentProject(_session, actions, project.path)),
+            onSelected: _run(() => openRecentProject(_session, _actions, project.path)),
           ),
       ],
     );
@@ -591,7 +591,6 @@ class AppMenuModel extends ChangeNotifier {
 
   /// The values the top menus share, read once per [menus] call.
   _MenuState _menuState() {
-    final bool projectSheet = _projectSheet;
     final GraphMenuBinding? ready = _ready;
     final GraphViewModel? model = ready?.model;
     final GraphLayout? layout = model?.layout;
@@ -609,7 +608,6 @@ class AppMenuModel extends ChangeNotifier {
     final bool canUndoRedo = projectKey && model != null && model.hasActions;
     return _MenuState(
       key: key,
-      projectSheet: projectSheet,
       projectKey: projectKey,
       ready: ready,
       model: model,
@@ -623,7 +621,7 @@ class AppMenuModel extends ChangeNotifier {
       selected: selected,
       parent: go.parent,
       child: go.child,
-      openProjects: _run(_actions.openProjects),
+      openProjects: _runUnlessDialog(_actions.openProjects),
     );
   }
 
@@ -640,12 +638,12 @@ class AppMenuModel extends ChangeNotifier {
               shortcut: const SingleActivator(LogicalKeyboardKey.keyO, meta: true, shift: true),
               onSelected: m.openProjects,
             ),
-            _openRecent(s, m.projectSheet ? null : _actions),
+            _openRecent(s),
             PlatformMenuItem(
               label: s.capsuleProjectSettings,
               onSelected: _session.repo == null
                   ? null
-                  : _run(() => _actions.openSettings(target: SettingsTarget.project)),
+                  : _runUnlessDialog(() => _actions.openSettings(target: SettingsTarget.project)),
             ),
           ],
         ),
@@ -654,7 +652,7 @@ class AppMenuModel extends ChangeNotifier {
             PlatformMenuItem(
               label: s.menuCloseWindow,
               shortcut: const SingleActivator(LogicalKeyboardKey.keyW, meta: true),
-              onSelected: key == null || _sheetIn(key) ? null : () => _windows.requestClose(key),
+              onSelected: key == null || _dialogOpen ? null : () => _windows.requestClose(key),
             ),
           ],
         ),
@@ -704,12 +702,12 @@ class AppMenuModel extends ChangeNotifier {
   );
 
   /// Edit › Find: Projects' own search while it is the [key] window, else the graph search of [ready] in the project
-  /// window.
+  /// window; grey while a dialog is open.
   VoidCallback? _find(String? key, GraphMenuBinding? ready) {
     final VoidCallback? projects = key == projectsWindowKey ? _projectsSearch.focus : null;
     final VoidCallback? focusSearch = ready?.focusSearch;
     return projects != null
-        ? (_sheetIn(projectsWindowKey) ? null : projects)
+        ? (_dialogOpen ? null : projects)
         : focusSearch == null
         ? null
         : () {
@@ -752,7 +750,7 @@ class AppMenuModel extends ChangeNotifier {
             ),
           ],
         ),
-        _viewTools(s, preferences, projectSheet: m.projectSheet),
+        _viewTools(s, preferences),
         // Zoom (DS readme › View): Settings › General › Zoom's steps, in every window; each item grey at its end.
         _zoomGroup(s),
         const PlatformMenuItemGroup(
@@ -762,19 +760,15 @@ class AppMenuModel extends ChangeNotifier {
     );
   }
 
-  /// View › Edit Configurations…, Show Minimap (through [preferences]) and Reload (grey while [projectSheet]).
-  PlatformMenuItemGroup _viewTools(
-    AppLocalizations s,
-    GraphPreferences? preferences, {
-    required bool projectSheet,
-  }) {
-    final bool canReload = (_session.repo != null || graph.value != null) && !projectSheet;
+  /// View › Edit Configurations…, Show Minimap (through [preferences]) and Reload.
+  PlatformMenuItemGroup _viewTools(AppLocalizations s, GraphPreferences? preferences) {
+    final bool canReload = (_session.repo != null || graph.value != null) && !_dialogOpen;
     return PlatformMenuItemGroup(
       members: <PlatformMenuItem>[
         PlatformMenuItem(
           label: s.menuEditConfigurations,
           shortcut: const SingleActivator(LogicalKeyboardKey.keyL, meta: true, alt: true),
-          onSelected: _run(_actions.openRevsetConfigs),
+          onSelected: _runUnlessDialog(_actions.openRevsetConfigs),
         ),
         PlatformMenuItem(
           label: s.menuShowMinimap,
@@ -837,13 +831,12 @@ class AppMenuModel extends ChangeNotifier {
   );
 }
 
-/// What the top menus share in one [AppMenuModel.menus] call: the key window, the project sheet, the bound graph
-/// while its items may act, the Change target, Undo and Redo, the Go targets and the Projects command.
+/// What the top menus share in one [AppMenuModel.menus] call: the key window, the bound graph while its items may act,
+/// the Change target, Undo and Redo, the Go targets and the Projects command.
 @immutable
 class _MenuState {
   const _MenuState({
     required this.key,
-    required this.projectSheet,
     required this.projectKey,
     required this.ready,
     required this.model,
@@ -861,9 +854,6 @@ class _MenuState {
 
   /// The key of the key window, or null.
   final String? key;
-
-  /// Whether a sheet shows in the project window.
-  final bool projectSheet;
 
   /// Whether the project window is key: Undo and Redo of an operation and the graph's Change, Go and View items act only
   /// then, so their shortcuts change neither the repository nor the graph from another window.
@@ -902,8 +892,8 @@ class _MenuState {
   /// The selection's first child, for Go.
   final String? child;
 
-  /// Window › Projects and File › All Projects.
-  final VoidCallback openProjects;
+  /// Window › Projects and File › All Projects; null while a dialog is open.
+  final VoidCallback? openProjects;
 
   /// [action] on the target; grey without one, while the target is @ when [notOnAt], and without [projectKey].
   VoidCallback? change(GraphActionFor action, {bool notOnAt = false}) {

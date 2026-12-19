@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:ui' show Scene, SemanticsUpdate;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -680,6 +682,44 @@ void main() {
       expect(cancels, 1);
     });
 
+    for (final own in <bool>[true, false]) {
+      testWidgets('closing ${own ? 'gives' : 'does not give'} the focus back to an opener in '
+          "${own ? "the sheet's own" : 'another'} window", (tester) async {
+        final [FocusNode opener, FocusNode inside] = _nodes(2);
+        final windows = _Windows();
+        final second = _SecondView(tester.view);
+        Widget host({bool? closing}) => ViewCollection(
+          views: <Widget>[
+            View(
+              view: tester.view,
+              child: _windowedHost(
+                Stack(
+                  children: <Widget>[
+                    if (own) _control(opener),
+                    if (closing != null)
+                      ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, closing: closing, child: _control(inside)),
+                  ],
+                ),
+                windows,
+              ),
+            ),
+            View(view: second, child: zsHost(own ? const SizedBox() : _control(opener))),
+          ],
+        );
+        await tester.pumpWidget(host(), wrapWithView: false);
+        opener.requestFocus();
+        await tester.pump();
+        expect(opener.hasPrimaryFocus, isTrue);
+        await tester.pumpWidget(host(closing: false), wrapWithView: false);
+        await tester.pump();
+        expect(inside.hasPrimaryFocus, isTrue);
+
+        await tester.pumpWidget(host(closing: true), wrapWithView: false);
+        await tester.pump();
+        expect(opener.hasPrimaryFocus, own);
+      });
+    }
+
     testWidgets('closing closes the window and reports closed once', (tester) async {
       final windows = _Windows();
       var closed = 0;
@@ -753,6 +793,25 @@ void main() {
       expect(ZsSheet.openViews.value, isNot(contains(tester.view.viewId)));
     });
   });
+}
+
+/// A second window's view: renders nothing to the engine, which only knows the test view.
+class _SecondView extends TestFlutterView {
+  _SecondView(FlutterView view)
+    : super(
+        view: view,
+        platformDispatcher: view.platformDispatcher as TestPlatformDispatcher,
+        display: view.display as TestDisplay,
+      );
+
+  @override
+  int get viewId => 100;
+
+  @override
+  void render(Scene scene, {Size? size}) {}
+
+  @override
+  void updateSemantics(SemanticsUpdate update) {}
 }
 
 /// A sheet window that records what the sheet does with it.

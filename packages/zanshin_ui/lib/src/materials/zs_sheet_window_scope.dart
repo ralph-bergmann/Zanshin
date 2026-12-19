@@ -24,7 +24,7 @@ class ZsSheetWindowScope extends InheritedWidget {
 /// Opens a sheet's window. The sheet calls it, and its window's methods, after a frame, never during a build.
 abstract interface class ZsSheetWindows {
   /// Opens a window for the sheet in the view [ownerView], titled [title], over the owner's window;
-  /// [onCloseRequested] runs when the user asks to close it (⌘W).
+  /// [onCloseRequested] runs on a close request for the window, and when it could not be created.
   ZsSheetWindow open({required int ownerView, required String title, required VoidCallback onCloseRequested});
 }
 

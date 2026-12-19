@@ -32,6 +32,7 @@ import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_window_manager.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
+import 'package:zanshin/src/features/window/sheet_windows.dart';
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
@@ -868,7 +869,75 @@ void main() {
     rig.unbindGraph();
   });
 
-  testWidgets('a sheet in the project window greys the project items; Settings-side items are unaffected', (
+  for (final (String owner, DialogWindowSpec spec) in <(String, DialogWindowSpec)>[
+    (projectsWindowKey, projectsWindowSpec),
+    (settingsWindowKey, settingsWindowSpec),
+    (revsetConfigsWindowKey, revsetConfigsWindowSpec),
+  ]) {
+    testWidgets('a dialog over the window $owner greys every item that would reach a window behind it', (tester) async {
+      final rig = _Rig();
+      await rig.setUp(
+        tester,
+        projects: <ProjectEntry>[ProjectEntry(path: '/p/other', name: 'other', lastOpened: DateTime.utc(2026, 10))],
+      );
+      await rig.bindGraph(tester);
+      rig.session.openRepo = await tester.runAsync(() => FakeProjectRepos().open('/r/zanshin'));
+      rig.projectsSearch.register(() {});
+      final asks = ValueNotifier<bool>(false);
+      // Projects anew, so that its dialog too gets a window of its own.
+      rig.windows.close(projectsWindowKey);
+      await rig.windows.openOrActivate(
+        key: owner,
+        title: owner,
+        builder: (_) => ZsSheetWindowScope(
+          windows: SheetWindows(
+            rig.windows,
+            root: (key, child) => Directionality(textDirection: TextDirection.ltr, child: child),
+          ),
+          child: _content(asks),
+        ),
+        dialog: spec,
+      );
+      addTearDown(() {
+        rig.windows.controllerOf('confirm-1')?.destroy();
+        rig.windows.controllerOf(owner)?.destroy();
+      });
+      Future<void> settle() async {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(Duration.zero);
+        }
+      }
+
+      await settle();
+      const items = <String>[
+        'Settings…',
+        'All Projects…',
+        'Open Recent',
+        'Project Settings…',
+        'Close Window',
+        'Find',
+        'Edit Configurations…',
+        'Reload',
+        'Projects',
+      ];
+      List<String> on() => items.where((label) => rig.item(label) is PlatformMenu || rig.enabled(label)).toList();
+      rig.focus(owner);
+      expect(on(), items);
+
+      asks.value = true;
+      await settle();
+      rig.focus('confirm-1');
+      expect(on(), isEmpty);
+
+      asks.value = false;
+      await settle();
+      rig.focus(owner);
+      expect(on(), items);
+      rig.unbindGraph();
+    });
+  }
+
+  testWidgets('a dialog in the project window greys the project items, whichever window is key', (
     tester,
   ) async {
     final rig = _Rig();
@@ -902,16 +971,14 @@ void main() {
     }
     final PlatformMenuItem openRecentUnderSheet = rig.item('Open Recent');
     expect(openRecentUnderSheet, isNot(isA<PlatformMenu>()));
-    expect(rig.enabled('All Projects…'), isTrue);
-    expect(rig.enabled('Projects'), isTrue);
 
     rig.focus(projectsWindowKey);
     final bool closeWindowSheetElsewhere = rig.enabled('Close Window');
-    expect(closeWindowSheetElsewhere, isTrue, reason: 'the sheet is not in the key window');
-    rig.projectsSheet.value = true;
+    expect(closeWindowSheetElsewhere, isFalse, reason: 'the dialog is answered first, also with Projects key');
+    rig.mainSheet.value = false;
     await tester.pump();
-    final bool closeWindowUnderSheet = rig.enabled('Close Window');
-    expect(closeWindowUnderSheet, isFalse);
+    final bool closeWindowAfterSheet = rig.enabled('Close Window');
+    expect(closeWindowAfterSheet, isTrue);
     rig.unbindGraph();
   });
 

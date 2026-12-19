@@ -121,8 +121,10 @@ class AppWindows {
   /// [markRememberedWindowEdited], needs the runner).
   final WindowEditedMarker markEdited;
 
-  /// The open windows by key.
+  /// The open windows by key, in opening order.
   final _open = <String, _OpenWindow>{};
+
+  final _newestDialog = ValueNotifier<String?>(null);
 
   /// The keys reported as holding unsaved edits ([setEdited]); a key is forgotten when its open window closes.
   final _edited = <String>{};
@@ -138,6 +140,10 @@ class AppWindows {
   /// The registry `AppWindowManager` owns — see [attach].
   WindowRegistry? _registry;
   double _zoom = 1;
+
+  /// The key of the open dialog that opened last, or null without one: the only window that takes input until it is
+  /// answered. A dialog is a window of the level [WindowLevel.modalWhileActive].
+  ValueListenable<String?> get newestDialog => _newestDialog;
 
   /// The app-wide zoom factor (Story 11.20; 1 is Actual Size): every window's minimum is its spec's × the zoom.
   double get zoom => _zoom;
@@ -301,6 +307,7 @@ class AppWindows {
   }
 
   /// The Flutter view id of the open window [key], or null.
+  @visibleForTesting
   int? viewIdOf(String key) => controllerOf(key)?.rootView.viewId;
 
   /// The key of the open window showing the Flutter view [viewId], or null.
@@ -417,6 +424,7 @@ class AppWindows {
       }
       return closed;
     });
+    _updateNewestDialog();
     _attachedRegistry.unregister(entry);
     if (!_open.values.any((open) => open.keepsAppAlive) && !_creating.values.any((open) => open.keepsAppAlive)) {
       unawaited(exitProcess());
@@ -475,9 +483,14 @@ class AppWindows {
       constraints: specConstraints,
       contentSized: size == null,
       owner: over,
+      modal: dialog?.level == WindowLevel.modalWhileActive,
     );
+    _updateNewestDialog();
     return entry;
   }
+
+  void _updateNewestDialog() =>
+      _newestDialog.value = _open.entries.where((open) => open.value.modal).map((open) => open.key).lastOrNull;
 
   /// Gives the [open] window its spec's constraints × [factor] unless it is sized to its content; a window below its
   /// new minimum grows to it, and a project window's traffic lights move to [projectButtonMidY] at [factor].
@@ -820,14 +833,15 @@ int? _handleOf(BaseWindowController? controller) => switch (controller) {
 };
 
 /// A window this instance keys: its `entry`, whether it keeps the process running, its spec `constraints` at Actual
-/// Size, whether it is sized to its content (it has no minimum), and the key of its `owner`, the window a dialog was
-/// created over.
+/// Size, whether it is sized to its content (it has no minimum), the key of its `owner`, the window a dialog was
+/// created over, and whether it is `modal`, a dialog that must be answered first ([AppWindows.newestDialog]).
 typedef _OpenWindow = ({
   WindowEntry entry,
   bool keepsAppAlive,
   BoxConstraints constraints,
   bool contentSized,
   String? owner,
+  bool modal,
 });
 
 /// A window's lifecycle for [AppWindows]: a close request goes to the key's close handler (none: the window is

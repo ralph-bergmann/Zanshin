@@ -442,16 +442,21 @@ class RunnerTests: XCTestCase {
 
   // MARK: - An accessibility press on the resting buttons
 
-  /// The requests that reach a window without focus, of `kind`, after an accessibility press on each of `types`.
-  private func requests(
-    pressing types: [NSWindow.ButtonType], in kind: WindowChromeKind
-  ) throws -> [String] {
+  private func recordingWindow() -> RecordingWindow {
     let window = RecordingWindow(
       contentRect: NSRect(x: 100, y: 100, width: 900, height: 600),
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
       backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.delegate = window
+    return window
+  }
+
+  /// The requests that reach a window without focus, of `kind`, after an accessibility press on each of `types`.
+  private func requests(
+    pressing types: [NSWindow.ButtonType], in kind: WindowChromeKind
+  ) throws -> [String] {
+    let window = recordingWindow()
     let chrome = MainWindowChrome(window: window, kind: kind, buttonMidY: kind == .main ? 34 : nil)
     // A resizable window's zoom button enters full screen on a click; without full screen it zooms.
     window.collectionBehavior = .fullScreenNone
@@ -1113,8 +1118,35 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(store) { project.close() }
   }
 
+  func testTheModalMonitorSwallowsTheEventsOfAnotherWindowAndLeavesItTheMouseUp() throws {
+    let projectKey = "xctest-dialog-handler-project"
+    let key = "xctest-dialog-handler-1"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    var store: WindowFrameStore? = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let dialog = modalWindow(messenger, key: key, over: project)
+    dialog.madeKey = 0
+    let handle = try XCTUnwrap(store?.modalHandler)
+
+    let down = try mouseDown(on: project)
+    XCTAssertNil(handle(down), "a mouse down is dropped")
+    XCTAssertEqual(dialog.madeKey, 1, "and brings the dialog back")
+    XCTAssertNil(handle(try mouseDown(on: project, .leftMouseDragged)), "a drag is dropped")
+    XCTAssertNil(handle(ScrollEvent(on: project)), "a scroll is dropped")
+    let up = try mouseDown(on: project, .leftMouseUp)
+    XCTAssertIdentical(handle(up), up, "a mouse up passes: its press ends")
+    let own = try mouseDown(on: dialog)
+    XCTAssertIdentical(handle(own), own, "a click on the dialog passes")
+
+    dialog.close()
+    store = nil
+    XCTAssertIdentical(handle(down), down, "without a store every event passes")
+    project.close()
+  }
+
   // The test host never runs a local event monitor on a posted or sent event, so the monitor's presence and its
-  // event types are what a test can check; `admit` is its rule.
+  // event types are what a test can check; `modalHandler` is what it runs.
   func testWhileAConfirmationIsOpenTheModalMonitorIsInstalledForTheMouseScrollingAndGestures() throws {
     let projectKey = "xctest-confirm-monitor-project"
     let key = "xctest-confirm-monitor-1"
@@ -1169,6 +1201,53 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(store) {
       later.close()
       fixed.close()
+      project.close()
+    }
+  }
+
+  func testWhileADialogIsOpenTheOtherWindowsRefuseAnAccessibilityPressOnTheirTitleBarButtons() throws {
+    let keys = ["xctest-dialog-press-project", "xctest-dialog-press-later", "xctest-dialog-press-1"]
+    defer { keys.forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = recordingWindow()
+    XCTAssertNil(restore(messenger, project, key: keys[0], chrome: "main", frame: "full"))
+    project.orderFront(nil)
+    settle(project)
+    let disabledBefore = try XCTUnwrap(project.standardWindowButton(.miniaturizeButton))
+    disabledBefore.isEnabled = false
+    let dialog = modalWindow(messenger, key: keys[2], over: project)
+
+    let later = recordingWindow()
+    XCTAssertNil(restore(messenger, later, key: keys[1], chrome: "secondary", frame: "position"))
+    later.orderFront(nil)
+    settle(later)
+    // Like the About panel, which the store never restores: it hears of it only when it becomes key.
+    let about = recordingWindow()
+    about.orderFront(nil)
+    becameKey(about)
+    let press = { (window: RecordingWindow) -> [String] in
+      window.requests = []
+      // Without full screen the zoom button zooms, as in `requests(pressing:in:)`.
+      window.collectionBehavior = .fullScreenNone
+      self.buttons(window).forEach { _ = $0.accessibilityPerformPress() }
+      return window.requests
+    }
+
+    XCTAssertEqual(press(project), [], "the project window")
+    XCTAssertEqual(press(later), [], "a window opened while the dialog is open")
+    XCTAssertEqual(press(about), [], "a window the store does not hold")
+    XCTAssertFalse(about.isMovable, "which stays put too")
+    XCTAssertEqual(dialog.standardWindowButton(.closeButton)?.isEnabled, true, "the dialog's own is left alone")
+
+    dialog.close()
+    XCTAssertEqual(press(project), ["close", "zoom"], "taken again, but not by the button that was disabled before")
+    XCTAssertEqual(press(later), ["close", "miniaturize", "zoom"])
+    XCTAssertEqual(press(about), ["close", "miniaturize", "zoom"])
+    XCTAssertTrue(about.isMovable)
+    withExtendedLifetime(store) {
+      about.close()
+      later.close()
       project.close()
     }
   }
@@ -1756,6 +1835,22 @@ private final class RecordingWindow: NSWindow, NSWindowDelegate {
   override func miniaturize(_ sender: Any?) {
     requests.append("miniaturize")
   }
+}
+
+/// A scroll on a window: AppKit has no public way to make one that names its window.
+private final class ScrollEvent: NSEvent {
+  private let target: NSWindow
+
+  init(on target: NSWindow) {
+    self.target = target
+    super.init()
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override var type: NSEvent.EventType { .scrollWheel }
+  override var window: NSWindow? { target }
 }
 
 /// A window that counts its requests to become key and come to the front.

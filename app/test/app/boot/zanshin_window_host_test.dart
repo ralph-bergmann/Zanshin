@@ -7,6 +7,7 @@
 import 'dart:io';
 import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
@@ -20,8 +21,10 @@ import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_search_focus.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
+import 'package:zanshin/src/features/window/sheet_windows.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart' show ZanshinShellPlatform;
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsSheet, ZsSheetWindowScope;
 
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_window_actions.dart';
@@ -215,6 +218,200 @@ void main() {
     await tester.pump();
     expect(open.texts()[mainWindowKey], 'typed');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final (String opener, String? openerWindow) in <(String, String?)>[
+    ('in Projects', projectsWindowKey),
+    ('in the project window', mainWindowKey),
+    ('gone', null),
+  ]) {
+    for (final keyAgainFirst in <bool>[true, false]) {
+      testWidgets(
+        'the answer to a dialog over Projects leaves Projects key, not the Push window in front of it: what had '
+        'the focus is $opener, the dialog is key again ${keyAgainFirst ? 'before' : 'only after'} its window closes',
+        (
+          tester,
+        ) async {
+          final _AskingProjects asking = await _askInProjects(tester, openerWindow ?? projectsWindowKey);
+          if (openerWindow == null) {
+            asking.fieldShown.value = false;
+            await tester.pump();
+          }
+          expect(asking.engine.order, <String>['confirm-1', pushWindowKey, projectsWindowKey, mainWindowKey]);
+
+          await asking.answer();
+          if (keyAgainFirst) {
+            asking.engine.runLoopTurn();
+          }
+          await asking.closed();
+
+          expect(asking.engine.key, projectsWindowKey);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+    }
+  }
+
+  testWidgets('a window that the answer to a dialog made key stays key', (tester) async {
+    final _AskingProjects asking = await _askInProjects(tester, projectsWindowKey);
+
+    await asking.answer();
+    await asking.engine.bringToFront(pushWindowKey);
+    asking.windows.activated.clear();
+    await asking.closed();
+
+    expect(asking.windows.activated, isEmpty);
+    expect(asking.engine.key, pushWindowKey);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('the answer to the newer of two dialogs leaves the older one key and activates no window', (
+    tester,
+  ) async {
+    final _AskingProjects asking = await _askInProjects(tester, projectsWindowKey, olderDialog: true);
+    expect(asking.engine.order.take(2), <String>['confirm-2', 'confirm-1']);
+
+    await asking.answer();
+    expect(asking.engine.key, 'confirm-2');
+    await asking.closed();
+
+    expect(asking.windows.activated, isEmpty);
+    expect(asking.engine.key, 'confirm-1');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+}
+
+/// A dialog that asks over Projects, its window's key, the app's windows, and whether the text field in Projects shows.
+class _AskingProjects {
+  _AskingProjects(this._tester, this.windows, this.engine, this.dialog, this._asks, this.fieldShown);
+
+  final WidgetTester _tester;
+  final _NativeWindows windows;
+  final _KeyWindows engine;
+  final String dialog;
+  final ValueNotifier<bool?> _asks;
+  final ValueNotifier<bool> fieldShown;
+
+  /// Lets the dialog leave, as its answer does; its window is still there.
+  Future<void> answer() async {
+    _asks.value = false;
+    await engine.settle();
+    expect(windows.isOpen(dialog), isTrue);
+  }
+
+  /// Lets the timer that the dialog closes its window on run, then the turn of the run loop after it.
+  Future<void> closed() async {
+    await _tester.pump(Duration.zero);
+    expect(windows.isOpen(dialog), isFalse);
+    engine.runLoopTurn();
+    await engine.settle();
+  }
+}
+
+/// Opens the project window, Projects and the Push window, which floats in front of them, with [olderDialog] a dialog
+/// over the project window, and asks in a dialog over Projects while the text field in the window [focused] has the
+/// focus.
+Future<_AskingProjects> _askInProjects(WidgetTester tester, String focused, {bool olderDialog = false}) async {
+  final windows = _NativeWindows();
+  final fields = <String, _Field>{
+    for (final key in <String>[mainWindowKey, projectsWindowKey]) key: _Field(key),
+  };
+  addTearDown(() {
+    <String>[mainWindowKey, projectsWindowKey, pushWindowKey, 'confirm-1', 'confirm-2'].forEach(windows.close);
+    for (final _Field field in fields.values) {
+      field.dispose();
+    }
+  });
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.menu, (_) async => null);
+  addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.menu, null));
+  tester.platformDispatcher.resetFocusedViewTestValues();
+  // Null before the question, true while it asks, false from its answer on.
+  final asks = ValueNotifier<bool?>(null);
+  final fieldShown = ValueNotifier<bool>(true);
+  final _KeyWindows engine = windows.engine = _KeyWindows(tester, windows);
+  final host = ZanshinWindowHost(windows: windows);
+  await host.openMain(fields[mainWindowKey]!.content(autofocus: false));
+  await engine.bringToFront(mainWindowKey);
+  await host.openProjects(_askingContent(windows, fields[projectsWindowKey]!, asks, fieldShown));
+  await engine.bringToFront(projectsWindowKey);
+  await windows.openOrActivate(
+    key: pushWindowKey,
+    title: 'Push',
+    builder: (_) => const SizedBox(),
+    dialog: pushWindowSpec,
+  );
+  await engine.bringToFront(pushWindowKey);
+  fields[focused]!.focus.requestFocus();
+  await engine.settle();
+  expect(engine.key, focused);
+
+  if (olderDialog) {
+    _dialogWindows(windows).open(
+      ownerView: windows.viewIdOf(mainWindowKey)!,
+      title: 'Older question',
+      onCloseRequested: () {},
+    );
+    await engine.bringToFront('confirm-1');
+  }
+  asks.value = true;
+  await tester.pump();
+  final String dialog = windows.newestDialog.value!;
+  await engine.bringToFront(dialog);
+  expect(engine.key, dialog);
+  return _AskingProjects(tester, windows, engine, dialog, asks, fieldShown);
+}
+
+SheetWindows _dialogWindows(AppWindows windows) => SheetWindows(
+  windows,
+  root: (key, child) => Directionality(textDirection: TextDirection.ltr, child: child),
+);
+
+/// A window's content: [field] while [fieldShown], and the dialog, which shows once [asks] has a value and leaves when
+/// that value is false.
+Widget _askingContent(
+  AppWindows windows,
+  _Field field,
+  ValueNotifier<bool?> asks,
+  ValueNotifier<bool> fieldShown,
+) => ZsSheetWindowScope(
+  windows: _dialogWindows(windows),
+  child: ListenableBuilder(
+    listenable: Listenable.merge(<Listenable>[asks, fieldShown]),
+    builder: (context, _) => Stack(
+      textDirection: TextDirection.ltr,
+      children: <Widget>[
+        if (fieldShown.value) field.content(autofocus: false),
+        if (asks.value case final bool asking)
+          ZsSheet(
+            key: const ValueKey<String>('question'),
+            semanticLabel: 'Question',
+            closing: !asking,
+            onCancel: () {},
+            child: const SizedBox(),
+          ),
+      ],
+    ),
+  ),
+);
+
+/// The app's windows with [engine] as their native side: it hears of the windows the app closes and activates itself.
+class _NativeWindows extends AppWindows {
+  _NativeWindows() : super(createController: FakeWindowFactory().call, exitProcess: () async {});
+
+  late final _KeyWindows engine;
+
+  /// The windows the app activated.
+  final activated = <String>[];
+
+  @override
+  void close(String key) {
+    engine.gone(key);
+    super.close(key);
+  }
+
+  @override
+  void activate(String key) {
+    activated.add(key);
+    super.activate(key);
+    engine.raise(key);
+  }
 }
 
 /// The text field in a window.
@@ -302,9 +499,17 @@ Future<_OpenWindows> _openWindows(WidgetTester tester, {bool projectsAutofocus =
 }
 
 /// Stands in for AppKit and the engine's view focus, after the log of a run on the real ones: a window that becomes key
-/// takes the focus from the old key window, and a focus request from Flutter makes its window key without moving it.
+/// takes the focus from the old key window, and a focus request from Flutter makes its window key without moving it. The
+/// Push window floats in front of the others, a dialog in front of it. While a dialog is open, the runner makes it key
+/// again on the next turn of the run loop after another window became key ([runLoopTurn]).
 class _KeyWindows {
   _KeyWindows(this._tester, this._windows);
+
+  static int _level(String window) => isConfirmWindowKey(window)
+      ? 0
+      : window == pushWindowKey
+      ? 1
+      : 2;
 
   final WidgetTester _tester;
   final AppWindows _windows;
@@ -321,21 +526,42 @@ class _KeyWindows {
   /// Puts the window [window] in front of the others and makes it key, as its first frame, a click or ⌘` does.
   Future<void> bringToFront(String window) async {
     await _tester.pump();
-    order
-      ..remove(window)
-      ..insert(0, window);
-    _makeKey(window);
+    raise(window);
     await settle();
   }
 
-  /// Closes the window [window] and answers the windows Flutter asked to focus afterwards. When it was key, AppKit makes
-  /// the frontmost remaining window key before Flutter hears that the window is gone, and the engine reports no lost
-  /// focus for the closed one.
-  Future<List<String>> close(String window) async {
+  /// Puts the window [window] in front of the others of its level and makes it key.
+  void raise(String window) {
+    order
+      ..remove(window)
+      ..insert(0, window);
+    mergeSort(order, compare: (a, b) => _level(a).compareTo(_level(b)));
+    _makeKey(window);
+  }
+
+  /// Takes the window [window] away. When it was key, AppKit makes the frontmost remaining window key, and the engine
+  /// reports no lost focus for the closed one.
+  void gone(String window) {
     order.remove(window);
-    if (window == key) {
-      key = order.first;
-      _report(order.first, ViewFocusState.focused);
+    if (window == key && order.isNotEmpty) {
+      key = null;
+      _makeKey(order.first);
+    }
+  }
+
+  /// The runner's answer to a window that became key behind a dialog.
+  void runLoopTurn() {
+    if (order.first case final String front when isConfirmWindowKey(front)) {
+      _makeKey(front);
+    }
+  }
+
+  /// Closes the window [window] and answers the windows Flutter asked to focus afterwards. When it was key, the next key
+  /// window ([gone]) is there before Flutter hears that the window is gone.
+  Future<List<String>> close(String window) async {
+    final wasKey = window == key;
+    gone(window);
+    if (wasKey) {
       // Two events of the engine: Flutter has moved the focus by the second.
       await _tester.idle();
     }
@@ -369,6 +595,15 @@ class _KeyWindows {
       _report(old, ViewFocusState.unfocused);
     }
     key = window;
+    // So that the controllers' `isActivated` follows.
+    switch (_windows.controllerOf(window)) {
+      case final WindowController project:
+        project.activate();
+      case final DialogWindowController dialog:
+        dialog.activate();
+      case _:
+        break;
+    }
     _report(window, ViewFocusState.focused);
   }
 
