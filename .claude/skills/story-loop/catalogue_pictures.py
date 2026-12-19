@@ -27,12 +27,30 @@ def call(method, **args):
     return reply["result"]
 
 
+def preview(node):
+    """The app around the use case. It is the inner one: the outer one is Widgetbook's, with its panels."""
+    inner = next(filter(None, map(preview, node.get("children", []))), None)
+    return inner or (node if node.get("description") == "MaterialApp" else None)
+
+
 def picture(use_case, theme):
     call("ext.flutter.zanshinCatalogue.open", isolateId=MAIN, path=use_case, theme=theme)
     time.sleep(1)
     # WHY: a covered window draws no frame by itself. This call, the core of a hot reload, draws one.
     call("ext.flutter.reassemble", isolateId=MAIN)
-    return base64.b64decode(call("ext.flutter.marionette.takeScreenshots", isolateId=MAIN)["screenshots"][0])
+    tree = call("ext.flutter.inspector.getRootWidgetSummaryTree", isolateId=MAIN, objectGroup="pictures")["result"]
+    # WHY: not Marionette's screenshot. That one shrinks the finished picture and loses lines of one pixel. Here Flutter
+    # draws the use case anew in the size of the picture.
+    shot = call(
+        "ext.flutter.inspector.screenshot",
+        isolateId=MAIN,
+        id=preview(tree)["valueId"],
+        width=2000,
+        height=2000,
+        maxPixelRatio=2,
+    )
+    call("ext.flutter.inspector.disposeGroup", isolateId=MAIN, objectGroup="pictures")
+    return base64.b64decode(shot["result"])
 
 
 MAIN = next(isolate["id"] for isolate in call("getVM")["isolates"] if isolate["name"] == "main")

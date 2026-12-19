@@ -75,8 +75,11 @@ the background wakes you when it finishes (tested on 2026-12-18).
 - You may start what must keep running while you work, and you may wait in the background for a command that runs longer
   than one tool call is allowed to. You may end your turn while it runs. What you write then is not your report: say
   only what you wait for.
-- Launch subagents as BMad says, all of one step in one message, and wait for their reports. Claude Code may run one in
-  the background by itself, such as the implementing subagent that you wake for a review fix. Wait for its report too.
+- Launch subagents as BMad says, all of one step in one message, and wait for their reports.
+- Never wake a subagent with `SendMessage`, also not for a review fix, where BMad says so. Make the fix yourself, or
+  give it to a new subagent with the Agent tool. Claude Code does not count a subagent that you woke as running work. It
+  asks for your report as soon as you end your turn, and the loop then gets a report of unfinished work (seen on
+  2026-12-19).
 - Stop everything you started before you give your report. The loop reads only that one report, and a process you forgot
   would wake you again after it. If you cannot stop something, name its process id in the report.
 - Stop only what you started, by its task or process id, never by its name. Ralph may have the same program open.

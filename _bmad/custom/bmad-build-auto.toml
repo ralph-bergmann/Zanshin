@@ -17,7 +17,9 @@ not name the file, it does not apply.""",
 touches, the `*.prompt.md` file in `_bmad-output/implementation-artifacts/design_system/components/`.""",
 ]
 
-# Both reviewers work beside the four that BMad brings along.
+# Both reviewers work beside the four that BMad brings along. BMad's `intent-alignment` has many findings rejected, and it
+# stays on all the same (Ralph, 2026-12-19): it shows where the tests prove less than the story asks for, which nobody
+# sees in the app when a story changes only code.
 
 [[workflow.thorough_lenses]]
 id = "project-rules"

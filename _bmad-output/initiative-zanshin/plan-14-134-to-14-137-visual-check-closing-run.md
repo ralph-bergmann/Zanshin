@@ -36,6 +36,9 @@ deferred:
     location: >-
       .claude/skills/story-loop/catalogue_pictures.py
     severity: low
+    resolved: >-
+      2026-12-19 — fixed: the script takes the use case through `ext.flutter.inspector.screenshot`. Both lines show in
+      `projects/projects-window/tree`.
 ---
 
 <intent-contract>
