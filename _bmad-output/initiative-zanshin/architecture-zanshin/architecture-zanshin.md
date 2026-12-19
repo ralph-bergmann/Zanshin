@@ -295,7 +295,8 @@ number here, and an ADR only when its reasons need room.
     tooltips, VoiceOver labels and window titles. A pure symbol such as `·` is no text. Texts of the app belong in
     `app/lib/l10n/app_en.arb`, texts of the controls in `packages/zanshin_ui/lib/l10n/zs_en.arb`.
   - Texts from elsewhere are shown as they are: the words of jj and Git, the errors of our crates, of Dart and of macOS,
-    and the menu entries that macOS provides (`MainMenu.xib`). Dates get their form from `intl`.
+    and the menu entries that macOS provides (`MainMenu.xib`). A toast and its row in Notifications may leave out or sum
+    up lines of jj's only where the card `Toast.prompt.md` says so. Dates get their form from `intl`.
 
 ### AD-13 — Each kind of change has one runner
 

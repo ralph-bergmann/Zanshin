@@ -68,7 +68,7 @@ How to read the tables:
 |---|---|---|---|
 | graph | The view of the changes in the project window. | `GraphView` | commit graph, log, history |
 | card | The box of one change in the graph. | `GraphCard`, `ChangeCard` (design) | node |
-| card menu | The menu of a change, opened with a right-click or the card's ••• button. | `GraphCardMenu` | context menu, right-click menu |
+| card menu | The menu of a change, opened with a right-click, with the context-menu key or ⇧F10, or with VoiceOver's "Show menu". | `GraphCardMenu` | context menu, right-click menu |
 | peek | The box beside a card with the main facts of its change. It shows while the pointer rests there. | `GraphPeek`, `PeekCard` (design) | hover card, callout |
 | stack | A run of changes that is collapsed into one card. | `GraphStackCard`, `StackCard` (design) | group, run |
 | gap | The place in the graph where commits are elided, or where history goes on outside the revset. | `GraphGap` | break, cut |

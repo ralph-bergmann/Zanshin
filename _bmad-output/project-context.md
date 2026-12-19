@@ -257,7 +257,8 @@ A verb is a call that changes something, as one jj command does (AD-8). Each ste
 - A word of jj's or the name Zanshin stays in the Dart code and must have the mark `// l10n-ignore: <reason>`. A pure
   symbol such as `·` stays there too and needs no mark. `app/test/l10n/hard_coded_strings_test.dart` finds a literal
   without the mark only in `app/lib`, and only on the same line right after a widget such as `Text(` or a named argument
-  such as `label:`. Nothing finds the others.
+  such as `label:`. Nothing finds the others. `app/test/l10n/text_marks_test.dart` checks the marks and some words of
+  every text in both ARB files. The design rules name them ("CONTENT FUNDAMENTALS").
 
 ## Testing Rules
 
@@ -468,9 +469,9 @@ the schema must look at the generated files too, or run `cargo make verify-codeg
 ### Looking at the UI
 
 - Claude must look at every visible change before it counts as done (Ralph, 2026-10-18): open its use cases in the
-  catalogue, or the app, take screenshots and compare them with the cards of the design system, rendered at full size
-  (`design-system-preview` in `.claude/launch.json`). Widget tests do not replace this. Ralph looks at the change as
-  well.
+  catalogue, or the app, take screenshots and compare them with the component's card and with its rendered example
+  (`*.card.html`, at full size in `design-system-preview` of `.claude/launch.json`). Widget tests do not replace this.
+  Ralph looks at the change as well.
 - The catalogue runs in its own window with `flutter run -d macos -t widgetbook/main.dart` in `app/`. It uses no
   generator and no Widgetbook Cloud.
 - Marionette drives the app and the catalogue, but only in debug builds: no other build may start it.
