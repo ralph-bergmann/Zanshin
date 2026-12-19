@@ -32,7 +32,7 @@ The tools below belong to the `claude-artifacts` server. They take the slug: `8a
    ```
 
    The script builds the commit that was published last, which the index names, and HEAD, and prints only what differs. `nothing to publish` → done; check only that the canvas names the DS's version (B). If it stops, do what it says.
-4. It stops for a new logo or icon: `upload_asset` the file, add the record `{name, blob, size, type}` to `assetGroups.<Logos|Icons>.files` in the saved index (`blob` is the id in the returned url, after `/_blob/`) and the name to `order`, then run it again.
+4. It stops for a new, redrawn or removed logo or icon. Copy the saved index and work in the copy: the script compares the two. `upload_asset` a new or redrawn file and write its record `{name, blob, size, type}` to `assetGroups.<Logos|Icons>.files` (`blob` is the id in the returned url, after `/_blob/`); a new name also goes to `order`, and a removed one leaves both places. Then run the script again with the copy as a fourth argument.
 5. One `publish_files` with the printed `FILES`, the printed `REMOVE` as `remove`, and the version of step 2 as `base_version`. A refusal means that someone else has published since: go back to step 2, once. A second refusal goes to Ralph, or into the loop's report.
 6. Then B for every canvas in the list above.
 
