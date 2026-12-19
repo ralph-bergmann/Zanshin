@@ -69,7 +69,7 @@ double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 /// - **Close requests** (the red button) go to the key's close handler ([setCloseHandler]); a key without one is
 ///   destroyed at once.
 /// - **Close guards** ([addCloseGuard], [mayClose]) are the hook for "Discard your edits?": closing the project
-///   and quitting ask them first.
+///   and quitting ask them first, and so does closing the Projects window when the app ends with it.
 /// - **Leave guards** ([addLeaveGuard]) are asked with the [LeaveKind]: the app's leave sheet asks whether to wait
 ///   for the open project's push or fetch, and on a quit also for the Projects window's clone or creation, or to stop
 ///   them. A close or a switch asks every close guard first and the leave guards after them; a quit asks all guards
@@ -785,7 +785,7 @@ typedef CloseHandler = AsyncCallback;
 /// [AppWindows.mayClose] asks every guard added with [AppWindows.addCloseGuard].
 typedef CloseGuard = AsyncValueGetter<bool>;
 
-/// Why [AppWindows.mayClose] asks: the project window closes, another project opens, or the app quits.
+/// Why [AppWindows.mayClose] asks: the project window closes, another project opens, or the app ends.
 enum LeaveKind {
   /// The project closes: its window's red button, ⌘W, Project › Close.
   close,
@@ -796,7 +796,7 @@ enum LeaveKind {
   /// A project opens from the Projects window while its clone or creation runs.
   open,
 
-  /// The app quits.
+  /// The app quits, or the Projects window closes as the last window that keeps it alive.
   quit,
 }
 

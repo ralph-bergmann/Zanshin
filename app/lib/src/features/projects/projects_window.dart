@@ -18,7 +18,7 @@ import '../../jj_error_text.dart';
 import '../../jj_message_text.dart';
 import '../../l10n/strings.dart';
 import '../window/app_window_actions.dart';
-import '../window/app_windows.dart' show AppWindows, projectsWindowKey;
+import '../window/app_windows.dart' show AppWindows, LeaveKind, mainWindowKey, projectsWindowKey;
 import '../window/leave_operation.dart';
 import 'project_registry.dart';
 import 'project_repos.dart' show CloneTicket;
@@ -94,7 +94,9 @@ final _log = Logger('zanshin.projects');
 /// group; for a creation the same folder and place), so quitting asks about it too. While that sheet waits it shows the
 /// work's failure, which then has no dialog of its own here, except for the config file it leads to when the user keeps
 /// the window open ([ProjectsOperation.seen], [ProjectsOperation.answered]). A failure or an offer nobody has seen yet
-/// keeps the window, so its dialog shows first. **Opening** a project here (a double-click, ••• › Open, Add folder, an
+/// keeps the window, so its dialog shows first. With no project window open or on its way, the app ends with this window:
+/// the close guards are then asked last, as on a quit ([AppWindows.mayClose]), and one that refuses keeps the window.
+/// **Opening** a project here (a double-click, ••• › Open, Add folder, an
 /// offer's confirm) asks the same sheet first while a clone or creation runs ([ProjectsWork.askProjectsOpen]), with
 /// Open verbs; a clone or creation that ends while it shows is only listed, so the chosen project opens instead. One
 /// added folder is checked before that sheet: one that would not open gets its offer or failure instead, and only the
@@ -1054,14 +1056,20 @@ class ProjectsWindowController extends ChangeNotifier with WidgetsBindingObserve
   }
 
   /// The red button and ⌘W: the window closes at once, unless a clone or a creation runs; then the leave sheet asks. A
-  /// failure or an offer nobody has seen yet keeps the window, so its dialog shows.
+  /// failure or an offer nobody has seen yet keeps the window, so its dialog shows. Without a project window the app ends
+  /// with this one, so the close guards are asked as on a quit.
   Future<void> _closeRequested() async {
     // Read before the sheet asks: an offer that comes up under it, or waits behind a failure's dialog, is not seen.
     final _Offer? seen = _shownFailure == null ? _offer : null;
     if (await _work.askProjectsClose() &&
         _failures.every((failure) => identical(failure, _shownFailure)) &&
         _offers.every((offer) => identical(offer, seen))) {
-      _windows.close(projectsWindowKey);
+      // Last: Discard drops the edits at once, so none of this window's own checks above may refuse the close after it.
+      final bool closes = _windows.isOpen(mainWindowKey) || await _windows.mayClose(kind: LeaveKind.quit);
+      // A Projects window opened again while a guard asked is not the one the user closed.
+      if (closes && !_disposed) {
+        _windows.close(projectsWindowKey);
+      }
     } else if (!_disposed && _shownFailure == null && _failures.isNotEmpty) {
       // The refused close shows why: the waiting failure, once this window is key.
       _awayForFile = false;

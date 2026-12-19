@@ -51,9 +51,10 @@ final Uri revsetReferenceUrl = jjDocumentationUrl.resolve('revsets/'); // l10n-i
 ///   saves (the search redraws a shown entry whose expression changed); OK saves and shows the selected entry in one
 ///   request, then closes.
 /// - **Leaving:** Esc, ⌘W and the red button ([AppWindows.setCloseHandler]) cancel, asking "Discard your edits?"
-///   first while the draft is dirty; while dirty the window also guards closing the project, switching it and quitting
-///   ([AppWindows.addCloseGuard]) and shows unsaved edits ([AppWindows.setEdited]). ↩ outside a text field = OK, a
-///   focused Cancel or Apply included (OK is the default button); Space presses the focused control.
+///   first while the draft is dirty; while dirty the window also guards closing the project, switching it, closing the
+///   Projects window when the app ends with it, and quitting ([AppWindows.addCloseGuard]) and shows unsaved edits
+///   ([AppWindows.setEdited]). ↩ outside a text field = OK, a focused Cancel or Apply included (OK is the default
+///   button); Space presses the focused control.
 // WHY: Flutter needs a State for the name and rule fields' text controllers, the name field's and the window's
 // FocusNodes and the editor's ScrollController.
 // ignore: extra_lints/avoid_stateful_widget

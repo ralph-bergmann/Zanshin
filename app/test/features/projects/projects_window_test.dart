@@ -2520,9 +2520,15 @@ void main() {
 
     testWidgets('the red button keeps the window for an offer the user has not seen', (tester) async {
       final _Rig rig = await offered(tester);
+      var asked = 0;
+      rig.windows.addCloseGuard(() async {
+        asked++;
+        return true;
+      });
       rig.redButton();
       await tester.pump();
       expect(rig.windows.closed, isEmpty);
+      expect(asked, 0, reason: 'a guard may drop edits, so it is not asked while the window stays');
 
       await rig.pressOffer('Cancel');
       await rig.sheetOut();
@@ -2531,6 +2537,7 @@ void main() {
       rig.redButton();
       await tester.pump();
       expect(rig.windows.closed, <String>[projectsWindowKey], reason: 'the last offer is on screen');
+      expect(asked, 1);
     });
 
     testWidgets("the red button keeps the window for an offer behind a failure's dialog", (tester) async {
@@ -6863,7 +6870,7 @@ class _Rig {
   final searchFocus = ProjectsSearchFocus();
 
   /// The app's windows: they record the close handler and every close.
-  final windows = _Windows();
+  late final windows = _Windows(projectOpen: () => session.repo != null);
 
   /// The app's leave sheet, its guard in [windows], shown over the content as the app shows it.
   late final leave = LeaveSheetModel(windows: windows);
@@ -7324,9 +7331,12 @@ class _Rig {
 FocusNode _focusOf(WidgetTester tester, String label) =>
     Focus.of(tester.element(find.descendant(of: find.widgetWithText(ZsButton, label), matching: find.text(label))));
 
-/// The app's windows, recording the close handler set for Projects and every close instead of destroying a window.
+/// The app's windows, recording the close handler set for Projects and every close instead of destroying a window. As in
+/// the app, the project window is open while a project is.
 class _Windows extends AppWindows {
-  _Windows() : super(createController: FakeWindowFactory().call, exitProcess: () async {});
+  _Windows({required this.projectOpen}) : super(createController: FakeWindowFactory().call, exitProcess: () async {});
+
+  final ValueGetter<bool> projectOpen;
 
   final closed = <String>[];
 
@@ -7335,6 +7345,9 @@ class _Windows extends AppWindows {
 
   /// The handler the red button and ⌘W run.
   CloseHandler? redButton;
+
+  @override
+  bool isOpen(String key) => key == mainWindowKey ? projectOpen() : super.isOpen(key);
 
   @override
   void activate(String key) => activated.add(key);

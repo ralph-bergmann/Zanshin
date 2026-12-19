@@ -36,8 +36,9 @@ part 'settings_window.factory.dart';
 /// - **Size:** the window's, at every tab and page ([settingsWindowSpec]): the body fills it and what does not fit
 ///   scrolls, so the tabs and the footer stay in the window.
 /// - **Leaving:** the red button and ⌘W run the close handler, which asks first while the Config file page has edits
-///   (the Discard sheet; also on closing the project or quitting, an [AppWindows] close guard), then writes a pending
-///   valid text field; Esc does nothing (changes apply at once).
+///   (the Discard sheet; also on closing the project, closing the Projects window when the app ends with it, or
+///   quitting, an [AppWindows] close guard), then writes a pending valid text field; Esc does nothing (changes apply at
+///   once).
 ///
 /// Identifiers: `settings-window` (also the content's key), `settings-tabs`, and the rows' `settings-*`.
 // WHY: Flutter needs a State for the controller, which it disposes.
@@ -482,7 +483,8 @@ class SettingsWindowController extends ChangeNotifier {
     }
   }
 
-  /// Closing the project or quitting: the window comes forward and asks while a config page has edits.
+  /// Closing the project, closing the Projects window when the app ends with it, or quitting: the window comes forward
+  /// and asks while a config page has edits.
   Future<bool> _guard() async {
     if (!state.asksBeforeLeaving) {
       return true;
